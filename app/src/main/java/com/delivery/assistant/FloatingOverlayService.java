@@ -212,6 +212,38 @@ public class FloatingOverlayService extends Service {
         panelTitle.setTextSize(14);
         panelTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         panelHeader.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        // 展開小卡後，可按住標題文字區拖曳整張原生小卡；右側按鈕仍可正常操作。
+        panelTitle.setOnTouchListener(new View.OnTouchListener() {
+            private float downX, downY;
+            private int startX, startY;
+            private boolean moved;
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                if (windowParams == null || !expanded) return false;
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = event.getRawX();
+                        downY = event.getRawY();
+                        startX = windowParams.x;
+                        startY = windowParams.y;
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = event.getRawX() - downX;
+                        float dy = event.getRawY() - downY;
+                        if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
+                        if (moved) {
+                            windowParams.x = Math.max(0, startX - Math.round(dx));
+                            windowParams.y = Math.max(0, startY + Math.round(dy));
+                            try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        return true;
+                }
+                return false;
+            }
+        });
         panelStackBadge = makeBadge("夾疊", Color.rgb(146, 64, 14));
         panelHeader.addView(panelStackBadge, new LinearLayout.LayoutParams(-2, -2));
         Button addOne = makeButton("+單", Color.rgb(35, 48, 68));
