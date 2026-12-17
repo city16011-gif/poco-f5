@@ -284,7 +284,7 @@ public class FloatingOverlayService extends Service {
         root.setPadding(expanded ? dp(1) : 0, expanded ? dp(1) : 0,
                 expanded ? dp(1) : 0, expanded ? dp(1) : 0);
         windowParams.width = expanded ? dp(328) : Math.max(dp(66), header.getMeasuredWidth());
-        windowParams.height = dp(expanded ? WindowManager.LayoutParams.WRAP_CONTENT : 64);
+        windowParams.height = expanded ? WindowManager.LayoutParams.WRAP_CONTENT : dp(64);
         try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
     }
 
