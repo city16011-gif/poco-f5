@@ -29,6 +29,19 @@ import java.util.Locale;
 
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
+    private static volatile boolean appVisible = true;
+
+    public static void setAppVisible(boolean visible) {
+        appVisible = visible;
+        FloatingOverlayService service = runningInstance;
+        if (service != null) {
+            service.handler.post(() -> {
+                if (service.root != null) {
+                    service.root.setVisibility(visible ? View.GONE : View.VISIBLE);
+                }
+            });
+        }
+    }
     private static final String CHANNEL_ID = "delivery_overlay_channel";
     private static final int NOTIFICATION_ID = 5505;
     public static final String EXTRA_PAYLOAD = "overlay_payload";
@@ -148,7 +161,7 @@ public class FloatingOverlayService extends Service {
         title.setText("懸浮");
         title.setGravity(Gravity.CENTER);
         title.setTextColor(Color.WHITE);
-        title.setTextSize(12);
+        title.setTextSize(14);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         header.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
@@ -156,7 +169,7 @@ public class FloatingOverlayService extends Service {
         count.setText("0單");
         count.setGravity(Gravity.CENTER);
         count.setTextColor(Color.WHITE);
-        count.setTextSize(12);
+        count.setTextSize(14);
         count.setTypeface(null, android.graphics.Typeface.BOLD);
         header.addView(count, new LinearLayout.LayoutParams(-1, -2));
         root.addView(header, new LinearLayout.LayoutParams(-2, dp(64)));
@@ -241,7 +254,7 @@ public class FloatingOverlayService extends Service {
         windowParams.y = dp(180);
         try {
             windowManager.addView(root, windowParams);
-            MainActivity.setOverlayActive(true);
+            root.setVisibility(appVisible ? View.GONE : View.VISIBLE);
             renderOverlay();
         } catch (Exception e) {
             root = null;
@@ -251,12 +264,22 @@ public class FloatingOverlayService extends Service {
 
     private void updateExpandedState() {
         if (root == null || scroll == null || windowParams == null) return;
+        header.setVisibility(expanded ? View.GONE : View.VISIBLE);
         panelHeader.setVisibility(expanded ? View.VISIBLE : View.GONE);
         scroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
         count.setText(countText(expanded));
         LinearLayout.LayoutParams scrollParams = (LinearLayout.LayoutParams) scroll.getLayoutParams();
-        scrollParams.height = dp(expanded ? 420 : 1);
+        int screenHeightDp = Math.round(getResources().getDisplayMetrics().heightPixels
+                / getResources().getDisplayMetrics().density);
+        scrollParams.height = dp(expanded ? Math.round(screenHeightDp * 0.64f) : 1);
         scroll.setLayoutParams(scrollParams);
+        android.graphics.drawable.GradientDrawable panelBg = new android.graphics.drawable.GradientDrawable();
+        panelBg.setColor(Color.rgb(19, 27, 41));
+        panelBg.setCornerRadius(dp(12));
+        panelBg.setStroke(dp(1), Color.rgb(59, 82, 117));
+        root.setBackground(expanded ? panelBg : null);
+        root.setPadding(expanded ? dp(1) : 0, expanded ? dp(1) : 0,
+                expanded ? dp(1) : 0, expanded ? dp(1) : 0);
         windowParams.width = expanded ? dp(328) : Math.max(dp(66), header.getMeasuredWidth());
         windowParams.height = dp(expanded ? WindowManager.LayoutParams.WRAP_CONTENT : 64);
         try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
@@ -335,8 +358,10 @@ public class FloatingOverlayService extends Service {
         law.setTextSize(12);
         card.addView(law);
 
+        addInfoBadges(card, order);
         if (type.equals("single")) {
             addActionRow(card,
+                    "取消單", "cancel-single", id, "", "",
                     order.optBoolean("picked", false) ? "取消取餐" : "標記已取餐",
                     "toggle-picked-single", id, "", "",
                     "送達", "deliver-single", id, "", "");
@@ -349,16 +374,65 @@ public class FloatingOverlayService extends Service {
                     TextView subTitle = new TextView(this);
                     subTitle.setText("子單 #" + sub.optInt("number", i + 1) + "  $" + sub.optString("amount", "0") + " · " + sub.optString("km", "0") + "km");
                     subTitle.setTextColor(Color.LTGRAY);
-                    subTitle.setTextSize(11);
-                    subTitle.setPadding(0, dp(5), 0, 0);
+                    subTitle.setTextSize(12);
+                    subTitle.setPadding(0, dp(6), 0, 0);
                     card.addView(subTitle);
+                    addInfoBadges(card, sub);
                     addActionRow(card,
+                            "取消單", "cancel-sub", "", id, sub.optString("id", ""),
                             sub.optBoolean("picked", false) ? "取消取餐" : "標記已取餐",
                             "toggle-picked-sub", "", id, sub.optString("id", ""),
                             "送達", "deliver-sub", "", id, sub.optString("id", ""));
                 }
             }
+            addActionRow(card, "整組送達", "deliver-stack-all", "", id, "",
+                    "解散夾疊", "unstack", "", id, "",
+                    "", "", "", "", "");
         }
+    }
+
+    private void addInfoBadges(LinearLayout parent, JSONObject item) {
+        LinearLayout badges = new LinearLayout(this);
+        badges.setOrientation(LinearLayout.HORIZONTAL);
+        badges.setGravity(Gravity.CENTER_VERTICAL);
+        badges.setPadding(0, dp(3), 0, dp(2));
+        boolean hasAny = false;
+        double bonus = item.optDouble("bonus", 0);
+        if (bonus > 0 || item.optBoolean("hasBonusKeyword", false)) {
+            String bonusText = bonus > 0
+                    ? "報酬含加成" + String.format(Locale.getDefault(), "%.2f", bonus)
+                    : "報酬含加成";
+            badges.addView(makeBadge(bonusText, Color.rgb(126, 87, 194)));
+            hasAny = true;
+        }
+        double cash = item.optDouble("cash", 0);
+        if (cash > 0 || item.optBoolean("hasCashKeyword", false)) {
+            badges.addView(makeBadge(cash > 0
+                    ? "現金 $" + String.format(Locale.getDefault(), "%.0f", cash) : "現金",
+                    Color.rgb(22, 101, 92)));
+            hasAny = true;
+        }
+        if (item.optBoolean("picked", false)) {
+            badges.addView(makeBadge("已取餐", Color.rgb(30, 64, 175)));
+            hasAny = true;
+        }
+        if (hasAny) parent.addView(badges);
+    }
+
+    private TextView makeBadge(String text, int color) {
+        TextView badge = new TextView(this);
+        badge.setText(text);
+        badge.setTextColor(Color.WHITE);
+        badge.setTextSize(11);
+        badge.setPadding(dp(6), dp(2), dp(6), dp(2));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(10));
+        badge.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = dp(4);
+        badge.setLayoutParams(lp);
+        return badge;
     }
 
     private void addTimer(LinearLayout parent, long start) {
@@ -380,18 +454,35 @@ public class FloatingOverlayService extends Service {
     private void addActionRow(LinearLayout parent,
                               String firstText, String firstAction, String firstId, String firstStack, String firstSub,
                               String secondText, String secondAction, String secondId, String secondStack, String secondSub) {
+        addActionRow(parent, firstText, firstAction, firstId, firstStack, firstSub,
+                secondText, secondAction, secondId, secondStack, secondSub,
+                "", "", "", "", "");
+    }
+
+    private void addActionRow(LinearLayout parent,
+                              String firstText, String firstAction, String firstId, String firstStack, String firstSub,
+                              String secondText, String secondAction, String secondId, String secondStack, String secondSub,
+                              String thirdText, String thirdAction, String thirdId, String thirdStack, String thirdSub) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(5), 0, 0);
-        Button first = makeButton(firstText, Color.rgb(180, 83, 9));
-        Button second = makeButton(secondText, Color.rgb(22, 163, 74));
-        row.addView(first, new LinearLayout.LayoutParams(0, dp(36), 1));
-        LinearLayout.LayoutParams secondLp = new LinearLayout.LayoutParams(0, dp(36), 1);
-        secondLp.leftMargin = dp(5);
-        row.addView(second, secondLp);
-        first.setOnClickListener(v -> sendAction(firstAction, firstId, firstStack, firstSub));
-        second.setOnClickListener(v -> sendAction(secondAction, secondId, secondStack, secondSub));
-        parent.addView(row);
+        String[] labels = {firstText, secondText, thirdText};
+        String[] actions = {firstAction, secondAction, thirdAction};
+        String[] ids = {firstId, secondId, thirdId};
+        String[] stacks = {firstStack, secondStack, thirdStack};
+        String[] subs = {firstSub, secondSub, thirdSub};
+        for (int i = 0; i < labels.length; i++) {
+            if (labels[i] == null || labels[i].isEmpty()) continue;
+            final int index = i;
+            int color = i == 0 ? Color.rgb(180, 83, 9)
+                    : (i == 1 ? Color.rgb(22, 163, 74) : Color.rgb(37, 99, 235));
+            Button button = makeButton(labels[i], color);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
+            if (row.getChildCount() > 0) lp.leftMargin = dp(4);
+            row.addView(button, lp);
+            button.setOnClickListener(v -> sendAction(actions[index], ids[index], stacks[index], subs[index]));
+        }
+        if (row.getChildCount() > 0) parent.addView(row);
     }
 
     private Button makeButton(String text, int color) {
