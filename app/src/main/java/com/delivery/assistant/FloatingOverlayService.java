@@ -223,39 +223,9 @@ public class FloatingOverlayService extends Service {
         panelTitle.setTextSize(14);
         panelTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         panelHeader.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1));
-        // 展開小卡後，可按住標題文字區拖曳整張原生小卡；右側按鈕仍可正常操作。
-        panelHeader.setOnTouchListener(new View.OnTouchListener() {
-            private float downX, downY;
-            private int startX, startY;
-            private boolean moved;
-            @Override public boolean onTouch(View v, MotionEvent event) {
-                if (windowParams == null || !expanded) return false;
-                switch (event.getAction()) {
-                    case MotionEvent.ACTION_DOWN:
-                        downX = event.getRawX();
-                        downY = event.getRawY();
-                        startX = windowParams.x;
-                        startY = windowParams.y;
-                        moved = false;
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        float dx = event.getRawX() - downX;
-                        float dy = event.getRawY() - downY;
-                        if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
-                        if (moved) {
-                            scheduleDragUpdate(
-                                    Math.max(0, startX + Math.round(dx)),
-                                    Math.max(0, startY + Math.round(dy)));
-                        }
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        flushPendingDrag();
-                        return true;
-                }
-                return false;
-            }
-        });
+        // 展開時整張懸浮卡片皆可拖曳；按鈕由各自 click listener 處理。
+        panelHeader.setOnTouchListener(createCardDragTouchListener());
+        root.setOnTouchListener(createCardDragTouchListener());
         panelStackBadge = makeBadge("夾疊", Color.rgb(146, 64, 14));
         panelHeader.addView(panelStackBadge, new LinearLayout.LayoutParams(-2, -2));
         Button addOne = makeButton("+單", Color.rgb(35, 48, 68));
@@ -275,6 +245,9 @@ public class FloatingOverlayService extends Service {
         content.setPadding(dp(10), dp(2), dp(10), dp(10));
         scroll.setFillViewport(true);
         scroll.addView(content);
+        // 卡片內容區也可拖曳；觸控手勢由整張懸浮卡共用的拖曳處理器接手。
+        scroll.setOnTouchListener(createCardDragTouchListener());
+        content.setOnTouchListener(createCardDragTouchListener());
         root.addView(scroll, new LinearLayout.LayoutParams(dp(328), dp(1)));
         scroll.setVisibility(View.GONE);
 
@@ -335,6 +308,46 @@ public class FloatingOverlayService extends Service {
             root = null;
             stopSelf();
         }
+    }
+
+    private View.OnTouchListener createCardDragTouchListener() {
+        return new View.OnTouchListener() {
+            private float downX, downY;
+            private int startX, startY;
+            private boolean moved;
+
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                if (windowParams == null || !expanded) return false;
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = event.getRawX();
+                        downY = event.getRawY();
+                        startX = windowParams.x;
+                        startY = windowParams.y;
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = event.getRawX() - downX;
+                        float dy = event.getRawY() - downY;
+                        if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
+                        if (moved) {
+                            int maxX = Math.max(0, getResources().getDisplayMetrics().widthPixels
+                                    - windowParams.width);
+                            int maxY = Math.max(0, getResources().getDisplayMetrics().heightPixels
+                                    - windowParams.height);
+                            scheduleDragUpdate(
+                                    Math.max(0, Math.min(maxX, startX + Math.round(dx))),
+                                    Math.max(0, Math.min(maxY, startY + Math.round(dy))));
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        flushPendingDrag();
+                        return true;
+                }
+                return false;
+            }
+        };
     }
 
     private void scheduleDragUpdate(int x, int y) {
@@ -430,6 +443,7 @@ public class FloatingOverlayService extends Service {
         cardBg.setCornerRadius(dp(9));
         cardBg.setStroke(dp(1), Color.rgb(59, 82, 117));
         card.setBackground(cardBg);
+        card.setOnTouchListener(createCardDragTouchListener());
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         cardLp.topMargin = dp(5);
         content.addView(card, cardLp);
