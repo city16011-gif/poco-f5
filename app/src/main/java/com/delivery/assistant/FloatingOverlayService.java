@@ -257,7 +257,7 @@ public class FloatingOverlayService extends Service {
         LinearLayout.LayoutParams scrollParams = (LinearLayout.LayoutParams) scroll.getLayoutParams();
         scrollParams.height = dp(expanded ? 420 : 1);
         scroll.setLayoutParams(scrollParams);
-        windowParams.width = dp(expanded ? 328 : Math.max(66, header.getMeasuredWidth()));
+        windowParams.width = expanded ? dp(328) : Math.max(dp(66), header.getMeasuredWidth());
         windowParams.height = dp(expanded ? WindowManager.LayoutParams.WRAP_CONTENT : 64);
         try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
     }
