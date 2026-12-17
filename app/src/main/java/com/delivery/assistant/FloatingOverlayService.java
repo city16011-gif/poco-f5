@@ -25,8 +25,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
@@ -72,6 +74,21 @@ public class FloatingOverlayService extends Service {
         try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
     };
     private final List<TimerLabel> timerLabels = new ArrayList<>();
+    private final Map<String, TextView> lawDiffViews = new HashMap<>();
+    private final Object payloadLock = new Object();
+    private String pendingPayload;
+    private boolean payloadUpdatePosted = false;
+    private final Runnable applyPendingPayload = new Runnable() {
+        @Override public void run() {
+            String payload;
+            synchronized (payloadLock) {
+                payload = pendingPayload;
+                pendingPayload = null;
+                payloadUpdatePosted = false;
+            }
+            if (payload != null) applyPayload(payload);
+        }
+    };
     private JSONObject latestPayload = new JSONObject();
 
     private static class TimerLabel {
@@ -109,8 +126,38 @@ public class FloatingOverlayService extends Service {
     public static boolean updateIfRunning(String payload) {
         FloatingOverlayService service = runningInstance;
         if (service == null) return false;
-        service.handler.post(() -> service.applyPayload(payload));
+        synchronized (service.payloadLock) {
+            service.pendingPayload = payload == null ? "{}" : payload;
+            if (!service.payloadUpdatePosted) {
+                service.payloadUpdatePosted = true;
+                service.handler.post(service.applyPendingPayload);
+            }
+        }
         return true;
+    }
+
+    public static void updateDynamicIfRunning(String payload) {
+        FloatingOverlayService service = runningInstance;
+        if (service == null) return;
+        service.handler.post(() -> service.applyDynamicPayload(payload));
+    }
+
+    private void applyDynamicPayload(String raw) {
+        try {
+            JSONObject data = new JSONObject(raw == null ? "{}" : raw);
+            JSONArray updates = data.optJSONArray("lawDiffs");
+            if (updates == null) return;
+            for (int i = 0; i < updates.length(); i++) {
+                JSONObject item = updates.optJSONObject(i);
+                if (item == null) continue;
+                String key = item.optString("key", "");
+                TextView view = lawDiffViews.get(key);
+                if (view != null) {
+                    view.setText("專法差額 " + item.optString("value", "待計算"));
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void applyPayload(String raw) {
@@ -417,6 +464,7 @@ public class FloatingOverlayService extends Service {
         header.setBackground(ballBackground);
         count.setText(countText(expanded));
         timerLabels.clear();
+        lawDiffViews.clear();
         content.removeAllViews();
 
         if (orders == null || orders.length() == 0) {
@@ -467,6 +515,7 @@ public class FloatingOverlayService extends Service {
         law.setTextColor(Color.rgb(96, 165, 250));
         law.setTextSize(15);
         card.addView(law);
+        lawDiffViews.put(type + ":" + id, law);
 
         addInfoBadges(card, order);
         if (type.equals("single")) {
