@@ -147,10 +147,6 @@ public class FloatingOverlayService extends Service {
         root.addView(scroll, new LinearLayout.LayoutParams(dp(280), dp(1)));
         scroll.setVisibility(View.GONE);
 
-        header.setOnClickListener(v -> {
-            expanded = !expanded;
-            updateExpandedState();
-        });
         header.setOnTouchListener(new View.OnTouchListener() {
             private float downX, downY;
             private int startX, startY;
@@ -162,7 +158,7 @@ public class FloatingOverlayService extends Service {
                         downX = event.getRawX(); downY = event.getRawY();
                         startX = windowParams.x; startY = windowParams.y;
                         moved = false;
-                        return false;
+                        return true;
                     case MotionEvent.ACTION_MOVE:
                         float dx = event.getRawX() - downX;
                         float dy = event.getRawY() - downY;
@@ -175,8 +171,13 @@ public class FloatingOverlayService extends Service {
                         }
                         return false;
                     case MotionEvent.ACTION_UP:
+                        if (!moved) {
+                            expanded = !expanded;
+                            updateExpandedState();
+                        }
+                        return true;
                     case MotionEvent.ACTION_CANCEL:
-                        return moved;
+                        return true;
                 }
                 return false;
             }
@@ -207,6 +208,9 @@ public class FloatingOverlayService extends Service {
         if (root == null || scroll == null || windowParams == null) return;
         scroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
         count.setText(countText(expanded));
+        LinearLayout.LayoutParams scrollParams = (LinearLayout.LayoutParams) scroll.getLayoutParams();
+        scrollParams.height = dp(expanded ? 420 : 1);
+        scroll.setLayoutParams(scrollParams);
         windowParams.width = dp(expanded ? 296 : 88);
         try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
     }
