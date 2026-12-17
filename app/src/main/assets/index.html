@@ -3843,6 +3843,8 @@ function refreshLawDiffEl(refElId, diffElId, amount, sec, minutes = 0) {
 
 setInterval(() => {
   const now = Date.now();
+  // 原生跨 APP 懸浮卡片需持續同步，不受 APP 目前所在分頁影響。
+  syncNativeOverlay();
   if (currentPage !== "home" && currentPage !== "stack") return;
   state.active.forEach(x => {
     if (x.type === "single") {
@@ -3886,7 +3888,6 @@ setInterval(() => {
       });
     }
   });
-  syncNativeOverlay();
 }, 1000);
 
 
