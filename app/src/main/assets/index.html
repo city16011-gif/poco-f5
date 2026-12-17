@@ -3551,7 +3551,8 @@ function syncNativeOverlay() {
         lawDiff: formatDiffText(law.diff)
       };
     }
-    const pending = (x.items || []).filter(i => !i.delivered);
+    const orderedSubs = [...(x.items || [])].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
+    const pending = orderedSubs.filter(i => !i.delivered);
     count += pending.length;
     const law = calcStackLawInfo(x, now);
     return {
