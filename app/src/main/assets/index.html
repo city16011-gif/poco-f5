@@ -2598,6 +2598,8 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
     start: Date.now(),
     pickedAt: null
   });
+  // 訂單資料一成立就先推送原生懸浮球，不等儲存與主畫面重繪。
+  notifyNativeOverlayImmediately();
   saveState();
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
@@ -2668,6 +2670,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
       return;
     }
   }
+  // 新子單加入或新夾疊單成立後，立即推送原生懸浮球。
+  notifyNativeOverlayImmediately();
   saveState();
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
@@ -3644,6 +3648,13 @@ window.handleNativeOverlayAction = function(action, id, stackId, subId) {
   handleAction({ getAttribute: name => attrs[name] || "" });
 };
 
+// 新訂單成立時先通知原生懸浮球；避免等待主畫面 renderAll() 完成。
+let nativeOverlayPushedBeforeRender = false;
+function notifyNativeOverlayImmediately() {
+  syncNativeOverlay();
+  nativeOverlayPushedBeforeRender = true;
+}
+
 function renderFloatPreview() {
   const now = Date.now();
   let pendingCount = 0;
@@ -3741,8 +3752,9 @@ function renderFloatPreview() {
   if ($("floatPanelBody")) {
     $("floatPanelBody").innerHTML = rows.length ? rows.join("") : `<div class="muted" style="margin-top:6px;">目前沒有進行中訂單</div>`;
   }
-  // 完整訂單資料只在資料／畫面刷新時推送，不在每秒計時循環中重建。
-  syncNativeOverlay();
+  // 新訂單建立時已先推送，這裡只消耗標記，避免同一輪重複傳送。
+  if (nativeOverlayPushedBeforeRender) nativeOverlayPushedBeforeRender = false;
+  else syncNativeOverlay();
 }
 
 let floatPos = null; // { left, top }
