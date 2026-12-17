@@ -127,35 +127,45 @@ public class FloatingOverlayService extends Service {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(19, 27, 41));
+        root.setBackgroundColor(Color.TRANSPARENT);
         root.setElevation(dp(12));
 
         header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(12), dp(9), dp(12), dp(9));
-        header.setBackgroundColor(Color.rgb(37, 99, 235));
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setGravity(Gravity.CENTER);
+        header.setPadding(dp(5), dp(3), dp(5), dp(3));
+        android.graphics.drawable.GradientDrawable ballBackground =
+                new android.graphics.drawable.GradientDrawable();
+        ballBackground.setColor(Color.rgb(47, 128, 237));
+        ballBackground.setCornerRadius(dp(999));
+        ballBackground.setStroke(dp(2), Color.argb(71, 255, 255, 255));
+        header.setBackground(ballBackground);
+        header.setMinimumWidth(dp(66));
+        header.setMinimumHeight(dp(64));
 
         title = new TextView(this);
-        title.setText("外送懸浮");
+        title.setText("懸浮");
+        title.setGravity(Gravity.CENTER);
         title.setTextColor(Color.WHITE);
-        title.setTextSize(14);
+        title.setTextSize(12);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(38), 1));
+        header.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         count = new TextView(this);
-        count.setText("0單  ▾");
+        count.setText("0單");
+        count.setGravity(Gravity.CENTER);
         count.setTextColor(Color.WHITE);
-        count.setTextSize(13);
-        header.addView(count);
-        root.addView(header);
+        count.setTextSize(12);
+        count.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(count, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(header, new LinearLayout.LayoutParams(dp(66), dp(64)));
 
         scroll = new ScrollView(this);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(8), dp(4), dp(8), dp(8));
         scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(dp(280), dp(1)));
+        root.addView(scroll, new LinearLayout.LayoutParams(dp(328), dp(1)));
         scroll.setVisibility(View.GONE);
 
         header.setOnTouchListener(new View.OnTouchListener() {
@@ -195,7 +205,7 @@ public class FloatingOverlayService extends Service {
         });
 
         windowParams = new WindowManager.LayoutParams(
-                dp(88), WindowManager.LayoutParams.WRAP_CONTENT,
+                dp(66), dp(64),
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                         ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                         : WindowManager.LayoutParams.TYPE_PHONE,
@@ -208,6 +218,7 @@ public class FloatingOverlayService extends Service {
         windowParams.y = dp(180);
         try {
             windowManager.addView(root, windowParams);
+            MainActivity.setOverlayActive(true);
             renderOverlay();
         } catch (Exception e) {
             root = null;
@@ -222,13 +233,15 @@ public class FloatingOverlayService extends Service {
         LinearLayout.LayoutParams scrollParams = (LinearLayout.LayoutParams) scroll.getLayoutParams();
         scrollParams.height = dp(expanded ? 420 : 1);
         scroll.setLayoutParams(scrollParams);
-        windowParams.width = dp(expanded ? 296 : 88);
+        windowParams.width = dp(expanded ? 328 : 66);
+        windowParams.height = dp(expanded ? WindowManager.LayoutParams.WRAP_CONTENT : 64);
+        header.setBackgroundTintList(null);
         try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
     }
 
     private String countText(boolean showArrow) {
         int n = latestPayload.optInt("count", 0);
-        return n + "單 " + (showArrow ? "▴" : "▾");
+        return n + "單";
     }
 
     private void renderOverlay() {
@@ -240,7 +253,13 @@ public class FloatingOverlayService extends Service {
         int n = latestPayload.optInt("count", 0);
         boolean hasStack = latestPayload.optBoolean("hasStack", false);
         boolean hasCash = latestPayload.optBoolean("hasCash", false);
-        title.setText(hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : "外送懸浮"));
+        title.setText(hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : "懸浮"));
+        android.graphics.drawable.GradientDrawable ballBackground =
+                new android.graphics.drawable.GradientDrawable();
+        ballBackground.setColor(hasStack ? Color.rgb(146, 64, 14) : Color.rgb(47, 128, 237));
+        ballBackground.setCornerRadius(dp(999));
+        ballBackground.setStroke(dp(2), hasStack ? Color.rgb(251, 191, 36) : Color.argb(71, 255, 255, 255));
+        header.setBackground(ballBackground);
         count.setText(countText(expanded));
         timerLabels.clear();
         content.removeAllViews();
@@ -374,6 +393,7 @@ public class FloatingOverlayService extends Service {
     public void onDestroy() {
         handler.removeCallbacks(timerTicker);
         if (runningInstance == this) runningInstance = null;
+        MainActivity.setOverlayActive(false);
         if (root != null && windowManager != null) {
             try { windowManager.removeView(root); } catch (Exception ignored) {}
             root = null;
