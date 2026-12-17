@@ -3741,6 +3741,8 @@ function renderFloatPreview() {
   if ($("floatPanelBody")) {
     $("floatPanelBody").innerHTML = rows.length ? rows.join("") : `<div class="muted" style="margin-top:6px;">目前沒有進行中訂單</div>`;
   }
+  // 完整訂單資料只在資料／畫面刷新時推送，不在每秒計時循環中重建。
+  syncNativeOverlay();
 }
 
 let floatPos = null; // { left, top }
