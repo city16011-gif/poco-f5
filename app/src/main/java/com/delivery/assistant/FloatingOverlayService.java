@@ -331,10 +331,14 @@ public class FloatingOverlayService extends Service {
                         float dy = event.getRawY() - downY;
                         if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
                         if (moved) {
+                            int cardWidth = root != null && root.getWidth() > 0
+                                    ? root.getWidth() : windowParams.width;
+                            int cardHeight = root != null && root.getHeight() > 0
+                                    ? root.getHeight() : windowParams.height;
                             int maxX = Math.max(0, getResources().getDisplayMetrics().widthPixels
-                                    - windowParams.width);
+                                    - cardWidth);
                             int maxY = Math.max(0, getResources().getDisplayMetrics().heightPixels
-                                    - windowParams.height);
+                                    - cardHeight);
                             scheduleDragUpdate(
                                     Math.max(0, Math.min(maxX, startX + Math.round(dx))),
                                     Math.max(0, Math.min(maxY, startY + Math.round(dy))));
