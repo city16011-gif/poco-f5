@@ -25,6 +25,7 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
@@ -50,14 +51,14 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<Intent> overlayPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (Settings.canDrawOverlays(this)) {
-                    // 已取得懸浮窗權限，可啟動或更新 FloatingOverlayService
+                    Toast.makeText(this, "懸浮窗權限已開啟", Toast.LENGTH_SHORT).show();
                 } else {
-                    // 使用者未開啟權限
+                    Toast.makeText(this, "尚未開啟懸浮窗權限，懸浮球目前無法跨 APP 顯示", Toast.LENGTH_LONG).show();
                 }
             });
 
     public void openOverlayPermissionPrompt() {
-        if (Settings.canDrawOverlays(this)) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
             return;
         }
         Intent intent = new Intent(
@@ -65,6 +66,19 @@ public class MainActivity extends AppCompatActivity {
                 Uri.parse("package:" + getPackageName())
         );
         overlayPermissionLauncher.launch(intent);
+    }
+
+    private void checkOverlayPermissionOnStartup() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("需要懸浮窗權限")
+                .setMessage("若要讓懸浮球顯示在 Uber Eats 等其他 APP 上方，請允許「顯示在其他 APP 上層」。")
+                .setNegativeButton("稍後", (dialog, which) ->
+                        Toast.makeText(this, "尚未授權，懸浮球目前只能在外送助手內顯示", Toast.LENGTH_LONG).show())
+                .setPositiveButton("前往設定", (dialog, which) -> openOverlayPermissionPrompt())
+                .show();
     }
 
     private GeolocationPermissions.Callback pendingGeoCallback;
@@ -91,6 +105,7 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
                 registerScreenshotObserverIfPermitted();
+                mainHandler.postDelayed(this::checkOverlayPermissionOnStartup, 400);
             });
 
     private final ActivityResultLauncher<Intent> fileChooserLauncher =
