@@ -38,6 +38,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
+    private static volatile MainActivity overlayHost;
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private ContentObserver screenshotObserver;
@@ -47,6 +48,31 @@ public class MainActivity extends AppCompatActivity {
     private long activityCreatedAtSec = 0L;
 
     private static final int REQUEST_OVERLAY_PERMISSION = 5502;
+
+    public static void dispatchOverlayAction(String action, String id, String stackId, String subId) {
+        MainActivity host = overlayHost;
+        if (host == null || host.webView == null) return;
+        String js = "if (window.handleNativeOverlayAction) window.handleNativeOverlayAction("
+                + org.json.JSONObject.quote(action) + ","
+                + org.json.JSONObject.quote(id == null ? "" : id) + ","
+                + org.json.JSONObject.quote(stackId == null ? "" : stackId) + ","
+                + org.json.JSONObject.quote(subId == null ? "" : subId) + ");";
+        host.mainHandler.post(() -> {
+            if (host.webView != null) host.webView.evaluateJavascript(js, null);
+        });
+    }
+
+    private void startFloatingOverlay(String payload) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return;
+        Intent service = new Intent(this, FloatingOverlayService.class);
+        service.putExtra(FloatingOverlayService.EXTRA_PAYLOAD, payload == null ? "{}" : payload);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service);
+            else startService(service);
+        } catch (Exception e) {
+            Toast.makeText(this, "懸浮服務啟動失敗：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
 
     private final ActivityResultLauncher<Intent> overlayPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -125,6 +151,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        overlayHost = this;
         activityCreatedAtSec = System.currentTimeMillis() / 1000L;
 
         webView = new WebView(this);
@@ -153,6 +180,7 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 registerScreenshotObserverIfPermitted();
+                view.evaluateJavascript("if (window.syncNativeOverlay) window.syncNativeOverlay();", null);
             }
         });
 
@@ -323,12 +351,26 @@ public class MainActivity extends AppCompatActivity {
 
     public class NativeBridge {
         @JavascriptInterface
+        public void updateOverlay(String payload) {
+            mainHandler.post(() -> startFloatingOverlay(payload));
+        }
+
+        @JavascriptInterface
         public void requestManualFallback(String reason) {
             mainHandler.post(() -> {
                 if (reason != null && !reason.isEmpty()) {
                     Toast.makeText(MainActivity.this, reason, Toast.LENGTH_SHORT).show();
                 }
             });
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            webView.postDelayed(() -> webView.evaluateJavascript(
+                    "if (window.syncNativeOverlay) window.syncNativeOverlay();", null), 250);
         }
     }
 
@@ -342,6 +384,7 @@ public class MainActivity extends AppCompatActivity {
             screenshotObserver = null;
         }
         ioExecutor.shutdownNow();
+        if (overlayHost == this) overlayHost = null;
         super.onDestroy();
     }
 }
