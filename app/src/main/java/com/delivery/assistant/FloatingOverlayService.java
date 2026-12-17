@@ -440,7 +440,9 @@ public class FloatingOverlayService extends Service {
             String bonusText = bonus > 0
                     ? "報酬含加成" + String.format(Locale.getDefault(), "%.2f", bonus)
                     : "報酬含加成";
-            badges.addView(makeBadge(bonusText, Color.rgb(126, 87, 194)));
+            TextView bonusBadge = makeBadge(bonusText, Color.rgb(126, 87, 194));
+            bonusBadge.setTextSize(13);
+            badges.addView(bonusBadge);
             hasAny = true;
         }
         double cash = item.optDouble("cash", 0);
