@@ -232,7 +232,7 @@ public class FloatingOverlayService extends Service {
                         float dy = event.getRawY() - downY;
                         if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
                         if (moved) {
-                            windowParams.x = Math.max(0, startX - Math.round(dx));
+                            windowParams.x = Math.max(0, startX + Math.round(dx));
                             windowParams.y = Math.max(0, startY + Math.round(dy));
                             try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
                         }
@@ -283,7 +283,7 @@ public class FloatingOverlayService extends Service {
                         float dy = event.getRawY() - downY;
                         if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
                         if (moved) {
-                            windowParams.x = Math.max(0, startX - Math.round(dx));
+                            windowParams.x = Math.max(0, startX + Math.round(dx));
                             windowParams.y = Math.max(0, startY + Math.round(dy));
                             try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
                             return true;
@@ -311,8 +311,8 @@ public class FloatingOverlayService extends Service {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
-        windowParams.gravity = Gravity.TOP | Gravity.END;
-        windowParams.x = dp(12);
+        windowParams.gravity = Gravity.TOP | Gravity.LEFT;
+        windowParams.x = Math.max(0, getResources().getDisplayMetrics().widthPixels - dp(78));
         windowParams.y = dp(180);
         try {
             windowManager.addView(root, windowParams);
