@@ -868,6 +868,94 @@ input.locked-ocr-field {
   user-select: none;
   pointer-events: none;
 }
+
+/* 隱藏 APP 標題 */
+.app-title,
+header h1 {
+  display: none;
+}
+
+/* 統一卡片與互換圖卡字級，不再額外放大 */
+.order-card,
+.stack-card,
+.swap-card,
+.order-card.is-picked,
+.stack-card.has-picked {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.order-card.is-picked strong,
+.stack-card.has-picked strong,
+.swap-card strong {
+  font-size: 14px;
+}
+
+.order-card.is-picked .muted,
+.stack-card.has-picked .muted,
+.swap-card .muted {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.timer-main,
+.order-card.is-picked .timer-main,
+.stack-card.has-picked .timer-main {
+  font-size: 18px !important;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* 統計卡片樣式 */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.stat-box {
+  background: var(--surface);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.stat-label {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.stat-value {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.55);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.stat-value.is-pos,
+.stat-value.val-pos {
+  color: var(--accent);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.stat-value.is-ok {
+  color: var(--ok);
+  border-color: rgba(34, 197, 94, 0.55);
+}
+
+.stat-value.is-neg,
+.stat-value.val-neg {
+  color: var(--warn);
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
 </style>
 </head>
 <body>
@@ -953,7 +1041,7 @@ input.locked-ocr-field {
   <section id="page-stats" class="page hidden">
     <div class="card">
       <h2>工作統計</h2>
-      <div id="statsGrid" class="stat-grid"></div>
+      <div id="statsGrid" class="stats-grid"></div>
       <div id="statsNote" class="muted" style="margin-top:10px;"></div>
     </div>
   </section>
@@ -3073,7 +3161,7 @@ function renderStats() {
   ];
 
   $("statsGrid").innerHTML = cards.map(([k, v, cls, boxCls]) => `
-    <div class="stat-box ${boxCls || ""}"><small>${k}</small><strong class="${cls}">${v}</strong></div>
+    <div class="stat-box ${boxCls || ""}"><small class="stat-label">${k}</small><strong class="stat-value ${cls}">${v}</strong></div>
   `).join("");
   const refDiff = totalAmt - runHours * refRate;
   const belowFloor = done.filter(x => Number(x.amount) < (state.settings.floorPay || 45)).length;
