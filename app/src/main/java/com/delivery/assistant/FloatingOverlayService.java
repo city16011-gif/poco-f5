@@ -213,7 +213,7 @@ public class FloatingOverlayService extends Service {
         panelTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         panelHeader.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1));
         // 展開小卡後，可按住標題文字區拖曳整張原生小卡；右側按鈕仍可正常操作。
-        panelTitle.setOnTouchListener(new View.OnTouchListener() {
+        panelHeader.setOnTouchListener(new View.OnTouchListener() {
             private float downX, downY;
             private int startX, startY;
             private boolean moved;
