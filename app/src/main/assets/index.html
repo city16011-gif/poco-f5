@@ -3610,6 +3610,30 @@ function syncNativeOverlay() {
   }
 }
 
+function syncNativeOverlayDynamic() {
+  if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlayDynamic !== "function") return;
+  const now = Date.now();
+  const lawDiffs = getSortedActiveList(state.active).map(x => {
+    if (x.type === "single") {
+      const elapsed = secDiff(x.start, now);
+      return {
+        key: "single:" + String(x.id),
+        value: formatDiffText(calcLawDiffBySec(x.amount, elapsed, x.minutes).diff)
+      };
+    }
+    const law = calcStackLawInfo(x, now);
+    return {
+      key: "stack:" + String(x.id),
+      value: formatDiffText(law.diff)
+    };
+  });
+  try {
+    window.AndroidBridge.updateOverlayDynamic(JSON.stringify({lawDiffs}));
+  } catch (err) {
+    console.warn("原生懸浮差額同步失敗", err);
+  }
+}
+
 window.handleNativeOverlayAction = function(action, id, stackId, subId) {
   const attrs = {
     "data-action": action || "",
@@ -3717,6 +3741,7 @@ function renderFloatPreview() {
   if ($("floatPanelBody")) {
     $("floatPanelBody").innerHTML = rows.length ? rows.join("") : `<div class="muted" style="margin-top:6px;">目前沒有進行中訂單</div>`;
   }
+  // 完整訂單資料只在資料／畫面刷新時推送，不在每秒計時循環中重建。
   syncNativeOverlay();
 }
 
@@ -3891,8 +3916,7 @@ function renderAll() {
   renderCompleted();
   renderFloatPreview();
   if (typeof syncStackPreviewControls === "function") syncStackPreviewControls();
-  // 訂單資料一有變更就立即推送原生懸浮卡片，不必等每秒同步。
-  if (typeof syncNativeOverlay === "function") syncNativeOverlay();
+  // 完整資料已由 renderFloatPreview() 在資料變更時立即推送。
 }
 
 function refreshLawDiffEl(refElId, diffElId, amount, sec, minutes = 0) {
@@ -3909,8 +3933,8 @@ function refreshLawDiffEl(refElId, diffElId, amount, sec, minutes = 0) {
 
 setInterval(() => {
   const now = Date.now();
-  // 原生跨 APP 懸浮卡片需持續同步，不受 APP 目前所在分頁影響。
-  syncNativeOverlay();
+  // 計時由原生端自行更新；這裡只同步輕量的專法差額文字。
+  syncNativeOverlayDynamic();
   if (currentPage !== "home" && currentPage !== "stack") return;
   state.active.forEach(x => {
     if (x.type === "single") {
