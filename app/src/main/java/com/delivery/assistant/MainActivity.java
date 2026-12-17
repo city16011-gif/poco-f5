@@ -1,0 +1,277 @@
+package com.delivery.assistant;
+
+import android.Manifest;
+import android.content.ContentResolver;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.ContentObserver;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends AppCompatActivity {
+
+    private WebView webView;
+    private ValueCallback<Uri[]> filePathCallback;
+    private ContentObserver screenshotObserver;
+    private final Set<String> seenScreenshotIds = new HashSet<>();
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private long activityCreatedAtSec = 0L;
+
+    private final ActivityResultLauncher<String[]> permissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                registerScreenshotObserverIfPermitted();
+            });
+
+    private final ActivityResultLauncher<Intent> fileChooserLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (filePathCallback == null) return;
+                Uri[] results = null;
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    String dataString = result.getData().getDataString();
+                    if (dataString != null) {
+                        results = new Uri[]{Uri.parse(dataString)};
+                    }
+                }
+                filePathCallback.onReceiveValue(results);
+                filePathCallback = null;
+            });
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        activityCreatedAtSec = System.currentTimeMillis() / 1000L;
+
+        webView = new WebView(this);
+        webView.setBackgroundColor(0xFF0B0F17);
+        setContentView(webView);
+
+        configureWebView();
+        requestRequiredPermissions();
+        webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void configureWebView() {
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+
+        webView.addJavascriptInterface(new NativeBridge(), "AndroidBridge");
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                registerScreenshotObserverIfPermitted();
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                callback.invoke(origin, true, false);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams fileChooserParams) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+                try {
+                    fileChooserLauncher.launch(Intent.createChooser(intent, "選擇小白卡截圖"));
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    Toast.makeText(MainActivity.this, "無法開啟相簿，請手動選擇", Toast.LENGTH_SHORT).show();
+                    return false;
+                }
+                return true;
+            }
+        });
+    }
+
+    private void requestRequiredPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissionLauncher.launch(new String[]{
+                    Manifest.permission.READ_MEDIA_IMAGES,
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            });
+        } else {
+            permissionLauncher.launch(new String[]{
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            });
+        }
+    }
+
+    private boolean hasImageReadPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void registerScreenshotObserverIfPermitted() {
+        if (screenshotObserver != null || !hasImageReadPermission()) return;
+        seedExistingScreenshotIds();
+        screenshotObserver = new ContentObserver(mainHandler) {
+            @Override
+            public void onChange(boolean selfChange, Uri uri) {
+                super.onChange(selfChange, uri);
+                ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri));
+            }
+        };
+        getContentResolver().registerContentUriObserver(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                true,
+                screenshotObserver
+        );
+    }
+
+    private void seedExistingScreenshotIds() {
+        ioExecutor.execute(() -> {
+            ContentResolver resolver = getContentResolver();
+            Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+            String[] projection = new String[]{MediaStore.Images.Media._ID};
+            String sortOrder = MediaStore.Images.Media._ID + " DESC";
+            try (Cursor cursor = resolver.query(collection, projection, null, null, sortOrder)) {
+                if (cursor != null) {
+                    int count = 0;
+                    int idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
+                    while (cursor.moveToNext() && count < 30) {
+                        seenScreenshotIds.add(cursor.getString(idCol));
+                        count++;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void checkLatestScreenshotAndPush(Uri changedUri) {
+        if (!hasImageReadPermission()) return;
+        ContentResolver resolver = getContentResolver();
+        Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        String[] projection = new String[]{
+                MediaStore.Images.Media._ID,
+                MediaStore.Images.Media.DISPLAY_NAME,
+                MediaStore.Images.Media.RELATIVE_PATH,
+                MediaStore.Images.Media.DATE_ADDED
+        };
+        String selection = MediaStore.Images.Media.DATE_ADDED + " >= ?";
+        String[] selectionArgs = new String[]{String.valueOf(Math.max(0L, activityCreatedAtSec - 5L))};
+        String sortOrder = MediaStore.Images.Media._ID + " DESC";
+
+        try (Cursor cursor = resolver.query(collection, projection, selection, selectionArgs, sortOrder)) {
+            if (cursor == null || !cursor.moveToFirst()) return;
+            String id = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID));
+            String name = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME));
+            int relIdx = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH);
+            String relPath = relIdx >= 0 ? cursor.getString(relIdx) : "";
+
+            boolean looksLikeScreenshot =
+                    (name != null && (name.toLowerCase().contains("screenshot") || name.contains("截圖") || name.contains("螢幕擷取")))
+                            || (relPath != null && (relPath.toLowerCase().contains("screenshot") || relPath.contains("截圖")));
+
+            if (!looksLikeScreenshot && changedUri == null) return;
+            if (id == null || seenScreenshotIds.contains(id)) return;
+            seenScreenshotIds.add(id);
+
+            Uri imageUri = Uri.withAppendedPath(collection, id);
+            String dataUrl = uriToDataUrl(resolver, imageUri);
+            if (dataUrl != null) {
+                pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png");
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String uriToDataUrl(ContentResolver resolver, Uri uri) {
+        try (InputStream in = resolver.openInputStream(uri);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            if (in == null) return null;
+            byte[] buf = new byte[8192];
+            int len;
+            while ((len = in.read(buf)) != -1) {
+                out.write(buf, 0, len);
+            }
+            String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+            return "data:image/png;base64," + b64;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void pushScreenshotToWebView(String dataUrl, String fileName) {
+        mainHandler.post(() -> {
+            if (webView == null) return;
+            String safeName = fileName.replace("\", "\\").replace("'", "\'");
+            String js = "if (typeof window.handleAutoScreenshot === 'function') {" +
+                    "  window.handleAutoScreenshot('" + dataUrl + "', { fileName: '" + safeName + "' });" +
+                    "}";
+            webView.evaluateJavascript(js, null);
+        });
+    }
+
+    public class NativeBridge {
+        @JavascriptInterface
+        public void requestManualFallback(String reason) {
+            mainHandler.post(() -> {
+                if (reason != null && !reason.isEmpty()) {
+                    Toast.makeText(MainActivity.this, reason, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (screenshotObserver != null) {
+            try {
+                getContentResolver().unregisterContentObserver(screenshotObserver);
+            } catch (Exception ignored) {
+            }
+            screenshotObserver = null;
+        }
+        ioExecutor.shutdownNow();
+        super.onDestroy();
+    }
+}

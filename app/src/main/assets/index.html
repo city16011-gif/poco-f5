@@ -1,0 +1,3779 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22%E5%A4%96%E9%80%81%E5%8A%A9%E6%89%8B%22%2C%22short_name%22%3A%22%E5%A4%96%E9%80%81%E5%8A%A9%E6%89%8B%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22portrait%22%7D">
+<title>外送助手</title>
+<style>
+:root {
+  --bg: #0b0f17;
+  --surface: #131b29;
+  --surface-2: #1a2436;
+  --line: #2b3a52;
+  --text: #f3f6fb;
+  --muted: #9fb0c8;
+  --accent: #2f80ed;
+  --accent-text: #ffffff;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 12px 12px calc(84px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
+}
+
+.wrap {
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+header {
+  margin-bottom: 12px;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+
+h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+
+label.input-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+input {
+  width: 100%;
+  padding: 10px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 16px;
+}
+
+button,
+label.btn-file {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 13px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.ghost {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+button.ok {
+  background: #0d9468;
+  color: #ffffff;
+}
+
+button.warn {
+  background: #b45309;
+  color: #ffffff;
+}
+
+button.swap-card {
+  background: #4338ca;
+  color: #ffffff;
+  border: 1px solid #6366f1;
+}
+
+button.danger {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+button.small {
+  padding: 7px 11px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+
+.order-card .row > button.btn-cancel,
+.sub-card .row > button.btn-cancel,
+.float-panel .row > button.btn-cancel {
+  flex: 0.5 1 0;
+  width: 0;
+  min-width: 0;
+  padding: 8px 6px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+
+.order-card .row > button.btn-pick,
+.order-card .row > button.btn-deliver,
+.sub-card .row > button.btn-pick,
+.sub-card .row > button.btn-deliver,
+.float-panel .row > button.btn-pick,
+.float-panel .row > button.btn-deliver {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  padding: 9px 10px;
+  font-size: 14.5px;
+  border-radius: 9px;
+}
+
+.order-card .row > button.btn-pick.is-picked,
+.sub-card .row > button.btn-pick.is-picked,
+.float-panel .row > button.btn-pick.is-picked,
+button.btn-pick.is-picked {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.ocr-action-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ocr-action-row > button {
+  width: 100%;
+  padding: 10px 8px;
+  font-size: 14.5px;
+  white-space: nowrap;
+}
+
+.preview-box {
+  width: min(100%, 340px);
+  aspect-ratio: 4 / 3;
+  margin: 10px auto 0;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  background: #070a10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.preview-box img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.status-text {
+  margin-top: 8px;
+  font-size: 14px;
+  color: #7dd3fc;
+  min-height: 20px;
+}
+
+pre.ocr-raw {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: #090d14;
+  color: #94a3b8;
+  font-size: 11px;
+  max-height: 110px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.order-card,
+.stack-card {
+  position: relative;
+  z-index: 1;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 10px;
+}
+
+
+
+.order-card label.select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 2px;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.order-card input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.stack-card {
+  border-left: 4px solid var(--warn);
+}
+
+.sub-card {
+  background: #142234;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 12px;
+  margin-top: 9px;
+}
+
+.sub-card.done {
+  opacity: 0.5;
+  border-color: #334155;
+  background: #111827;
+}
+
+.sub-card:not(.done) .between strong {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.sub-card:not(.done) .muted {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.sub-card:not(.done) .muted strong {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.sub-card:not(.done) .badge {
+  font-size: 13px;
+  padding: 3px 9px;
+}
+
+.sub-card:not(.done) .timer-sub {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.sub-card:not(.done) .row > button.btn-pick,
+.sub-card:not(.done) .row > button.btn-deliver {
+  font-size: 14.5px;
+  padding: 9px 10px;
+}
+
+.sub-card:not(.done) .row > button.btn-cancel {
+  font-size: 13px;
+  padding: 8px 6px;
+}
+
+.order-card.is-picked,
+.stack-card.has-picked {
+  padding: 18px 16px;
+  margin-top: 14px;
+  border-width: 2px;
+  border-color: #3b82f6;
+}
+
+.order-card.is-picked strong,
+.stack-card.has-picked strong {
+  font-size: 22px;
+}
+
+.order-card.is-picked .muted,
+.stack-card.has-picked .muted {
+  font-size: 17px;
+  line-height: 1.65;
+  color: #cbd5e1;
+}
+
+.order-card.is-picked .badge,
+.stack-card.has-picked .badge {
+  font-size: 15px;
+  padding: 5px 11px;
+}
+
+.order-card.is-picked .timer-main,
+.stack-card.has-picked .timer-main {
+  font-size: 28px;
+  margin-top: 8px;
+}
+
+.order-card.is-picked .timer-sub,
+.stack-card.has-picked .timer-sub {
+  font-size: 17px;
+  margin-top: 6px;
+}
+
+.sub-card.is-picked {
+  background: #142c29;
+  border: 1px solid #2dd4bf;
+  padding: 11px 12px;
+  margin-top: 9px;
+}
+
+.sub-card.is-picked strong {
+  font-size: 16px;
+  color: #a7f3d0;
+}
+
+.sub-card.is-picked .muted {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.sub-card.is-picked .badge {
+  font-size: 13px;
+  padding: 3px 9px;
+}
+
+.sub-card.is-picked .timer-sub {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.sub-card.is-picked .row > button.btn-pick,
+.sub-card.is-picked .row > button.btn-deliver {
+  font-size: 14.5px;
+  padding: 9px 10px;
+}
+
+.sub-card.is-picked .row > button.btn-cancel {
+  font-size: 13px;
+  padding: 8px 6px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #23324b;
+  color: #cfe3ff;
+}
+
+.badge.ok {
+  background: #0f3b2e;
+  color: #6ee7b7;
+}
+
+.badge.warn {
+  background: #3f280d;
+  color: #fcd34d;
+}
+
+.badge.picked {
+  background: #173459;
+  color: #93c5fd;
+}
+
+.timer-main {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 750;
+  color: #60a5fa;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-sub {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stat-box {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px;
+}
+
+.stat-box small {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.stat-box strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 14px 0;
+}
+
+nav.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: #0f1521;
+  border-top: 1px solid var(--line);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+}
+
+nav.bottom-nav button {
+  background: transparent;
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 6px 2px;
+  font-size: 12.5px;
+  flex-direction: column;
+  gap: 3px;
+}
+
+nav.bottom-nav button.active {
+  background: #1d2d46;
+  color: #60a5fa;
+}
+
+nav.bottom-nav svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.float-dock {
+  position: fixed;
+  left: auto;
+  top: auto;
+  right: 14px;
+  bottom: 76px;
+  z-index: 40;
+  max-width: min(320px, calc(100vw - 28px));
+}
+
+.float-dock.is-positioned {
+  right: auto;
+  bottom: auto;
+}
+
+.float-ball {
+  min-width: 66px;
+  width: auto;
+  height: 64px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
+  margin-left: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  white-space: nowrap;
+}
+.float-ball.has-stack {
+  background: #92400e;
+  border: 2px solid #fbbf24;
+  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.45);
+}
+
+.float-ball.dragging {
+  cursor: grabbing;
+  transform: scale(1.05);
+}
+
+.float-panel {
+  width: 344px;
+  max-width: calc(100vw - 24px);
+  max-height: 64vh;
+  overflow-y: auto;
+  background: rgba(19, 27, 41, 0.98);
+  border: 1px solid #3b5275;
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  font-size: 16px;
+}
+
+.float-panel strong {
+  font-size: 15px;
+}
+
+.float-panel .badge {
+  font-size: 14px;
+  padding: 3px 9px;
+}
+
+.float-panel button.small {
+  font-size: 15px;
+  padding: 8px 12px;
+}
+
+.float-mini-item {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 11px;
+  margin-top: 8px;
+}
+
+.float-mini-timer {
+  font-size: 22px;
+  font-weight: 750;
+  color: #60a5fa;
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+
+
+.stat-box strong.val-neg {
+  color: #f87171;
+}
+
+.stat-box strong.val-pos {
+  color: #60a5fa;
+}
+
+.stat-box.bonus-stat-box {
+  background: #fef3c7;
+  border: 1.5px solid #f59e0b;
+}
+
+.stat-box.bonus-stat-box small {
+  color: #92400e;
+  font-weight: 700;
+}
+
+.stat-box.bonus-stat-box strong {
+  color: #92400e;
+}
+
+
+.cash-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  background: #78350f;
+  color: #fde047;
+  border: 1px solid #f59e0b;
+  white-space: nowrap;
+}
+.float-mini-item .cash-badge {
+  font-size: 13px;
+  padding: 2px 7px;
+}
+.cash-highlight {
+  font-size: 18px;
+  font-weight: 700;
+  color: #fbbf24;
+}
+.order-card.is-picked .cash-highlight,
+.stack-card.has-picked .cash-highlight {
+  font-size: 20px;
+  color: #fde047;
+}
+.sub-card:not(.done) .cash-highlight {
+  font-size: 15px;
+  color: #fbbf24;
+}
+.sub-card.is-picked .cash-highlight {
+  font-size: 15px;
+  color: #fbbf24;
+}
+.badge.law-diff-badge {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.sub-card:not(.done) .badge.law-diff-badge,
+.sub-card.is-picked .badge.law-diff-badge {
+  font-size: 14px;
+  padding: 3px 9px;
+}
+.timer-main {
+  font-size: 25px !important;
+  color: #38bdf8 !important;
+}
+.order-card.is-picked .timer-main,
+.stack-card.has-picked .timer-main {
+  font-size: 31px !important;
+  color: #7dd3fc !important;
+}
+.timer-sub {
+  font-size: 17px !important;
+  font-weight: 650;
+  color: #f472b6 !important;
+}
+.order-card.is-picked .timer-sub,
+.stack-card.has-picked .timer-sub {
+  font-size: 19px !important;
+  color: #f9a8d4 !important;
+}
+.sub-card:not(.done) .timer-sub {
+  font-size: 15px !important;
+  color: #34d399 !important;
+}
+.sub-card.is-picked .timer-sub {
+  font-size: 15px !important;
+  color: #fde047 !important;
+}
+
+
+.timer-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 6px;
+}
+.timer-inline-row .timer-main {
+  margin-top: 0 !important;
+}
+.timer-inline-row .badge.law-diff-badge {
+  font-size: 16px !important;
+  line-height: 1.25 !important;
+  padding: 3px 9px !important;
+  border-radius: 8px !important;
+  vertical-align: middle;
+}
+.order-card.is-picked .timer-inline-row .badge.law-diff-badge,
+.stack-card.has-picked .timer-inline-row .badge.law-diff-badge {
+  font-size: 18px !important;
+  padding: 4px 10px !important;
+}
+.float-mini-timer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.float-mini-timer-row .float-mini-timer {
+  margin-top: 0 !important;
+}
+.plus-stacked-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  padding: 4px 11px;
+  border-radius: 8px;
+  white-space: nowrap;
+  letter-spacing: 0.5px;
+}
+.third-stack-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #dbeafe;
+  color: #1e3a8a;
+  border: 1px solid #93c5fd;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.15;
+  padding: 4px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.sub-card .plus-stacked-tag {
+  font-size: 16px;
+  padding: 2px 9px;
+}
+.sub-card .third-stack-tag {
+  font-size: 15px;
+  padding: 2px 8px;
+}
+.float-mini-timer-row .badge.law-diff-badge {
+  font-size: 22px !important;
+  line-height: 1.15 !important;
+  padding: 2px 9px !important;
+  border-radius: 8px !important;
+}
+
+
+.stack-total-amt {
+  font-size: 22px;
+  font-weight: 800;
+  color: #fde047;
+}
+.float-stack-total-amt {
+  font-size: 19px;
+  font-weight: 800;
+  color: #fde047;
+}
+.bonus-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.2;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1.5px solid #f59e0b;
+  white-space: nowrap;
+}
+.sub-card .bonus-pill {
+  font-size: 15.5px;
+  padding: 2px 9px;
+}
+.float-mini-item .bonus-pill {
+  font-size: 16.5px;
+  padding: 2px 9px;
+}
+input.locked-ocr-field {
+  background: #101724;
+  color: #cbd5e1;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.ocr-bonus-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.ocr-bonus-box.hidden {
+  display: none !important;
+}
+.ocr-bonus-pill-box {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1.5px solid #f59e0b;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>外送助手</h1>
+  </header>
+
+  <section id="page-home" class="page">
+    <div class="card">
+      <div class="between">
+        <h2>進行中訂單</h2>
+        <span id="activePill" class="badge">0 筆</span>
+      </div>
+
+      <div class="row" style="margin-bottom:8px;">
+        <button type="button" id="mergeBtn" class="warn small" data-action="merge-selected" disabled>合併勾選 (0)</button>
+        <button type="button" class="ghost small" data-action="clear-selection">取消勾選</button>
+      </div>
+
+      <div id="activeList">尚無進行中訂單</div>
+    </div>
+
+    <div class="card">
+      <h2>截圖辨識與訂單建立</h2>
+      <div class="ocr-action-row">
+        <input id="fileInput" type="file" accept="image/*" hidden>
+        <button type="button" id="pickSingleBtn" data-action="pick-image" data-as-stack="0">選圖建獨立單</button>
+        <button type="button" id="pickStackBtn" class="ok" data-action="pick-image" data-as-stack="1">選圖＋夾疊單</button>
+        <button type="button" id="swapStackImgBtn" class="swap-card" data-action="swap-stack-preview">互換圖卡</button>
+      </div>
+      <div id="previewBox" class="preview-box">尚未選擇圖片</div>
+      <div id="stackImgCaption" class="muted" style="margin-top:6px;text-align:center;"></div>
+      <div id="statusText" class="status-text">等待截圖或手動輸入</div>
+      <pre id="ocrRawBox" class="ocr-raw hidden"></pre>
+
+      <div class="fields">
+        <label class="input-box">
+          金額 ($)（自動辨識）
+          <input id="amountInput" type="number" step="1" placeholder="自動辨識" readonly class="locked-ocr-field">
+        </label>
+        <label class="input-box">
+          公里 (km)（自動辨識）
+          <input id="kmInput" type="number" step="0.1" placeholder="自動辨識" readonly class="locked-ocr-field">
+        </label>
+        <label class="input-box">
+          分鐘（自動讀取）
+          <input id="minInput" type="number" step="1" placeholder="自動讀取" readonly class="locked-ocr-field">
+        </label>
+        <div id="bonusBox" class="ocr-bonus-box hidden" aria-readonly="true">
+          <span>加成（自動辨識）</span>
+          <div id="bonusDisplay" class="ocr-bonus-pill-box"></div>
+        </div>
+</div>
+
+      <div id="cashFieldBox" class="fields hidden">
+        <label class="input-box">
+          收取現金 ($)（手動輸入）
+          <input id="cashInput" type="number" step="1" min="0" placeholder="輸入收取現金金額">
+        </label>
+      </div>
+
+
+
+      <div class="row" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);">
+        <button type="button" class="ghost small" data-action="gps-mark-origin">GPS 記起點</button>
+        <button type="button" class="ghost small" data-action="gps-calc-km">GPS 算公里並填入</button>
+        <span id="gpsStatus" class="muted">GPS 尚未定位</span>
+      </div>
+
+
+    </div>
+  </section>
+
+  <section id="page-stack" class="page hidden">
+    <div class="card">
+      <h2>夾疊單總覽</h2>
+      <div class="muted">每筆子單可獨立標記已取餐與單筆送達，也可整組送達或拆單還原。</div>
+      <div id="stackPageList"></div>
+    </div>
+  </section>
+
+  <section id="page-stats" class="page hidden">
+    <div class="card">
+      <h2>工作統計</h2>
+      <div id="statsGrid" class="stat-grid"></div>
+      <div id="statsNote" class="muted" style="margin-top:10px;"></div>
+    </div>
+  </section>
+
+  <section id="page-done" class="page hidden">
+    <div class="card">
+      <div class="between">
+        <h2>完成明細</h2>
+        <span id="donePill" class="badge">0 筆</span>
+      </div>
+      <div class="row" style="margin-bottom:8px;">
+        <button type="button" class="ok small" data-action="export-csv">匯出 CSV</button>
+        <button type="button" class="danger small" data-action="clear-completed">清除完成紀錄</button>
+      </div>
+      <div id="doneList">尚無完成紀錄</div>
+    </div>
+  </section>
+
+  <section id="page-settings" class="page hidden">
+    <div class="card">
+      <h2>參數與備份</h2>
+      <div class="fields">
+        <label class="input-box">
+          參考時薪 ($/hr)
+          <input id="cfgHourly" type="number" step="1">
+        </label>
+        <label class="input-box">
+          最低參考金額 ($)
+          <input id="cfgFloor" type="number" step="1">
+        </label>
+        <label class="input-box">
+          每公里門檻 ($/km)
+          <input id="cfgKmRate" type="number" step="0.5">
+        </label>
+      </div>
+      <button type="button" data-action="save-settings">保存設定</button>
+      <div id="cfgStatus" class="status-text"></div>
+
+      <hr>
+      <h3>資料備份與重設</h3>
+      <div class="row">
+        <button type="button" class="ghost" data-action="export-json">匯出 JSON</button>
+        <label class="btn-file ghost">
+          匯入 JSON
+          <input id="importInput" type="file" accept=".json" hidden>
+        </label>
+        <button type="button" class="danger" data-action="reset-all">清除全部資料</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+
+<div id="floatDock" class="float-dock" aria-label="迷你懸浮卡片預覽">
+  <button type="button" id="floatBall" class="float-ball" data-action="toggle-float-panel" title="展開迷你懸浮卡片">
+    <span id="floatBallTag">懸浮</span>
+    <span id="floatBallCount">0單</span>
+  </button>
+  <div id="floatPanel" class="float-panel hidden">
+    <div class="between" style="margin-bottom:4px;">
+      <div class="row" style="gap:6px;">
+        <strong style="font-size:14px;">迷你懸浮卡片</strong>
+        <span id="floatPanelStackBadge" class="badge warn hidden">夾疊</span>
+      </div>
+      <div class="row" style="gap:4px;">
+        <button type="button" class="ghost small" data-action="seed-single">+單</button>
+        <button type="button" class="ghost small" data-action="toggle-float-panel">收合</button>
+      </div>
+    </div>
+    <div id="floatPanelBody" class="muted">目前沒有進行中訂單</div>
+  </div>
+</div>
+
+<nav class="bottom-nav" aria-label="底部導覽列">
+  <button type="button" id="tab-home" class="active" data-page="home">
+    <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+    <span>全部訂單</span>
+  </button>
+  <button type="button" id="tab-stack" data-page="stack">
+    <svg viewBox="0 0 24 24"><polygon points="12 3 21 8 12 13 3 8 12 3"/><polyline points="3 12.5 12 17.5 21 12.5"/><polyline points="3 17 12 22 21 17"/></svg>
+    <span>夾疊單</span>
+  </button>
+  <button type="button" id="tab-stats" data-page="stats">
+    <svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="20"/><rect x="6" y="12" width="3" height="8"/><rect x="10.5" y="7" width="3" height="13"/><rect x="15" y="4" width="3" height="16"/></svg>
+    <span>統計</span>
+  </button>
+  <button type="button" id="tab-done" data-page="done">
+    <svg viewBox="0 0 24 24"><path d="M9 4h6l1 2h3v14H5V6h3l1-2z"/><polyline points="8.5 13.5 11 16 15.5 11"/></svg>
+    <span>完成 (<span id="navDoneCount">0</span>)</span>
+  </button>
+  <button type="button" id="tab-settings" data-page="settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>設定</span>
+  </button>
+</nav>
+
+<script>
+"use strict";
+
+const STORAGE_KEY = "deliveryAssistantRedesignV1";
+
+let state = {
+  active: [],
+  completed: [],
+  settings: { hourlyRate: 245, floorPay: 45, kmRateTarget: 18 }
+};
+
+let currentPage = "home";
+let filterMode = "all";
+let selectedIds = new Set();
+let worker = null;
+let fileObj = null;
+let previewUrl = null;
+let busyOCR = false;
+let floatExpanded = false;
+
+const $ = id => {
+  const el = document.getElementById(id);
+  return el || new Proxy({}, {
+    get(_, prop) {
+      if (prop === "classList") return { add() {}, remove() {}, toggle() {}, contains() { return false; } };
+      if (prop === "style") return {};
+      if (prop === "value") return "";
+      if (prop === "textContent" || prop === "innerHTML") return "";
+      if (prop === "disabled") return false;
+      if (prop === "replaceChildren" || prop === "focus" || prop === "click") return () => {};
+      return undefined;
+    },
+    set(_, prop, val) {
+      return true;
+    }
+  });
+};
+const uid = (p = "id") => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+
+let gpsOrigin = null;
+let gpsLatest = null;
+
+function setGpsStatus(msg) {
+  if ($("gpsStatus")) $("gpsStatus").textContent = msg;
+}
+
+function haversineKm(a, b) {
+  if (!a || !b) return 0;
+  const R = 6371;
+  const toRad = d => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const h =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function getCurrentPositionOnce() {
+  return new Promise((resolve, reject) => {
+    if (!("geolocation" in navigator)) {
+      reject(new Error("此瀏覽器不支援 GPS 定位"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        resolve({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          acc: Math.round(pos.coords.accuracy || 0),
+          ts: Date.now()
+        });
+      },
+      err => {
+        const map = {
+          1: "定位權限被拒絕，請至瀏覽器設定開啟",
+          2: "無法取得 GPS 訊號",
+          3: "GPS 定位逾時，請稍後再試"
+        };
+        reject(new Error(map[err.code] || err.message || "定位失敗"));
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 }
+    );
+  });
+}
+
+async function markGpsOrigin() {
+  setGpsStatus("正在取得起點 GPS...");
+  try {
+    const pt = await getCurrentPositionOnce();
+    gpsOrigin = pt;
+    gpsLatest = pt;
+    setGpsStatus(`已記起點（精準度 ±${pt.acc}m）`);
+  } catch (err) {
+    setGpsStatus("起點定位失敗：" + err.message);
+  }
+}
+
+async function calcGpsKmAndFill() {
+  if (!gpsOrigin) {
+    setGpsStatus("尚未記起點，正在先記起點...");
+    try {
+      const pt = await getCurrentPositionOnce();
+      gpsOrigin = pt;
+      gpsLatest = pt;
+      setGpsStatus(`已記錄起點（±${pt.acc}m），移動後再按一次算公里`);
+    } catch (err) {
+      setGpsStatus("定位失敗：" + err.message);
+    }
+    return;
+  }
+  setGpsStatus("正在取得目前 GPS 並計算公里...");
+  try {
+    const pt = await getCurrentPositionOnce();
+    gpsLatest = pt;
+    const km = Number(haversineKm(gpsOrigin, pt).toFixed(2));
+    const displayKm = km > 0 ? Math.max(0.1, Number(km.toFixed(1))) : 0.1;
+    if ($("kmInput")) $("kmInput").value = displayKm;
+    setGpsStatus(`GPS 直線距離約 ${displayKm} km（精準度 ±${pt.acc}m），已填入公里欄位`);
+  } catch (err) {
+    setGpsStatus("算公里失敗：" + err.message);
+  }
+}
+
+function setStatus(msg) {
+  $("statusText").textContent = msg;
+}
+
+window.addEventListener("error", e => {
+  setStatus("錯誤：" + (e.message || e.filename || "未知錯誤"));
+});
+
+function ensureTesseractLoaded() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    s.async = true;
+    s.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error("Tesseract 未初始化"));
+    s.onerror = () => reject(new Error("無法載入辨識元件"));
+    document.head.appendChild(s);
+  });
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    setStatus("儲存失敗：" + err.message);
+  }
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed.active)) state.active = parsed.active;
+    if (Array.isArray(parsed.completed)) state.completed = parsed.completed;
+    if (parsed.settings && typeof parsed.settings === "object") {
+      state.settings = {
+        hourlyRate: Number(parsed.settings.hourlyRate) || 245,
+        floorPay: Number(parsed.settings.floorPay) || 45,
+        kmRateTarget: Number(parsed.settings.kmRateTarget) > 0 ? Number(parsed.settings.kmRateTarget) : 18
+      };
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function secDiff(start, end = Date.now()) {
+  return Math.max(0, Math.floor((end - start) / 1000));
+}
+
+function fmtHMS(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return [h, m, r].map(n => String(n).padStart(2, "0")).join(":");
+}
+
+function stageText(start, pickedAt, now = Date.now()) {
+  const total = secDiff(start, now);
+  if (!pickedAt) return `等餐 ${fmtHMS(total)} · 總計 ${fmtHMS(total)}`;
+  const p = Math.max(start, pickedAt);
+  return `等餐 ${fmtHMS(secDiff(start, p))} · 配送 ${fmtHMS(secDiff(p, now))} · 總計 ${fmtHMS(total)}`;
+}
+
+function roundLawMinutes(sec) {
+  const s = Math.max(0, Number(sec || 0));
+  const wholeMins = Math.floor(s / 60);
+  const remSec = s % 60;
+  return wholeMins + (remSec >= 30 ? 1 : 0);
+}
+
+function calcLawDiffBySec(amount, sec, minutes = 0) {
+  const s = Math.max(0, Number(sec || 0));
+  const targetSec = Math.max(0, Number(minutes || 0)) * 60;
+  if (targetSec > 0 && s < targetSec) {
+    return { refAmt: 0, diff: 0, reached: false, lawMins: 0 };
+  }
+  const refRate = Number(state.settings.hourlyRate) || 245;
+  const floorPay = Number(state.settings.floorPay) || 45;
+  const lawMins = roundLawMinutes(s);
+  const timeAmt = (lawMins / 60) * refRate;
+  const refAmt = Math.max(floorPay, timeAmt);
+  const diff = Math.max(0, refAmt - Number(amount || 0));
+  return { refAmt, diff, reached: true, lawMins };
+}
+
+function formatDiffText(diff) {
+  const rounded = Number(diff.toFixed(0));
+  if (rounded === 0) return "$0";
+  return `${rounded > 0 ? "+" : "-"}$${Math.abs(rounded)}`;
+}
+
+function calcStackLawInfo(stackObj, now = Date.now()) {
+  const items = Array.isArray(stackObj?.items) ? stackObj.items : [];
+  const pending = items.filter(i => !i.delivered);
+  let refAmt = 0;
+  let diff = 0;
+  const perSub = {};
+  pending.forEach(sub => {
+    const subSec = secDiff(sub.start || stackObj.start, now);
+    const info = calcLawDiffBySec(sub.amount, subSec, 0);
+    refAmt += info.refAmt;
+    diff += info.diff;
+    perSub[sub.id] = { ...info, sec: subSec };
+  });
+  return { refAmt, diff, pendingCount: pending.length, perSub };
+}
+
+
+function getSubStackTagHtml(sub, index) {
+  if (!sub || sub.delivered) return "";
+  if (index === 1 && Boolean(sub.fromPlus)) {
+    return `<span class="plus-stacked-tag">夾/疊</span>`;
+  }
+  if (index >= 2) {
+    return `<span class="third-stack-tag">夾</span>`;
+  }
+  return "";
+}
+
+function getStackOrderTagHtml(stackObj) {
+  const items = Array.isArray(stackObj?.items) ? stackObj.items : [];
+  const ordered = [...items].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
+  const hasThirdOrMore = ordered.length >= 3;
+  const hasSecondFromPlus = ordered.length >= 2 && Boolean(ordered[1]?.fromPlus);
+  const parts = [];
+  if (hasSecondFromPlus) {
+    parts.push(`<span class="plus-stacked-tag">夾/疊</span>`);
+  }
+  if (hasThirdOrMore) {
+    parts.push(`<span class="third-stack-tag">夾</span>`);
+  }
+  return parts.join(" ");
+}
+
+function stackLawDiffBadge(stackObj, idAttr = "", now = Date.now()) {
+  const info = calcStackLawInfo(stackObj, now);
+  const formatted = formatDiffText(info.diff);
+  const cls = info.pendingCount === 0 || info.diff <= 0 ? "" : "warn";
+  const idPart = idAttr ? ` id="${idAttr}"` : "";
+  return `<span class="badge law-diff-badge ${cls}"${idPart}>專法差額 ${formatted}</span>`;
+}
+
+function lawDiffBySecBadge(amount, sec, minutes = 0, idAttr = "") {
+  const info = calcLawDiffBySec(amount, sec, minutes);
+  const formatted = formatDiffText(info.diff);
+  const cls = !info.reached || info.diff <= 0 ? "" : "warn";
+  const idPart = idAttr ? ` id="${idAttr}"` : "";
+  return `<span class="badge law-diff-badge ${cls}"${idPart}>專法差額 ${formatted}</span>`;
+}
+
+function rateBadge(amount, km) {
+  if (!(km > 0)) return `<span class="badge">無公里</span>`;
+  const rate = amount / km;
+  const target = state.settings.kmRateTarget || 18;
+  const cls = rate >= target ? "ok" : "warn";
+  return `<span class="badge ${cls}">$${rate.toFixed(1)}/km</span>`;
+}
+
+function cashTagHtml(item) {
+  if (!item) return "";
+  const c = Number(item.cash || 0);
+  if (c > 0) {
+    return `<span class="cash-badge">現金 $${c.toFixed(0)}</span>`;
+  }
+  if (item.hasCashKeyword) {
+    return `<span class="cash-badge">現金</span>`;
+  }
+  return "";
+}
+
+function pickedBadge(pickedAt) {
+  return pickedAt
+    ? `<span class="badge picked">已取餐</span>`
+    : "";
+}
+
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function randKm() {
+  return Number((randInt(14, 65) / 10).toFixed(1));
+}
+
+function estimateMinutesFromKm(km) {
+  const val = Math.max(5, Math.round(Number(km || 0) * 4 + 4));
+  return Number.isFinite(val) ? val : 12;
+}
+
+function seedMockSingle() {
+  const now = Date.now();
+  const amount = randInt(48, 115);
+  const km = randKm();
+  const elapsedOffset = randInt(25, 240) * 1000;
+  const elapsedMins = Math.max(1, Math.round(elapsedOffset / 60000));
+  const start = now - elapsedOffset;
+  const pickedAt = Math.random() < 0.5 ? start + Math.min(elapsedOffset - 5000, randInt(15, 90) * 1000) : null;
+
+  const newId = uid("ord");
+  state.active.unshift({
+    id: newId,
+    type: "single",
+    amount,
+    km,
+    minutes,
+    start,
+    pickedAt
+  });
+  selectedIds.add(newId);
+  $("amountInput").value = amount;
+  $("kmInput").value = km;
+  $("minInput").value = minutes;
+  saveState();
+  renderAll();
+  setStatus(`已產生並自動勾選測試獨立單：$${amount} / ${km} km / 自動讀取 ${minutes} 分（已耗約 ${elapsedMins} 分）`);
+}
+
+function seedMockStack() {
+  const now = Date.now();
+  const baseStart = now - randInt(60, 300) * 1000;
+  const count = randInt(2, 3);
+  const items = [];
+
+  for (let i = 0; i < count; i++) {
+    const subStart = baseStart + i * 25 * 1000;
+    const pickedAt = i === 0 ? subStart + 20 * 1000 : null;
+    items.push({
+      id: uid("sub"),
+      amount: randInt(45, 95),
+      km: randKm(),
+      minutes: randInt(12, 25),
+      start: subStart,
+      pickedAt,
+      delivered: false
+    });
+  }
+
+  const stkId = uid("stk");
+  state.active.unshift({
+    id: stkId,
+    type: "stack",
+    start: baseStart,
+    items
+  });
+  items.forEach(it => selectedIds.add(it.id));
+  saveState();
+  renderAll();
+  setStatus(`已產生測試夾疊單（${count} 筆子單）並自動勾選`);
+}
+
+function seedMockCompleted() {
+  const now = Date.now();
+  const samples = [
+    { kind: "single", amount: 68, km: 2.8, minutes: 14, waitSec: 195, rideSec: 420 },
+    { kind: "stack", amount: 56, km: 2.1, minutes: 12, waitSec: 150, rideSec: 360 },
+    { kind: "stack", amount: 74, km: 3.4, minutes: 16, waitSec: 210, rideSec: 480 }
+  ];
+
+  samples.forEach((s, idx) => {
+    const durationSec = s.waitSec + s.rideSec;
+    const finishedAt = now - (idx + 1) * 12 * 60 * 1000;
+    const start = finishedAt - durationSec * 1000;
+    state.completed.unshift({
+      id: uid("done"),
+      kind: s.kind,
+      amount: s.amount,
+      km: s.km,
+      minutes: s.minutes,
+      start,
+      finishedAt,
+      waitSec: s.waitSec,
+      rideSec: s.rideSec,
+      durationSec
+    });
+  });
+
+  saveState();
+  renderAll();
+  setStatus("已加入 3 筆測試完成紀錄");
+}
+
+function cleanOCR(text) {
+  return String(text || "")
+    .normalize("NFKC")
+    .replace(/[﹩＄]/g, "$")
+    .replace(/[\u3000\u00A0]/g, " ")
+    .replace(/[．。·•]/g, ".")
+    .replace(/[→➔➜⇒>-]{1,2}/g, " -> ")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+}
+
+const BONUS_KEYWORD_RE = /(?:包含|已含|內含)?.*(?:基本報酬加成|基本報酎加成|基本報酬|基本報酎|報酬加成|報酎加成|雨天加成|尖峰加成|時段加成|加碼|加成|補貼)/;
+
+function extractLineMainAmount(line) {
+  const raw = String(line || "").trim();
+  if (!raw) return null;
+  if (/^(?:外送|獨享|夾疊|新訂單|uber\s*eats)$/i.test(raw)) return null;
+  if (BONUS_KEYWORD_RE.test(raw) || (typeof EXT_BONUS_KEYWORD_RE !== "undefined" && EXT_BONUS_KEYWORD_RE.test(raw))) return null;
+  if (/(?:公里|km|分鐘|min|\d{1,2}:\d{2})/i.test(raw)) return null;
+
+  const norm = raw
+    .replace(/[oO]/g, "0")
+    .replace(/[lI|](?=\d)/g, "1")
+    .replace(/,/g, ".");
+
+  // 1) 明確帶 $ 或 NT$ 或 元 的金額（支援 $68、$68.00、68元）
+  const mExplicit = norm.match(/(?:NT\s*\$\s*|\$\s*)(\d{2,4})(?:\.\d{1,2})?|(\d{2,4})(?:\.\d{1,2})?\s*元/i);
+  if (mExplicit) {
+    const numStr = mExplicit[1] || mExplicit[2];
+    const val = Number(numStr);
+    if (Number.isFinite(val) && val >= 25 && val <= 1500) return val;
+  }
+
+  // 2) 整行只有數字（例如單獨一行「68」或「68.00」）
+  const mOnlyNum = norm.match(/^(\d{2,4})(?:\.\d{1,2})?$/);
+  if (mOnlyNum) {
+    const val = Number(mOnlyNum[1]);
+    if (Number.isFinite(val) && val >= 25 && val <= 1500) return val;
+  }
+
+  // 3) 行內獨立 2~4 位整數（排除小數如 15.00 或 3.5，也排除路/巷/弄/號地址數字）
+  if (!/(?:市|縣|區|鄉|鎮|路|街|大道|段|巷|弄|號|樓)/.test(norm)) {
+    const mInt = norm.match(/(?:^|[^\d.])(\d{2,4})(?![\d.])/);
+    if (mInt) {
+      const val = Number(mInt[1]);
+      if (Number.isFinite(val) && val >= 25 && val <= 1500) return val;
+    }
+  }
+
+  return null;
+}
+
+function parseAmount(text) {
+  const s = cleanOCR(text);
+  const lines = s.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+  // 1) 若有加成／加碼／基本報酬字樣，優先往加成行上方搜尋主金額，再往下搜尋
+  const bonusIdx = lines.findIndex(l => BONUS_KEYWORD_RE.test(l) || (typeof EXT_BONUS_KEYWORD_RE !== "undefined" && EXT_BONUS_KEYWORD_RE.test(l)));
+  if (bonusIdx >= 0) {
+    const startSearch = Math.max(0, bonusIdx - 6);
+    const endSearch = Math.min(lines.length - 1, bonusIdx + 3);
+
+    for (let i = bonusIdx - 1; i >= startSearch; i--) {
+      const val = extractLineMainAmount(lines[i]);
+      if (val !== null) return val;
+    }
+    for (let i = bonusIdx + 1; i <= endSearch; i++) {
+      const val = extractLineMainAmount(lines[i]);
+      if (val !== null) return val;
+    }
+  }
+
+  // 2) 逐行檢查主金額（跳過明確加成行）
+  for (const line of lines) {
+    if (BONUS_KEYWORD_RE.test(line) || (typeof EXT_BONUS_KEYWORD_RE !== "undefined" && EXT_BONUS_KEYWORD_RE.test(line))) continue;
+    const val = extractLineMainAmount(line);
+    if (val !== null) return val;
+  }
+
+  // 3) 全文關鍵字／幣別退回比對
+  const patterns = [
+    /(?:預估報酬|預估收入|行程費用|基本報酬|總計|報酬|金額|費用)[^\d$]{0,18}(?:NT\s*\$\s*|\$\s*)(\d{2,4})(?:\.\d{1,2})?/i,
+    /NT\s*\$\s*(\d{2,4})(?:\.\d{1,2})?/i,
+    /\$\s*(\d{2,4})(?:\.\d{1,2})?/,
+    /(?:^|[\s:(])(\d{2,4})\s*元(?![\d\w])/m
+  ];
+  for (const p of patterns) {
+    const m = s.match(p);
+    if (m) {
+      const val = Number(m[1]);
+      if (Number.isFinite(val) && val >= 25 && val <= 1500) return val;
+    }
+  }
+  return null;
+}
+
+const EXT_BONUS_KEYWORD_RE = /(?:包含|已含|內含)?.*?(?:基本報酬加成|基本報酎加成|基本報醉加成|基本報酬|基本報酎|報酬加成|報酎加成|雨天加成|尖峰加成|時段加成|加碼|加成|補貼|獎勵)/i;
+
+function normalizeBonusNumberToken(token) {
+  let t = String(token || "").trim();
+  if (!t) return null;
+  // 若為「15 00」這類被空白隔開的兩位小數，轉為「15.00」
+  if (/^\d{1,3}\s+\d{2}$/.test(t)) {
+    t = t.replace(/\s+/, ".");
+  } else {
+    t = t.replace(/\s+/g, "");
+  }
+  const num = Number(t);
+  if (!Number.isFinite(num) || num <= 0 || num > 500) return null;
+  return Number(num.toFixed(2));
+}
+
+function formatBonusDisplayText(bonus, hasBonusKw = false) {
+  const val = Number(bonus);
+  if (Number.isFinite(val) && val > 0) {
+    return `報酬含加成${val.toFixed(2)}`;
+  }
+  if (hasBonusKw) {
+    return "報酬含加成";
+  }
+  return "";
+}
+
+function extractBonusFromTextBlock(block, mainAmt = null) {
+  let s = String(block || "");
+  s = s
+    .replace(/(\d)\s*[.,，。·]\s*([oO0]{2}|\d{1,2})\b/g, (_, intPart, decPart) => {
+      const cleanDec = String(decPart).replace(/[oO]/g, "0");
+      return `${intPart}.${cleanDec}`;
+    })
+    .replace(/[oO]/g, "0")
+    .replace(/[lI|!]/g, "1")
+    .replace(/^[.．。·•]+\s*/gm, "");
+
+  const exactMatches = [
+    ...s.matchAll(/(?:包含基本報酬加成|含基本報酬加成|基本報酬加成|基本報酎加成|報酬加成|報酎加成|雨天加成|尖峰加成|時段加成|加成|加碼|補貼|獎勵)[^0-9\n]{0,12}(?:NT\s*\$|\$|﹩|＄)?\s*(\d{1,3}(?:\.\d{1,2})?)/gi)
+  ];
+  for (const m of exactMatches) {
+    const val = normalizeBonusNumberToken(m[1]);
+    if (val !== null) {
+      if (mainAmt === null || Math.abs(val - Number(mainAmt)) > 0.01) {
+        return val;
+      }
+    }
+  }
+
+  const dollarDecMatches = [
+    ...s.matchAll(/(?:NT\s*\$|\$|﹩|＄)\s*(\d{1,3}\.\d{1,2})/gi)
+  ];
+  for (const m of dollarDecMatches) {
+    const val = normalizeBonusNumberToken(m[1]);
+    if (val !== null && (mainAmt === null || Math.abs(val - Number(mainAmt)) > 0.01)) {
+      return val;
+    }
+  }
+
+  return null;
+}
+
+function hasBonusCharKeyword(text) {
+  const s = cleanOCR(text).replace(/\s+/g, "");
+  if (!s) return false;
+  return /(?:包含|已含|內含|報酬|報酎|加成|加碼)/.test(s) || /(?:包|含|報|酬|加|成)/.test(s);
+}
+
+function parseBaseBonus(text, mainAmt = null) {
+  const s = cleanOCR(text);
+  const lines = s.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+  for (let i = 0; i < lines.length; i++) {
+    const lineHasKw =
+      /(?:包含基本報酬加成|含基本報酬加成|基本報酬加成|基本報酎加成|報酬加成|報酎加成|加成|加碼|補貼|獎勵)/i.test(lines[i]);
+    if (!lineHasKw) continue;
+
+    const candidates = [
+      lines[i],
+      `${lines[i]} ${lines[i + 1] || ""}`.trim(),
+      `${lines[i - 1] || ""} ${lines[i]}`.trim(),
+      `${lines[i - 1] || ""} ${lines[i]} ${lines[i + 1] || ""}`.trim()
+    ];
+    for (const blk of candidates) {
+      const found = extractBonusFromTextBlock(blk, mainAmt);
+      if (found != null) return found;
+    }
+  }
+
+  const flat = s.replace(/\r?\n+/g, " ");
+  return extractBonusFromTextBlock(flat, mainAmt);
+}
+
+function formatBonusTag(bonus, hasBonusKw = false) {
+  const text = formatBonusDisplayText(bonus, hasBonusKw);
+  if (!text) return "";
+  return ` <span class="bonus-pill">${text}</span>`;
+}
+
+function parseKM(text) {
+  const s = cleanOCR(text).replace(/,/g, ".");
+  const patterns = [
+    /(?:里程|距離|路線|全程|共|取餐|送達)?[^\d]{0,14}(\d{1,2}(?:\s*\.\s*\d{1,2}|\s+\d{1,2})?)\s*(?:公里|km|k)(?![a-z])/i,
+    /(\d{1,2}(?:\s*\.\s*\d{1,2}|\s+\d{1,2})?)\s*(?:公里|km)(?![a-z])/i,
+    /(?:里程|距離|路線)[^\d]{0,10}(\d{1,2}(?:\.\d{1,2})?)/i
+  ];
+  for (const p of patterns) {
+    const m = s.match(p);
+    if (m) {
+      let rawNum = String(m[1]).trim();
+      if (!rawNum.includes(".") && /\d{1,2}\s+\d{1,2}/.test(rawNum)) {
+        rawNum = rawNum.replace(/\s+/, ".");
+      } else {
+        rawNum = rawNum.replace(/\s+/g, "");
+      }
+      const val = Number(rawNum);
+      if (Number.isFinite(val) && val > 0 && val <= 100) return Number(val.toFixed(2));
+    }
+  }
+  return null;
+}
+
+function hasStackPlusSign(text) {
+  const s = String(text || "").normalize("NFKC");
+  if (/[+＋]/.test(s)) return true;
+  if (/(?:夾疊|疊單|併單|加單|多筆|2單|3單|4單|兩單|三單|四單)/.test(s)) return true;
+  return false;
+}
+
+function detectCanvasPlusSign(cvs) {
+  if (!cvs || typeof cvs.getContext !== "function") return false;
+  try {
+    const w = cvs.width;
+    const h = cvs.height;
+    if (!w || !h) return false;
+    const ctx = cvs.getContext("2d", { willReadFrequently: true });
+    // 掃描圖卡中上至右半部常見 "+" 徽章／符號區域（y: 5%~65%, x: 45%~98%）
+    const rx = Math.max(0, Math.floor(w * 0.45));
+    const ry = Math.max(0, Math.floor(h * 0.05));
+    const rw = Math.max(1, Math.min(w - rx, Math.floor(w * 0.53)));
+    const rh = Math.max(1, Math.min(h - ry, Math.floor(h * 0.60)));
+    const data = ctx.getImageData(rx, ry, rw, rh).data;
+
+    // 偵測高對比暗筆畫（preprocessCanvas 已統一將深色文字轉為暗色、背景轉為亮色）
+    const dark = new Uint8Array(rw * rh);
+    for (let y = 0; y < rh; y++) {
+      for (let x = 0; x < rw; x++) {
+        const idx = (y * rw + x) * 4;
+        const l = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+        if (l < 110) dark[y * rw + x] = 1;
+      }
+    }
+
+    // 找十字形筆畫中心：水平向左右延伸與垂直向上下延伸皆達一定長度
+    for (let y = 4; y < rh - 4; y++) {
+      for (let x = 4; x < rw - 4; x++) {
+        const p = y * rw + x;
+        if (!dark[p]) continue;
+        let left = 0, right = 0, up = 0, down = 0;
+        while (x - left - 1 >= 0 && left < 16 && dark[y * rw + (x - left - 1)]) left++;
+        while (x + right + 1 < rw && right < 16 && dark[y * rw + (x + right + 1)]) right++;
+        while (y - up - 1 >= 0 && up < 16 && dark[(y - up - 1) * rw + x]) up++;
+        while (y + down + 1 < rh && down < 16 && dark[(y + down + 1) * rw + x]) down++;
+
+        const hSpan = left + right + 1;
+        const vSpan = up + down + 1;
+        if (hSpan >= 7 && vSpan >= 7 && Math.abs(left - right) <= 4 && Math.abs(up - down) <= 4 && Math.abs(hSpan - vSpan) <= 6) {
+          // 確認四臂外端有空白留白，排除一般中文字筆畫密集處
+          const clearLeft = (x - left - 2 >= 0) ? !dark[y * rw + (x - left - 2)] : true;
+          const clearRight = (x + right + 2 < rw) ? !dark[y * rw + (x + right + 2)] : true;
+          const clearUp = (y - up - 2 >= 0) ? !dark[(y - up - 2) * rw + x] : true;
+          const clearDown = (y + down + 2 < rh) ? !dark[(y + down + 2) * rw + x] : true;
+          if (clearLeft && clearRight && clearUp && clearDown) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+function parseMinutes(text) {
+  const m = cleanOCR(text).match(/(\d{1,3})\s*(?:分鐘|min|mins|分)(?![a-z])/i);
+  if (!m) return null;
+  const val = Number(m[1]);
+  return Number.isFinite(val) && val > 0 ? val : null;
+}
+
+function sanitizeAddrLine(line) {
+  return String(line || "")
+    .replace(/^[•·▪▶►\-–—:：+＋]+/, "")
+    .replace(/^(?:店家名|店家|商家|餐廳|取餐|起點|寄件|取貨)(?:名稱|店名|住址|地址|位置|地點)?\s*[:：\-]?\s*/i, "")
+    .replace(/^(?:客戶住址|客戶|顧客|收件|送達|終點|目的地|收貨)(?:住址|地址|位置|地點)?\s*[:：\-]?\s*/i, "")
+    .replace(/\s*\(?(?:約|共)?\s*\d+(?:\.\d+)?\s*(?:公里|km|分鐘|min|分)\)?\s*$/i, "")
+    .replace(/\s*\d+(?:\.\d+)?\s*(?:公里|km)(?=\s|$)/gi, "")
+    .replace(/\s*\d+\s*(?:分鐘|mins?|分)(?=\s|$)/gi, "")
+    .trim();
+}
+
+function isNonTargetMetaLine(s) {
+  const t = String(s || "").trim();
+  if (!t || t.length < 2) return true;
+  if (/^(?:NT\s*\$|\$)?\s*\d+(?:\.\d+)?\s*(?:元|km|公里|分|分鐘|min)?$/i.test(t)) return true;
+  if (/^\d+\s*(?:分|分鐘|min)\s*[·•,\/\s]*\d+(?:\.\d+)?\s*(?:km|公里)$/i.test(t)) return true;
+  if (/^(?:預估報酬|預估收入|行程費用|基本報酬|總計|報酬|金額|費用|里程|距離|路線|現金|收現|付現|接受|拒絕|夾疊|獨立單|夜間\/反色備援辨識|全卡面備援辨識|uber\s*eats|foodpanda|外送|新訂單|含小費|小費|平台|估算|時間|距取餐|距送達|取餐點|送達點|已確認|確認取餐|確認送達)/i.test(t)) return true;
+  if (/(?:預估|報酬|金額|費用|里程|公里|分鐘|小費|現金|收現|付現|接受|拒絕|夾疊|備援辨識)/.test(t) && t.length <= 14) return true;
+  // 純數字、時間或符號雜訊
+  if (/^[^\u4e00-\u9fffA-Za-z]+$/.test(t)) return true;
+  return false;
+}
+
+function looksLikeTaiwanAddress(s) {
+  const t = String(s || "").trim();
+  if (t.length < 3 || t.length > 60) return false;
+  if (isNonTargetMetaLine(t)) return false;
+  // 專注比對「市.區.路.巷.弄.號」（及常見縣/鄉/鎮/街/大道/段/樓）特徵
+  return /(?:市|縣|區|鄉|鎮|路|街|大道|段|巷|弄|號|樓)/.test(t);
+}
+
+function looksLikeShopName(s) {
+  const t = String(s || "").trim();
+  if (t.length < 2 || t.length > 40) return false;
+  if (isNonTargetMetaLine(t)) return false;
+  if (/(?:->|至|到|往)/.test(t)) return false;
+  // 明顯是住址（含市/區/路/巷/弄/號）時，排除作為店名，讓下方住址欄位優先接收
+  if (/(?:市|區|路|巷|弄|號)/.test(t) && !/(?:店|館|堂|坊|屋|居|軒|記|行|社|場|中心|超市|百貨|商場|夜市)/.test(t)) {
+    return false;
+  }
+  return /[\u4e00-\u9fffA-Za-z]{2}/.test(t);
+}
+
+function isShopOnlyCandidate(s) {
+  const t = String(s || "").trim();
+  if (!t || t.length < 2 || t.length > 42) return false;
+  if (isNonTargetMetaLine(t)) return false;
+  if (/(?:->|至|到|往)/.test(t)) return false;
+  // 若該行有「路/街/巷/弄/號」且沒有明確店名尾碼，先視為地址候選而非純店名
+  if (/(?:路|街|巷|弄|號)/.test(t) && !/(?:店|館|堂|坊|屋|居|軒|記|行|社|場|中心|超市|百貨|商場|夜市)/.test(t)) {
+    return false;
+  }
+  return /[\u4e00-\u9fffA-Za-z]/.test(t);
+}
+
+function parseAddresses(text) {
+  // 專注抓店家名（上方店名），不猜測下方客戶住址
+  const normalized = cleanOCR(text);
+  const rawLines = normalized
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+
+  let shopAddr = "";
+
+  // 1) 明確「店家/商家/餐廳/取餐/店名」關鍵字優先
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i];
+    if (/(?:店家名|店家|商家|餐廳|取餐|起點|取貨|店名)/i.test(line)) {
+      let cand = sanitizeAddrLine(line);
+      if ((!cand || !isShopOnlyCandidate(cand)) && rawLines[i + 1]) {
+        const nextCand = sanitizeAddrLine(rawLines[i + 1]);
+        if (isShopOnlyCandidate(nextCand)) cand = nextCand;
+      }
+      if (cand && isShopOnlyCandidate(cand)) {
+        shopAddr = cand.slice(0, 48);
+        break;
+      }
+    }
+  }
+
+  // 2) 若有箭頭/路線，取左側/起點端作為店家名
+  if (!shopAddr) {
+    for (const line of rawLines) {
+      const m = line.match(/(.{2,35}?)\s*(?:->|至|到|往)\s*(.{2,45})/);
+      if (m) {
+        const left = sanitizeAddrLine(m[1]);
+        if (isShopOnlyCandidate(left)) {
+          shopAddr = left.slice(0, 48);
+          break;
+        }
+      }
+    }
+  }
+
+  // 3) 從上方行序依序找第一個符合店名特徵的文字行
+  if (!shopAddr) {
+    for (const rawLine of rawLines) {
+      const clean = sanitizeAddrLine(rawLine);
+      if (!clean || isNonTargetMetaLine(clean)) continue;
+      if (isShopOnlyCandidate(clean)) {
+        shopAddr = clean.slice(0, 48);
+        break;
+      }
+    }
+  }
+
+  return { shopAddr, custAddr: "" };
+}
+
+function swapAddresses() {
+  const sEl = $("shopAddrInput");
+  const cEl = $("custAddrInput");
+  if (!sEl || !cEl) return;
+  const tmp = sEl.value;
+  sEl.value = cEl.value;
+  cEl.value = tmp;
+  setStatus("已互換店家名與客戶住址");
+}
+
+
+function hasCashPaymentKeyword(text) {
+  const s = cleanOCR(text).replace(/\s+/g, "");
+  if (!s) return false;
+  // 1) 標準現金與收付關鍵字
+  if (/(?:現金付款|現金收取|收現金額|收取現金|應收現金|代收現金|現金訂單|現金單|付現|收現|代收|收現金|現金)/.test(s)) {
+    return true;
+  }
+  // 2) 涵蓋常見 OCR 易錯字：「現」-> 現/規/視/見/硯/理/晚，「金」-> 金/全/今/余/合/企
+  if (/(?:[現規視見硯][金全今余合企]?[付收單款額]?|[收代應付][現規視見硯](?:金|全|今|額|款)?)/.test(s)) {
+    return true;
+  }
+  return false;
+}
+
+function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
+  const box = $("bonusBox");
+  const disp = $("bonusDisplay");
+  if (!box || !disp) return;
+  const text = formatBonusDisplayText(bonusAmt, hasBonusKw);
+  if (text) {
+    disp.textContent = text;
+    box.classList.remove("hidden");
+  } else {
+    disp.textContent = "";
+    box.classList.add("hidden");
+  }
+}
+
+function setCashFieldVisible(visible, focusInput = false) {
+  const box = $("cashFieldBox");
+  const inp = $("cashInput");
+  if (!box) return;
+  box.classList.toggle("hidden", !visible);
+  if (!visible && inp) {
+    inp.value = "";
+  } else if (visible && inp && focusInput) {
+    setTimeout(() => {
+      try { inp.focus(); } catch (_) {}
+    }, 60);
+  }
+}
+
+function parseCash(text, fallbackAmt = null) {
+  const s = cleanOCR(text);
+  const cashWithAmtPatterns = [
+    /(?:現金付款|現金收取|收現金額|收取現金|應收現金|代收現金|付現|收現)[^\d$]{0,16}(?:NT\s*\$\s*|$\s*)(\d{1,4}(?:\.\d{1,2})?)/i,
+    /(?:現金付款|現金收取|收現|付現|現金)[^\d]{0,12}(\d{1,4})\s*元?/i
+  ];
+  for (const p of cashWithAmtPatterns) {
+    const m = s.match(p);
+    if (m) {
+      const val = Number(m[1]);
+      if (Number.isFinite(val) && val >= 0 && val <= 10000) return val;
+    }
+  }
+  if (/(?:現金付款|現金收取|收現|付現)/i.test(s) && fallbackAmt != null && Number(fallbackAmt) > 0) {
+    return Number(fallbackAmt);
+  }
+  return 0;
+}
+
+async function preprocessCanvas(file, opts = {}) {
+  const bmp = await createImageBitmap(file);
+  try {
+    const yStart = Math.max(0, Math.min(0.9, Number(opts.yStart ?? 0)));
+    const yEnd = Math.max(yStart + 0.1, Math.min(1, Number(opts.yEnd ?? 1)));
+    const sy = Math.round(bmp.height * yStart);
+    const sh = Math.max(1, Math.round(bmp.height * (yEnd - yStart)));
+    const sx = 0;
+    const sw = bmp.width;
+
+    const boost = Number(opts.scaleBoost ?? 1.6);
+    const maxDim = 1280;
+    const scale = Math.min(boost, maxDim / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    const cvs = document.createElement("canvas");
+    cvs.width = w;
+    cvs.height = h;
+    const ctx = cvs.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+
+    // 先計算區塊平均亮度，判斷是否為 Uber 夜間模式反黑卡片
+    let lumSum = 0;
+    const pxCount = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) {
+      lumSum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    }
+    const avgLum = pxCount > 0 ? lumSum / pxCount : 128;
+    const shouldInvert = opts.forceInvert !== undefined ? Boolean(opts.forceInvert) : (avgLum < 118);
+
+    const c = Number(opts.contrast ?? (shouldInvert ? 1.55 : 1.35));
+    for (let i = 0; i < d.length; i += 4) {
+      let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      if (shouldInvert) g = 255 - g;
+      const v = Math.max(0, Math.min(255, (g - 128) * c + 128));
+      d[i] = d[i + 1] = d[i + 2] = v;
+    }
+    ctx.putImageData(img, 0, 0);
+    cvs.dataset.inverted = shouldInvert ? "1" : "0";
+    return cvs;
+  } finally {
+    bmp.close();
+  }
+}
+
+async function detectAutoCropBox(file) {
+  const bmp = await createImageBitmap(file);
+  try {
+    const sampleW = 360;
+    const sampleH = Math.max(1, Math.round((bmp.height / bmp.width) * sampleW));
+    const cvs = document.createElement("canvas");
+    cvs.width = sampleW;
+    cvs.height = sampleH;
+    const ctx = cvs.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0, sampleW, sampleH);
+    const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
+
+    let totalLum = 0;
+    const yFrom = Math.round(sampleH * 0.45);
+    let subLum = 0;
+    let subCount = 0;
+    for (let y = 0; y < sampleH; y++) {
+      for (let x = 0; x < sampleW; x++) {
+        const idx = (y * sampleW + x) * 4;
+        const l = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+        totalLum += l;
+        if (y >= yFrom) {
+          subLum += l;
+          subCount++;
+        }
+      }
+    }
+    const isDarkScreen = (subCount > 0 ? (subLum / subCount) : (totalLum / (sampleW * sampleH))) < 118;
+
+    // 固定裁剪下半段（約 45%～95%），直接鎖定下方小白卡區域，不再四處飄移
+    const yStart = 0.45;
+    const yEnd = 0.95;
+    return { yStart, yEnd, isDarkScreen };
+  } finally {
+    bmp.close();
+  }
+}
+
+async function renderCroppedPreview(file, box = null) {
+  const targetBox = box || await detectAutoCropBox(file);
+  const bmp = await createImageBitmap(file);
+  try {
+    const sy = Math.round(bmp.height * targetBox.yStart);
+    const sh = Math.max(1, Math.round(bmp.height * (targetBox.yEnd - targetBox.yStart)));
+    const sx = 0;
+    const sw = bmp.width;
+    const maxDim = 1280;
+    const scale = Math.min(1.4, maxDim / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    const cvs = document.createElement("canvas");
+    cvs.width = w;
+    cvs.height = h;
+    const ctx = cvs.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
+
+    // 判斷裁剪區亮度供辨識階段參考，但預覽畫面保留原始色彩
+    const imgData = ctx.getImageData(0, 0, w, h).data;
+    let lumSum = 0;
+    const pxCount = imgData.length / 4;
+    for (let i = 0; i < imgData.length; i += 4) {
+      lumSum += 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
+    }
+    const inverted = (pxCount > 0 ? lumSum / pxCount : 128) < 118;
+
+    const img = document.createElement("img");
+    img.src = cvs.toDataURL("image/png");
+    $("previewBox").replaceChildren(img);
+    return { ...targetBox, inverted };
+  } finally {
+    bmp.close();
+  }
+}
+
+let currentCropBox = null;
+let nextPickAsStack = false;
+
+function triggerPickImage(asStack = false) {
+  nextPickAsStack = Boolean(asStack);
+  const inp = $("fileInput");
+  if (inp) {
+    inp.value = "";
+    inp.click();
+  }
+}
+
+let lastCapturedPreviewDataUrl = null;
+let activeStackPreviewIdx = 0;
+
+function getCurrentPreviewDataUrl() {
+  const img = $("previewBox") ? $("previewBox").querySelector("img") : null;
+  if (img && img.src) return img.src;
+  return lastCapturedPreviewDataUrl || null;
+}
+
+function showStoredPreviewCard(dataUrl, labelText = "") {
+  if (!dataUrl || !$("previewBox")) return false;
+  const img = document.createElement("img");
+  img.src = dataUrl;
+  $("previewBox").replaceChildren(img);
+  if ($("stackImgCaption")) {
+    $("stackImgCaption").textContent = labelText || "";
+  }
+  return true;
+}
+
+function syncStackPreviewControls() {
+  const btn = $("swapStackImgBtn");
+  const cap = $("stackImgCaption");
+  const stk = state.active.find(x => x.type === "stack");
+  if (!stk || !Array.isArray(stk.items) || stk.items.length < 2) {
+    activeStackPreviewIdx = 0;
+    if (btn) {
+      btn.classList.remove("hidden");
+      btn.disabled = true;
+    }
+    if (cap && !getCurrentPreviewDataUrl()) cap.textContent = "";
+    return;
+  }
+  const pendingItems = stk.items.filter(i => !i.delivered);
+  const withImgs = pendingItems.filter(i => Boolean(i.previewDataUrl));
+  if (btn) {
+    btn.classList.remove("hidden");
+    btn.disabled = withImgs.length < 2;
+  }
+}
+
+function applyOrderSnapshotToForm(item, idxLabel = "") {
+  if (!item) return;
+  if ($("amountInput")) $("amountInput").value = item.amount ?? "";
+  if ($("kmInput")) $("kmInput").value = item.km ?? "";
+  if ($("minInput")) $("minInput").value = item.minutes != null ? item.minutes : "";
+  setBonusFieldState(item.bonus ?? null, Boolean(item.hasBonusKeyword || (item.bonus != null && Number(item.bonus) > 0)));
+  const cashVal = Number(item.cash || 0);
+  if (cashVal > 0 || item.hasCashKeyword) {
+    setCashFieldVisible(true, false);
+    if ($("cashInput")) $("cashInput").value = cashVal > 0 ? String(cashVal) : "";
+  } else {
+    setCashFieldVisible(false);
+  }
+  if ($("shopAddrInput")) $("shopAddrInput").value = item.shopAddr || "";
+  if ($("custAddrInput")) $("custAddrInput").value = item.custAddr || "";
+  if (item.previewDataUrl) {
+    showStoredPreviewCard(
+      item.previewDataUrl,
+      `${idxLabel} · $${item.amount} / ${item.km} km${cashVal > 0 ? ` / 收現 $${cashVal}` : ""}`
+    );
+  }
+}
+
+function swapStackPreviewCard(stackId = null) {
+  const stk = stackId
+    ? state.active.find(x => x.type === "stack" && x.id === stackId)
+    : state.active.find(x => x.type === "stack");
+  if (!stk || !Array.isArray(stk.items) || stk.items.length < 2) {
+    setStatus("目前沒有可互換圖卡的夾疊單");
+    return;
+  }
+  const ordered = [...stk.items].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
+  const pending = ordered.filter(i => !i.delivered);
+  const pool = pending.length >= 2 ? pending : ordered;
+  if (pool.length < 2) {
+    setStatus("夾疊單需至少 2 筆子單才能互換圖卡");
+    return;
+  }
+  activeStackPreviewIdx = (activeStackPreviewIdx + 1) % pool.length;
+  const target = pool[activeStackPreviewIdx];
+  const realIdx = ordered.findIndex(i => i.id === target.id);
+  const label = `目前顯示夾疊第 #${realIdx >= 0 ? realIdx + 1 : activeStackPreviewIdx + 1} 筆圖卡`;
+  applyOrderSnapshotToForm(target, label);
+  setStatus(`已切換至夾疊第 #${realIdx >= 0 ? realIdx + 1 : activeStackPreviewIdx + 1} 筆圖卡與資料（$${target.amount} / ${target.km} km）`);
+}
+
+$("fileInput").addEventListener("change", async e => {
+  const targetAsStack = nextPickAsStack;
+  fileObj = e.target.files[0] || null;
+  if (!fileObj) return;
+  lastAutoCreatedOrderId = null;
+  currentCropBox = null;
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = URL.createObjectURL(fileObj);
+
+  currentCropBox = await renderCroppedPreview(fileObj);
+  lastCapturedPreviewDataUrl = getCurrentPreviewDataUrl();
+  const modeHint = currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
+  const targetLabel = targetAsStack ? "並加入夾疊單" : "並建獨立單";
+  setStatus(`已裁剪小白卡區域（${Math.round(currentCropBox.yStart * 100)}%～${Math.round(currentCropBox.yEnd * 100)}%）${modeHint}，正在辨識${targetLabel}...`);
+  runOCR(targetAsStack);
+});
+
+async function autoCropNow() {
+  if (!fileObj) {
+    setStatus("請先選擇截圖再進行自動裁剪");
+    return;
+  }
+  currentCropBox = await detectAutoCropBox(fileObj);
+  await renderCroppedPreview(fileObj, currentCropBox);
+  setStatus(`已自動裁剪小白單區域（${Math.round(currentCropBox.yStart * 100)}%～${Math.round(currentCropBox.yEnd * 100)}%），可按「辨識截圖」`);
+}
+
+let pendingStackAfterOCR = false;
+let lastAutoCreatedOrderId = null;
+
+function hasActiveStackOrder() {
+  return Array.isArray(state.active) && state.active.some(x => x.type === "stack");
+}
+
+function repickImageForReOCR() {
+  const shouldStack = hasActiveStackOrder();
+  setStatus(shouldStack ? "請選擇新的截圖以更新夾疊單資料..." : "請選擇新的截圖以更換圖卡與辨識資料...");
+  triggerPickImage(shouldStack);
+}
+
+async function runOCR(asStack = false) {
+  const effectiveStack = Boolean(asStack || hasActiveStackOrder());
+  if (busyOCR) {
+    if (effectiveStack) {
+      pendingStackAfterOCR = true;
+      setStatus("正在辨識中，完成後將自動加入夾疊單...");
+    }
+    return;
+  }
+  if (!fileObj) {
+    // 若尚未選圖但表單已有數值且按了「辨識＋夾疊單」，直接幫使用者加入夾疊單
+    if (effectiveStack && $("amountInput").value && $("kmInput").value) {
+      addFromForm(true);
+      return;
+    }
+    setStatus("請先選擇截圖");
+    return;
+  }
+
+  asStack = effectiveStack;
+
+  pendingStackAfterOCR = Boolean(asStack);
+  busyOCR = true;
+  
+  try {
+    if (!worker) {
+      const T = await ensureTesseractLoaded();
+      worker = await T.createWorker("chi_tra+eng", 1, {
+        logger: () => {
+          setStatus(pendingStackAfterOCR ? "辨識中（完成後加入夾疊單）..." : "辨識中...");
+        }
+      });
+    }
+    // 極速折衷版：調降放大倍率與上限，主辨識先跑一次，僅在缺漏時補 1 次反色重試（不跑第 3 輪全卡面硬掃）
+    const cropOpts = currentCropBox
+      ? { yStart: currentCropBox.yStart, yEnd: currentCropBox.yEnd, scaleBoost: 1.8, contrast: 1.65 }
+      : { yStart: 0.45, yEnd: 0.95, scaleBoost: 1.8, contrast: 1.65 };
+    const cvs = await preprocessCanvas(fileObj, cropOpts);
+    const res = await worker.recognize(cvs);
+    let raw = res.data.text || "";
+    let amt = parseAmount(raw);
+    let bonusAmt = parseBaseBonus(raw, amt);
+    let hasBonusKw = hasBonusCharKeyword(raw);
+    let km = parseKM(raw);
+
+    if (amt !== null && (bonusAmt === null || !hasBonusKw)) {
+      const smallCvs = await preprocessCanvas(fileObj, {
+        yStart: 0.46,
+        yEnd: 0.78,
+        scaleBoost: 2.6,
+        contrast: 1.95
+      });
+      const smallRes = await worker.recognize(smallCvs);
+      const smallRaw = smallRes.data.text || "";
+      if (smallRaw.trim()) {
+        raw = `${raw}
+---
+${smallRaw}`;
+        if (hasBonusCharKeyword(smallRaw)) hasBonusKw = true;
+        const smallBonus = parseBaseBonus(smallRaw, amt);
+        if (smallBonus !== null) bonusAmt = smallBonus;
+        if (km === null) km = parseKM(smallRaw);
+      }
+    }
+
+
+
+    const parsedMins = parseMinutes(raw);
+    const mins = parsedMins ?? null;
+    const shopAddrVal = $("shopAddrInput") ? $("shopAddrInput").value.trim() : "";
+    const custAddrVal = $("custAddrInput") ? $("custAddrInput").value.trim() : "";
+    const detectedCashPay = hasCashPaymentKeyword(raw);
+    const cashVal = 0;
+    const prevCashNum = Number($("cashInput") ? $("cashInput").value : 0) || 0;
+    if (detectedCashPay) {
+      setCashFieldVisible(true, false);
+    } else if (prevCashNum <= 0) {
+      setCashFieldVisible(false, false);
+    }
+
+    $("amountInput").value = amt ?? "";
+    $("kmInput").value = km ?? "";
+    $("minInput").value = mins ?? "";
+    setBonusFieldState(bonusAmt, hasBonusKw);
+
+
+    const explicitStackIntent = Boolean(asStack || pendingStackAfterOCR);
+    const detectedPlus = explicitStackIntent ? (hasStackPlusSign(raw) || detectCanvasPlusSign(cvs)) : false;
+    const useStack = explicitStackIntent;
+
+    if (amt !== null && km !== null) {
+      if (useStack) {
+        // 若剛才選圖自動辨識已先建過同一張獨立單，先移除該自動獨立單再改併入夾疊單，避免重複
+        if (lastAutoCreatedOrderId) {
+          const dupIdx = state.active.findIndex(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
+          if (dupIdx >= 0) {
+            state.active.splice(dupIdx, 1);
+            selectedIds.delete(lastAutoCreatedOrderId);
+          }
+          lastAutoCreatedOrderId = null;
+        }
+        appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw);
+        if (detectedPlus && !asStack && !pendingStackAfterOCR) {
+          setStatus(`偵測到圖卡有「+」號，已自動歸類加入夾疊單：$${amt}${bonusAmt ? `（報酬含加成${Number(bonusAmt).toFixed(2)}）` : ""} / ${km} km`);
+        }
+      } else {
+        createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw);
+        lastAutoCreatedOrderId = state.active[0]?.id || null;
+      }
+    } else {
+      setStatus(`辨識錯誤（金額：${amt ?? "未抓到"}，公里：${km ?? "未抓到"}）`);
+    }
+  } catch (err) {
+    setStatus("OCR 失敗：" + (err.message || err));
+  } finally {
+    busyOCR = false;
+    pendingStackAfterOCR = false;
+    
+  }
+}
+
+function readForm() {
+  const amount = Number($("amountInput").value);
+  const km = Number($("kmInput").value);
+  const rawMin = $("minInput").value.trim();
+  const minutes = rawMin === "" ? null : Number(rawMin);
+  const rawCash = $("cashInput") ? String($("cashInput").value || "").trim() : "";
+  const cash = rawCash === "" ? 0 : Number(rawCash);
+  const shopAddr = $("shopAddrInput") ? $("shopAddrInput").value.trim() : "";
+  const custAddr = $("custAddrInput") ? $("custAddrInput").value.trim() : "";
+
+  if (!Number.isFinite(amount) || amount < 25 || amount > 1500) {
+    setStatus("金額需介於 25～1500 元");
+    return null;
+  }
+  if (!Number.isFinite(km) || km <= 0 || km > 100) {
+    setStatus("公里需大於 0 且不超過 100");
+    return null;
+  }
+  if (minutes !== null && (!Number.isFinite(minutes) || minutes <= 0)) {
+    setStatus("分鐘需大於 0 或留空");
+    return null;
+  }
+  if (!Number.isFinite(cash) || cash < 0) {
+    setStatus("收取現金需為 0 或正數");
+    return null;
+  }
+  return { amount, km, minutes, cash, shopAddr, custAddr };
+}
+
+function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "", bonus = null, hasCashKeyword = false, hasBonusKeyword = false) {
+  const autoMins = (minutes != null && Number(minutes) > 0) ? Number(minutes) : null;
+  const cashVal = Number.isFinite(Number(cash)) && Number(cash) >= 0 ? Number(cash) : 0;
+  const sAddr = String(shopAddr || "").trim();
+  const cAddr = String(custAddr || "").trim();
+  if ($("minInput") && autoMins != null && !$("minInput").value) $("minInput").value = autoMins;
+  const snapImg = getCurrentPreviewDataUrl();
+  state.active.unshift({
+    id: uid("ord"),
+    type: "single",
+    amount,
+    bonus: (bonus != null && Number(bonus) > 0) ? Number(bonus) : null,
+    hasBonusKeyword: Boolean(hasBonusKeyword || (bonus != null && Number(bonus) > 0)),
+    km,
+    minutes: autoMins,
+    cash: cashVal,
+    hasCashKeyword: Boolean(hasCashKeyword || cashVal > 0),
+    previewDataUrl: snapImg,
+    shopAddr: sAddr,
+    custAddr: cAddr,
+    start: Date.now(),
+    pickedAt: null
+  });
+  saveState();
+  renderAll();
+  const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
+  const minNote = autoMins != null ? ` / ${autoMins} 分` : "";
+  const bonusNote = bonus ? `（加成 $${bonus}）` : (hasBonusKeyword ? `（報酬含加成）` : "");
+  setStatus(`已建立獨立單：$${amount}${bonusNote} / ${km} km${minNote}${cashVal > 0 ? ` / 收現 $${cashVal}` : ""}${addrNote}`);
+}
+
+function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "", fromPlus = false, bonus = null, hasCashKeyword = false, hasBonusKeyword = false) {
+  const now = Date.now();
+  const cashVal = Number.isFinite(Number(cash)) && Number(cash) >= 0 ? Number(cash) : 0;
+  const sAddr = String(shopAddr || "").trim();
+  const cAddr = String(custAddr || "").trim();
+  const snapImg = getCurrentPreviewDataUrl();
+  const sub = {
+    id: uid("sub"),
+    amount,
+    bonus: (bonus != null && Number(bonus) > 0) ? Number(bonus) : null,
+    hasBonusKeyword: Boolean(hasBonusKeyword || (bonus != null && Number(bonus) > 0)),
+    km,
+    minutes,
+    cash: cashVal,
+    hasCashKeyword: Boolean(hasCashKeyword || cashVal > 0),
+    previewDataUrl: snapImg,
+    shopAddr: sAddr,
+    custAddr: cAddr,
+    fromPlus: Boolean(fromPlus),
+    start: now,
+    pickedAt: null,
+    delivered: false
+  };
+  let stack = state.active.find(x => x.type === "stack");
+  if (stack) {
+    stack.items.push(sub);
+    stack.start = Math.min(stack.start, now);
+  } else {
+    const idx = state.active.findIndex(x => x.type === "single");
+    if (idx >= 0) {
+      const base = state.active.splice(idx, 1)[0];
+      selectedIds.delete(base.id);
+      stack = {
+        id: uid("stk"),
+        type: "stack",
+        start: Math.min(base.start, now),
+        items: [
+          {
+            id: base.id,
+            amount: base.amount,
+            bonus: base.bonus ?? null,
+            hasBonusKeyword: Boolean(base.hasBonusKeyword || (base.bonus != null && Number(base.bonus) > 0)),
+            km: base.km,
+            minutes: base.minutes,
+            cash: Number(base.cash || 0),
+            hasCashKeyword: Boolean(base.hasCashKeyword),
+            previewDataUrl: base.previewDataUrl || snapImg,
+            shopAddr: String(base.shopAddr || ""),
+            custAddr: String(base.custAddr || ""),
+            start: base.start,
+            pickedAt: base.pickedAt || null,
+            delivered: false
+          },
+          sub
+        ]
+      };
+      state.active.unshift(stack);
+    } else {
+      createSingle(amount, km, minutes, cashVal, sAddr, cAddr);
+      return;
+    }
+  }
+  saveState();
+  renderAll();
+  const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
+  setStatus(`已加入夾疊單：$${amount} / ${km} km${cashVal > 0 ? ` / 收現 $${cashVal}` : ""}${addrNote}`);
+}
+
+function addFromForm(asStack) {
+  const v = readForm();
+  if (!v) return;
+  if (asStack) appendStackItem(v.amount, v.km, v.minutes, v.cash, v.shopAddr, v.custAddr);
+  else createSingle(v.amount, v.km, v.minutes, v.cash, v.shopAddr, v.custAddr);
+}
+
+function updateLatestSingle() {
+  const v = readForm();
+  if (!v) return;
+  const idx = state.active.findIndex(x => x.type === "single");
+  if (idx < 0) {
+    setStatus("目前沒有進行中的獨立單可更新");
+    return;
+  }
+  state.active[idx] = { ...state.active[idx], ...v };
+  saveState();
+  renderAll();
+  setStatus("已更新最新獨立單");
+}
+
+function toggleSelect(id, checked) {
+  if (checked) selectedIds.add(id);
+  else selectedIds.delete(id);
+  syncMergeBtn();
+}
+
+function clearSelection() {
+  selectedIds.clear();
+  renderActive();
+}
+
+function syncMergeBtn() {
+  const cnt = selectedIds.size;
+  $("mergeBtn").disabled = cnt < 2;
+  $("mergeBtn").textContent = `合併勾選 (${cnt})`;
+}
+
+function mergeSelected() {
+  const picked = state.active.filter(x => x.type === "single" && selectedIds.has(x.id));
+  if (picked.length < 2) return;
+  const idSet = new Set(picked.map(x => x.id));
+  const items = picked.map(x => ({
+    id: x.id,
+    amount: x.amount,
+    km: x.km,
+    minutes: x.minutes,
+    cash: Number(x.cash || 0),
+    start: x.start,
+    pickedAt: x.pickedAt || null,
+    delivered: false
+  }));
+  const stack = {
+    id: uid("stk"),
+    type: "stack",
+    start: Math.min(...items.map(i => i.start)),
+    items
+  };
+  state.active = [stack, ...state.active.filter(x => !idSet.has(x.id))];
+  selectedIds.clear();
+  saveState();
+  renderAll();
+}
+
+function unstack(stackId) {
+  const idx = state.active.findIndex(x => x.type === "stack" && x.id === stackId);
+  if (idx < 0) return;
+  const stack = state.active[idx];
+  const pending = stack.items.filter(i => !i.delivered).map(i => ({
+    id: i.id,
+    type: "single",
+    amount: i.amount,
+    km: i.km,
+    minutes: i.minutes,
+    cash: Number(i.cash || 0),
+    start: i.start,
+    pickedAt: i.pickedAt || null
+  }));
+  state.active.splice(idx, 1, ...pending);
+  saveState();
+  renderAll();
+}
+
+function setOrderCash(id, val, stackId = null) {
+  const num = Math.max(0, Number(val || 0));
+  if (!Number.isFinite(num)) return;
+  if (stackId) {
+    const stk = state.active.find(x => x.type === "stack" && x.id === stackId);
+    const sub = stk && stk.items.find(i => i.id === id);
+    if (!sub) return;
+    sub.cash = num;
+  } else {
+    const ord = state.active.find(x => x.type === "single" && x.id === id);
+    if (!ord) return;
+    ord.cash = num;
+  }
+  saveState();
+  renderStats();
+}
+
+function togglePickedSingle(id) {
+  const ord = state.active.find(x => x.type === "single" && x.id === id);
+  if (!ord) return;
+  ord.pickedAt = ord.pickedAt ? null : Date.now();
+  saveState();
+  renderActive();
+  renderFloatPreview();
+}
+
+function togglePickedSub(stackId, subId) {
+  const stk = state.active.find(x => x.type === "stack" && x.id === stackId);
+  if (!stk) return;
+  const sub = stk.items.find(i => i.id === subId && !i.delivered);
+  if (!sub) return;
+  sub.pickedAt = sub.pickedAt ? null : Date.now();
+  saveState();
+  renderActive();
+  renderFloatPreview();
+}
+
+function getNextCompletedSeq() {
+  const maxSeq = state.completed.reduce((m, x) => Math.max(m, Number(x.seq || 0)), 0);
+  return Math.max(maxSeq + 1, state.completed.length + 1);
+}
+
+function recordDone(item, now, kind) {
+  const dur = secDiff(item.start, now);
+  const p = item.pickedAt ? Math.max(item.start, item.pickedAt) : null;
+  const waitSec = p ? secDiff(item.start, p) : dur;
+  const rideSec = p ? secDiff(p, now) : 0;
+  const seq = getNextCompletedSeq();
+  const gpsKm = (gpsOrigin && gpsLatest) ? Number(haversineKm(gpsOrigin, gpsLatest).toFixed(2)) : null;
+  const bonusNum = Number(item.bonus);
+  const validBonus = Number.isFinite(bonusNum) && bonusNum > 0 ? bonusNum : null;
+  state.completed.unshift({
+    seq,
+    id: item.id,
+    kind,
+    amount: item.amount,
+    bonus: validBonus,
+    hasBonusKeyword: Boolean(item.hasBonusKeyword || validBonus !== null),
+    km: item.km,
+    minutes: item.minutes,
+    cash: Number(item.cash || 0),
+    shopAddr: String(item.shopAddr || ""),
+    custAddr: String(item.custAddr || ""),
+    start: item.start,
+    pickedAt: item.pickedAt || null,
+    finishedAt: now,
+    waitSec,
+    rideSec,
+    durationSec: dur,
+    gpsKm
+  });
+}
+
+function clearOCRPreviewOnDeliver(statusMsg = null) {
+  fileObj = null;
+  currentCropBox = null;
+  if (previewUrl) {
+    try { URL.revokeObjectURL(previewUrl); } catch (_) {}
+    previewUrl = null;
+  }
+  if ($("fileInput")) $("fileInput").value = "";
+  if ($("amountInput")) $("amountInput").value = "";
+  if ($("kmInput")) $("kmInput").value = "";
+  if ($("minInput")) $("minInput").value = "";
+  setBonusFieldState(null, false);
+  setCashFieldVisible(false);
+  if ($("shopAddrInput")) $("shopAddrInput").value = "";
+  if ($("custAddrInput")) $("custAddrInput").value = "";
+  if ($("ocrRawBox")) {
+    $("ocrRawBox").textContent = "";
+    $("ocrRawBox").classList.add("hidden");
+  }
+  if ($("previewBox")) {
+    $("previewBox").replaceChildren();
+    $("previewBox").textContent = "尚未選擇圖片";
+  }
+
+  if (statusMsg) setStatus(statusMsg);
+}
+
+function deliverSingle(id) {
+  const idx = state.active.findIndex(x => x.type === "single" && x.id === id);
+  if (idx < 0) return;
+  const ord = state.active[idx];
+  const now = Date.now();
+  selectedIds.delete(id);
+  recordDone(ord, now, "single");
+  const rec = state.completed[0];
+  state.active.splice(idx, 1);
+  clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（獨立單 $${ord.amount} / ${ord.km} km / ${fmtHMS(rec.durationSec)}）`);
+  saveState();
+  renderAll();
+}
+
+function deliverSub(stackId, subId) {
+  const stk = state.active.find(x => x.type === "stack" && x.id === stackId);
+  if (!stk) return;
+  const sub = stk.items.find(i => i.id === subId && !i.delivered);
+  if (!sub) return;
+  const now = Date.now();
+  sub.delivered = true;
+  recordDone(sub, now, "stack");
+  const rec = state.completed[0];
+  const allDone = stk.items.every(i => i.delivered);
+  const nextRemaining = allDone ? null : stk.items.find(i => !i.delivered);
+  if (allDone) {
+    state.active = state.active.filter(x => x.id !== stackId);
+    clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（夾疊子單 $${sub.amount} / ${sub.km} km / ${fmtHMS(rec.durationSec)}），整組已送達`);
+  } else {
+    saveState();
+    renderAll();
+    if (nextRemaining) {
+      const remIdx = stk.items.findIndex(i => i.id === nextRemaining.id);
+      applyOrderSnapshotToForm(nextRemaining, `已切換至剩餘子單 #${remIdx >= 0 ? remIdx + 1 : 1}`);
+    }
+    setStatus(`已記錄第 #${rec.seq} 單（$${sub.amount} / ${sub.km} km），已切換至下一筆子單圖卡與資料`);
+    return;
+  }
+  saveState();
+  renderAll();
+}
+
+function cancelSingle(id) {
+  const idx = state.active.findIndex(x => x.type === "single" && x.id === id);
+  if (idx < 0) return;
+  const ord = state.active[idx];
+  selectedIds.delete(id);
+  state.active.splice(idx, 1);
+  if (lastAutoCreatedOrderId === id) lastAutoCreatedOrderId = null;
+  saveState();
+  renderAll();
+  clearOCRPreviewOnDeliver(`已取消獨立單（$${ord.amount} / ${ord.km} km），已清除圖卡與讀取資料`);
+}
+
+function cancelSub(stackId, subId) {
+  const stk = state.active.find(x => x.type === "stack" && x.id === stackId);
+  if (!stk) return;
+  const subIdx = stk.items.findIndex(i => i.id === subId && !i.delivered);
+  if (subIdx < 0) return;
+  const sub = stk.items[subIdx];
+  selectedIds.delete(subId);
+  stk.items.splice(subIdx, 1);
+
+  const remainingPending = stk.items.filter(i => !i.delivered);
+  if (remainingPending.length === 0) {
+    state.active = state.active.filter(x => x.id !== stackId);
+  } else if (remainingPending.length === 1) {
+    const onlyLeft = remainingPending[0];
+    const stkIdx = state.active.findIndex(x => x.id === stackId);
+    if (stkIdx >= 0) {
+      state.active[stkIdx] = {
+        id: onlyLeft.id,
+        type: "single",
+        amount: onlyLeft.amount,
+        km: onlyLeft.km,
+        minutes: onlyLeft.minutes,
+        cash: Number(onlyLeft.cash || 0),
+        start: onlyLeft.start,
+        pickedAt: onlyLeft.pickedAt || null
+      };
+    }
+  }
+  saveState();
+  renderAll();
+  clearOCRPreviewOnDeliver(`已取消夾疊子單（$${sub.amount} / ${sub.km} km），已清除圖卡與讀取資料`);
+}
+
+function deliverStackAll(stackId) {
+  const stk = state.active.find(x => x.type === "stack" && x.id === stackId);
+  if (!stk) return;
+  const now = Date.now();
+  const pending = stk.items.filter(i => !i.delivered);
+  const firstSeq = getNextCompletedSeq();
+  pending.forEach(i => recordDone(i, now, "stack"));
+  const lastSeq = state.completed[0]?.seq ?? firstSeq;
+  state.active = state.active.filter(x => x.id !== stackId);
+  const seqLabel = firstSeq === lastSeq ? `#${firstSeq}` : `#${firstSeq}～#${lastSeq}`;
+  clearOCRPreviewOnDeliver(`已整組送達並依序記錄第 ${seqLabel} 單（共 ${pending.length} 筆）`);
+  saveState();
+  renderAll();
+}
+
+function deleteDone(id) {
+  state.completed = state.completed.filter(x => x.id !== id);
+  saveState();
+  renderCompleted();
+  renderStats();
+}
+
+function clearCompleted() {
+  state.completed = [];
+  saveState();
+  renderAll();
+}
+
+function setFilter(mode) {
+  filterMode = mode;
+  renderActive();
+}
+
+let sortMode = "time-asc";
+
+function getOrderAmountForSort(x) {
+  if (x.type === "stack") {
+    return x.items.filter(i => !i.delivered).reduce((a, b) => a + Number(b.amount || 0), 0);
+  }
+  return Number(x.amount || 0);
+}
+
+function getOrderKmForSort(x) {
+  if (x.type === "stack") {
+    return x.items.filter(i => !i.delivered).reduce((a, b) => a + Number(b.km || 0), 0);
+  }
+  return Number(x.km || 0);
+}
+
+function getSortedActiveList(list) {
+  const arr = [...list];
+  arr.sort((a, b) => {
+    if (sortMode === "amount-desc") {
+      const diff = getOrderAmountForSort(b) - getOrderAmountForSort(a);
+      if (diff !== 0) return diff;
+    } else if (sortMode === "km-asc") {
+      const diff = getOrderKmForSort(a) - getOrderKmForSort(b);
+      if (diff !== 0) return diff;
+    }
+    return Number(a.start || 0) - Number(b.start || 0);
+  });
+  return arr;
+}
+
+function setSortMode(mode) {
+  sortMode = mode || "time-asc";
+  renderActive();
+  renderFloatPreview();
+}
+
+function renderActive() {
+  const now = Date.now();
+  const filtered = state.active.filter(x => filterMode === "all" || x.type === filterMode);
+  const list = getSortedActiveList(filtered);
+  const totalPending = state.active.reduce((sum, x) =>
+    sum + (x.type === "stack" ? x.items.filter(i => !i.delivered).length : 1), 0);
+  $("activePill").textContent = `${totalPending} 筆`;
+
+  if (!list.length) {
+    $("activeList").innerHTML = `<div class="muted">目前沒有符合條件的訂單</div>`;
+    syncMergeBtn();
+    return;
+  }
+
+  $("activeList").innerHTML = list.map(x => {
+    if (x.type === "single") {
+      return `
+        <div class="order-card ${x.pickedAt ? "is-picked" : ""}">
+          <div class="between">
+            <label class="select-wrap">
+              <input type="checkbox" data-select-id="${x.id}" ${selectedIds.has(x.id) ? "checked" : ""}>
+              <strong style="font-size:${x.pickedAt ? "22px" : "17px"};">$${x.amount}</strong>
+            </label>
+            <div class="row">
+              <span class="badge">獨立單</span>
+              ${cashTagHtml(x)}
+              ${pickedBadge(x.pickedAt)}
+              ${rateBadge(x.amount, x.km)}
+            </div>
+          </div>
+          <div class="row" style="margin-top:6px;gap:8px;">
+            <span class="muted">${x.km} km${x.minutes != null ? ` · 預估 ${x.minutes} 分` : ""}</span>
+            ${formatBonusTag(x.bonus, x.hasBonusKeyword)}
+          </div>
+          ${(x.shopAddr || x.custAddr) ? `<div class="muted" style="margin-top:3px;">店家名：<strong>${x.shopAddr || "未辨識"}</strong> → 客戶住址：<strong>${x.custAddr || "未辨識"}</strong></div>` : ""}
+          <div class="timer-inline-row">
+            <div class="timer-main" id="t-main-${x.id}">${fmtHMS(secDiff(x.start, now))}</div>
+            ${lawDiffBySecBadge(x.amount, secDiff(x.start, now), x.minutes, "t-single-lawdiff-" + x.id)}
+          </div>
+          <div class="timer-sub" id="t-stage-${x.id}">${stageText(x.start, x.pickedAt, now)}</div>
+          <div class="row" style="margin-top:8px;">
+            <button type="button" class="danger btn-cancel" data-action="cancel-single" data-id="${x.id}">取消單</button>
+            <button type="button" class="warn btn-pick ${x.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-single" data-id="${x.id}">${x.pickedAt ? "取消取餐" : "標記已取餐"}</button>
+            <button type="button" class="ok btn-deliver" data-action="deliver-single" data-id="${x.id}">送達</button>
+          </div>
+        </div>
+      `;
+    }
+
+    const pending = x.items.filter(i => !i.delivered);
+    const sumAmt = pending.reduce((a, b) => a + b.amount, 0);
+    const sumKm = pending.reduce((a, b) => a + b.km, 0);
+      const sumCash = pending.reduce((a, b) => a + Number(b.cash || 0), 0);
+      const anyCashKw = pending.some(i => Boolean(i.hasCashKeyword));
+      const stkCashTag = sumCash > 0 ? `<span class="cash-badge">現金 $${sumCash.toFixed(0)}</span>` : (anyCashKw ? `<span class="cash-badge">現金</span>` : "");
+
+    const orderedSubs = [...x.items].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
+    const subsHtml = orderedSubs.map((sub, i) => `
+      <div class="sub-card ${sub.delivered ? "done" : ""} ${(!sub.delivered && sub.pickedAt) ? "is-picked" : ""}">
+        <div class="between">
+          <div class="row" style="gap:6px;">
+            <strong>#${i + 1} $${sub.amount}</strong>
+            ${(!sub.delivered && sub.previewDataUrl) ? `<button type="button" class="ghost small" style="padding:3px 8px;font-size:12px;" data-action="select-sub-preview" data-stack="${x.id}" data-sub="${sub.id}">切此圖卡</button>` : ""}
+          </div>
+          <div class="row">
+            ${sub.delivered ? `<span class="badge">已送達</span>` : `${cashTagHtml(sub)} ${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || x.start, now), 0, "t-sub-lawdiff-" + x.id + "-" + sub.id)}`}
+          </div>
+        </div>
+        <div class="row" style="margin-top:4px;gap:8px;">
+          <span class="muted">${sub.km} km${sub.minutes != null ? ` · 預估 ${sub.minutes} 分` : ""}</span>
+          ${formatBonusTag(sub.bonus, sub.hasBonusKeyword)}
+        </div>
+        ${(sub.shopAddr || sub.custAddr) ? `<div class="muted" style="margin-top:2px;">店家名：<strong>${sub.shopAddr || "未辨識"}</strong> → 客戶住址：<strong>${sub.custAddr || "未辨識"}</strong></div>` : ""}
+        <div class="timer-inline-row" style="margin-top:4px;gap:8px;">
+          <div class="timer-sub" id="t-sub-${x.id}-${sub.id}" style="margin-top:0;">${sub.delivered ? "已完成" : stageText(sub.start, sub.pickedAt, now)}</div>
+          ${getSubStackTagHtml(sub, i)}
+        </div>
+        ${sub.delivered ? "" : `
+          <div class="row" style="margin-top:6px;">
+            <button type="button" class="danger btn-cancel" data-action="cancel-sub" data-stack="${x.id}" data-sub="${sub.id}">取消單</button>
+            <button type="button" class="warn btn-pick ${sub.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-sub" data-stack="${x.id}" data-sub="${sub.id}">${sub.pickedAt ? "取消取餐" : "標記已取餐"}</button>
+            <button type="button" class="ok btn-deliver" data-action="deliver-sub" data-stack="${x.id}" data-sub="${sub.id}">此筆送達</button>
+          </div>
+        `}
+      </div>
+    `).join("");
+
+    const hasPickedInStack = pending.some(i => Boolean(i.pickedAt));
+    return `
+      <div class="stack-card ${hasPickedInStack ? "has-picked" : ""}">
+        <div class="between">
+          <div>
+            <span class="badge warn">夾疊單 · ${pending.length}/${x.items.length} 待送</span>
+            <strong class="stack-total-amt" style="margin-left:6px;">$${sumAmt}</strong>
+            <span class="muted">（${sumKm.toFixed(1)} km）</span>
+          </div>
+          <div class="row" style="gap:4px;">
+            ${rateBadge(sumAmt, sumKm)}
+          </div>
+        </div>
+        <div class="timer-inline-row">
+          <div class="timer-main" id="t-stk-${x.id}">${fmtHMS(secDiff(x.start, now))}</div>
+          ${stackLawDiffBadge(x, "t-stk-lawdiff-" + x.id, now)}
+        </div>
+        ${subsHtml}
+        <div class="row" style="margin-top:10px;">
+          <button type="button" class="ok small btn-deliver" data-action="deliver-stack-all" data-stack="${x.id}">整組送達</button>
+          <button type="button" class="ghost small" data-action="unstack" data-stack="${x.id}">拆單還原</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  syncMergeBtn();
+}
+
+let stackPageIndex = 0;
+let subPageByStack = {};
+
+function changeStackPage(delta) {
+  const stacks = state.active.filter(x => x.type === "stack");
+  if (!stacks.length) {
+    stackPageIndex = 0;
+    return;
+  }
+  stackPageIndex = (stackPageIndex + delta + stacks.length) % stacks.length;
+  renderStackTab();
+}
+
+function changeSubPage(stackId, delta) {
+  const stk = state.active.find(x => x.type === "stack" && x.id === stackId);
+  if (!stk || !Array.isArray(stk.items) || !stk.items.length) return;
+  const total = stk.items.length;
+  const cur = Number(subPageByStack[stackId] || 0);
+  subPageByStack[stackId] = (cur + delta + total) % total;
+  renderStackTab();
+}
+
+function renderStackTab() {
+  const now = Date.now();
+  const stacks = state.active.filter(x => x.type === "stack");
+  if (!stacks.length) {
+    stackPageIndex = 0;
+    $("stackPageList").innerHTML = `<div class="muted" style="margin-top:10px;">目前沒有進行中的夾疊單</div>`;
+    return;
+  }
+  if (stackPageIndex >= stacks.length) stackPageIndex = stacks.length - 1;
+  if (stackPageIndex < 0) stackPageIndex = 0;
+
+  const s = stacks[stackPageIndex];
+  const pending = s.items.filter(i => !i.delivered);
+  const sumAmt = pending.reduce((a, b) => a + b.amount, 0);
+  const sumKm = pending.reduce((a, b) => a + b.km, 0);
+  const orderedSubs = [...s.items].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
+
+  let subIdx = Number(subPageByStack[s.id] || 0);
+  if (subIdx >= orderedSubs.length) subIdx = orderedSubs.length - 1;
+  if (subIdx < 0) subIdx = 0;
+  subPageByStack[s.id] = subIdx;
+
+  const sub = orderedSubs[subIdx];
+  const subCardHtml = sub ? `
+    <div class="between" style="margin-top:8px;">
+      <button type="button" class="ghost small" data-action="sub-prev-page" data-stack="${s.id}" ${orderedSubs.length <= 1 ? "disabled" : ""}>▲ 上一筆子單</button>
+      <span class="badge">子單 ${subIdx + 1} / ${orderedSubs.length}</span>
+      <button type="button" class="ghost small" data-action="sub-next-page" data-stack="${s.id}" ${orderedSubs.length <= 1 ? "disabled" : ""}>下一筆子單 ▼</button>
+    </div>
+    <div class="sub-card ${sub.delivered ? "done" : ""}">
+      <div class="between">
+        <strong>#${subIdx + 1} $${sub.amount}</strong>
+        <div class="row">
+          ${sub.delivered ? `<span class="badge">已送達</span>` : `${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || s.start, now), 0, "t-sub-sp-lawdiff-" + s.id + "-" + sub.id)}`}
+        </div>
+      </div>
+      ${(sub.shopAddr || sub.custAddr) ? `<div class="muted" style="margin-top:2px;">店家名：<strong>${sub.shopAddr || "未辨識"}</strong> → 客戶住址：<strong>${sub.custAddr || "未辨識"}</strong></div>` : ""}
+      <div class="timer-inline-row" style="margin-top:4px;gap:8px;">
+        <div class="timer-sub" id="t-sub-sp-${s.id}-${sub.id}" style="margin-top:0;">${sub.delivered ? "已完成" : stageText(sub.start, sub.pickedAt, now)}</div>
+        ${getSubStackTagHtml(sub, subIdx)}
+      </div>
+      ${sub.delivered ? "" : `
+        <div class="row" style="margin-top:6px;">
+          <button type="button" class="danger btn-cancel" data-action="cancel-sub" data-stack="${s.id}" data-sub="${sub.id}">取消單</button>
+          <button type="button" class="warn btn-pick ${sub.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-sub" data-stack="${s.id}" data-sub="${sub.id}">${sub.pickedAt ? "取消取餐" : "標記已取餐"}</button>
+          <button type="button" class="ok btn-deliver" data-action="deliver-sub" data-stack="${s.id}" data-sub="${sub.id}">此筆送達</button>
+        </div>
+      `}
+    </div>
+  ` : "";
+
+  $("stackPageList").innerHTML = `
+    <div class="between" style="margin-top:10px;">
+      <button type="button" class="ghost small" data-action="stack-prev-page" ${stacks.length <= 1 ? "disabled" : ""}>▲ 上一頁</button>
+      <span class="badge">第 ${stackPageIndex + 1} / ${stacks.length} 頁</span>
+      <button type="button" class="ghost small" data-action="stack-next-page" ${stacks.length <= 1 ? "disabled" : ""}>下一頁 ▼</button>
+    </div>
+    <div class="stack-card">
+      <div class="between">
+        <strong>待送 <span class="stack-total-amt">$${sumAmt}</span> · ${sumKm.toFixed(1)} km</strong>
+        ${rateBadge(sumAmt, sumKm)}
+      </div>
+      <div class="timer-inline-row">
+        <div class="timer-main" id="t-sp-${s.id}">${fmtHMS(secDiff(s.start, now))}</div>
+        ${stackLawDiffBadge(s, "t-sp-lawdiff-" + s.id, now)}
+      </div>
+      <div class="muted" style="margin-top:4px;">剩餘 ${pending.length} / ${s.items.length} 筆未送達</div>
+      ${subCardHtml}
+      <div class="row" style="margin-top:10px;">
+        <button type="button" class="ok small btn-deliver" data-action="deliver-stack-all" data-stack="${s.id}">整組送達</button>
+        <button type="button" class="ghost small" data-action="unstack" data-stack="${s.id}">拆單還原</button>
+        <button type="button" class="small" data-page="home">回主頁操作</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderStats() {
+  const done = state.completed;
+  const count = done.length;
+  const totalAmt = done.reduce((s, x) => s + Number(x.amount || 0), 0);
+  const totalCash = done.reduce((s, x) => s + Number(x.cash || 0), 0);
+  const displayCash = totalCash;
+  const totalKm = done.reduce((s, x) => s + Number(x.km || 0), 0);
+  const totalSec = done.reduce((s, x) => s + Number(x.durationSec || 0), 0);
+  const avgAmt = count > 0 ? totalAmt / count : 0;
+  const avgSec = count > 0 ? totalSec / count : 0;
+
+  // 實際跑單時段：從第一筆建單(start)到最後一筆送達(finishedAt)，若只有單筆或時間戳異常則退回累計單耗時
+  let spanSec = 0;
+  if (count > 0) {
+    const starts = done.map(x => Number(x.start || 0)).filter(t => t > 0);
+    const ends = done.map(x => Number(x.finishedAt || 0)).filter(t => t > 0);
+    if (starts.length && ends.length) {
+      const minStart = Math.min(...starts);
+      const maxEnd = Math.max(...ends);
+      if (maxEnd > minStart) {
+        spanSec = Math.floor((maxEnd - minStart) / 1000);
+      }
+    }
+  }
+  const effectiveSec = spanSec > 0 ? spanSec : totalSec;
+  const rawMins = effectiveSec / 60;
+  const calcMins = Math.min(60, Math.max(1, rawMins));
+  const hasValidHourlyBase = count > 0 && effectiveSec > 0;
+
+  const refRate = state.settings.hourlyRate || 245;
+  const runHours = calcMins / 60;
+  const rawHourly = hasValidHourlyBase ? (totalAmt / runHours) : 0;
+  const actualHourlyIncome = Number.isFinite(rawHourly) && rawHourly > 0 ? rawHourly : 0;
+  const hourlyDiffVsRef = actualHourlyIncome - refRate;
+
+  const todayRunTotal = totalAmt - displayCash;
+  const todayRunCls = todayRunTotal < 0 ? "val-neg" : "val-pos";
+  const formattedTodayRunTotal = `${todayRunTotal < 0 ? "-" : ""}$${Math.abs(todayRunTotal).toFixed(0)}`;
+
+  const floorPay = Number(state.settings.floorPay) || 45;
+  const perOrderLawRefList = done.map(x => {
+    const dur = Number(x.durationSec || 0);
+    const lawMins = roundLawMinutes(dur);
+    const timeAmt = (lawMins / 60) * refRate;
+    const orderLawRef = Math.max(floorPay, timeAmt);
+    const orderLawDiff = Math.max(0, orderLawRef - Number(x.amount || 0));
+    return { orderLawRef, orderLawDiff };
+  });
+  const lawRefTotalByTime = perOrderLawRefList.reduce((sum, r) => sum + r.orderLawRef, 0);
+  const perOrderLawDiffTotal = perOrderLawRefList.reduce((sum, r) => sum + r.orderLawDiff, 0);
+  const lawDiffCls = perOrderLawDiffTotal > 0 ? "val-pos" : "";
+  const formattedLawDiffTotal = `${perOrderLawDiffTotal > 0 ? "+" : ""}$${Math.abs(perOrderLawDiffTotal).toFixed(0)}`;
+
+  const bonusOrders = done.filter(x => Number.isFinite(Number(x.bonus)) && Number(x.bonus) > 0);
+  const bonusCount = bonusOrders.length;
+  const totalBonusInt = Math.round(bonusOrders.reduce((s, x) => s + Number(x.bonus), 0));
+  const hasBonusStats = bonusCount > 0 && totalBonusInt > 0;
+
+  const cards = [
+    ["完成單量", `${count} 筆`, ""],
+    ["完成金額（收入）", `$${totalAmt.toFixed(0)}`, ""],
+    ["專法總額", `$${lawRefTotalByTime.toFixed(0)}`, ""],
+    ["專法差額總計", formattedLawDiffTotal, lawDiffCls],
+    ["收取現金", `$${displayCash.toFixed(0)}`, ""],
+    ["收入 - 現金", formattedTodayRunTotal, todayRunCls],
+    ["實際均時薪", `${hasValidHourlyBase ? `$${actualHourlyIncome.toFixed(0)}/hr` : "$0/hr"}`, hasValidHourlyBase ? (actualHourlyIncome >= refRate ? "val-pos" : "val-neg") : ""],
+    ["平均收入", `$${avgAmt.toFixed(0)}`, ""],
+    ["完成里程", `${totalKm.toFixed(1)} km`, ""],
+    ["平均每公里", totalKm > 0 ? `$${(totalAmt / totalKm).toFixed(1)}/km` : "$0.0/km", ""],
+    ["平均耗時", fmtHMS(avgSec), ""],
+    ...(hasBonusStats ? [["加成總計", `加成 ${bonusCount} 單 / $${totalBonusInt}`, "", "bonus-stat-box"]] : [])
+  ];
+
+  $("statsGrid").innerHTML = cards.map(([k, v, cls, boxCls]) => `
+    <div class="stat-box ${boxCls || ""}"><small>${k}</small><strong class="${cls}">${v}</strong></div>
+  `).join("");
+  const refDiff = totalAmt - runHours * refRate;
+  const belowFloor = done.filter(x => Number(x.amount) < (state.settings.floorPay || 45)).length;
+  $("statsNote").textContent =
+    `完成單量 ${count} 筆 · 完成金額（收入）$${totalAmt.toFixed(0)} · 收取現金 $${totalCash.toFixed(0)} · ` +
+    `收入−現金（今日跑單總額）：${formattedTodayRunTotal}（${todayRunTotal < 0 ? "負數/紅" : (todayRunTotal > 0 ? "正數/藍" : "零")}） · ` +
+    `專法差額合計（依實際時間）：${perOrderLawDiffTotal >= 0 ? "+" : "-"}$${Math.abs(perOrderLawDiffTotal).toFixed(0)} · ` +
+    (hasBonusStats ? `加成總計：加成 ${bonusCount} 單 / $${totalBonusInt} · ` : "") +
+    `實際均時薪：收入 $${totalAmt.toFixed(0)} ÷（最多60分 ${calcMins.toFixed(1)} 分 ÷ 60）= $${actualHourlyIncome.toFixed(0)}/hr · ` +
+    `總收入差額：${refDiff >= 0 ? "+" : "-"}$${Math.abs(refDiff).toFixed(0)} · 低於最低參考金額（$${state.settings.floorPay}）：${belowFloor} 筆`;
+}
+
+function renderCompleted() {
+  const done = state.completed;
+  $("donePill").textContent = `${done.length} 筆`;
+  $("navDoneCount").textContent = String(done.length);
+
+  if (!done.length) {
+    $("doneList").innerHTML = `<div class="muted" style="margin-top:10px;">尚無完成紀錄</div>`;
+    return;
+  }
+
+  $("doneList").innerHTML = done.map((x, idx) => {
+    const seqNo = Number(x.seq || (done.length - idx));
+    const durSec = Number(x.durationSec || 0);
+    const lawInfo = calcLawDiffBySec(x.amount, durSec, x.minutes);
+    const lawDiffStr = formatDiffText(lawInfo.diff);
+    const diffBadgeCls = !lawInfo.reached || lawInfo.diff <= 0 ? "" : "warn";
+    const cashVal = Number(x.cash || 0);
+    const startStr = x.start ? new Date(x.start).toLocaleTimeString() : "--:--:--";
+    const pickStr = x.pickedAt ? new Date(x.pickedAt).toLocaleTimeString() : "未標記";
+    const doneStr = x.finishedAt ? new Date(x.finishedAt).toLocaleString() : "--";
+    return `
+    <div class="order-card">
+      <div class="between">
+        <div>
+          <span class="badge" style="margin-right:6px;">第 #${seqNo} 單</span>
+          <strong>$${x.amount}</strong>
+          <span class="badge" style="margin-left:6px;">${x.kind === "stack" ? "夾疊單" : "獨立單"}</span>
+          <span class="badge law-diff-badge ${diffBadgeCls}" style="margin-left:4px;">專法差額 ${lawDiffStr}</span>
+        </div>
+        ${rateBadge(x.amount, x.km)}
+      </div>
+      <div class="muted" style="margin-top:4px;">${x.km} km${x.minutes != null ? ` · 目標 ${x.minutes} 分` : ""} · 等餐 ${fmtHMS(x.waitSec || 0)} / 配送 ${fmtHMS(x.rideSec || 0)} / 總計 ${fmtHMS(durSec)}</div>
+      ${(x.shopAddr || x.custAddr) ? `<div class="muted">店家名：${x.shopAddr || "未辨識"} → 客戶住址：${x.custAddr || "未辨識"}</div>` : ""}
+      <div class="muted">建單 ${startStr} → 取餐 ${pickStr} → 送達 ${doneStr}</div>
+      <div style="margin-top:8px;">
+        <button type="button" class="danger small" data-action="delete-done" data-id="${x.id}">刪除</button>
+      </div>
+    </div>
+  `;
+  }).join("");
+}
+
+function csvCell(v) {
+  const s = String(v ?? "");
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function exportCSV() {
+  if (!state.completed.length) {
+    setStatus("目前沒有完成紀錄可匯出");
+    return;
+  }
+  const header = ["跑單順序", "類型", "金額", "公里", "現金收取", "店家名", "客戶住址", "等餐耗時", "配送耗時", "總耗時", "建單時間", "送達時間"];
+  const orderedForCsv = [...state.completed].sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0));
+  const rows = orderedForCsv.map((x, i) => [
+    `#${Number(x.seq || (i + 1))}`,
+    x.kind === "stack" ? "夾疊單" : "獨立單",
+    x.amount,
+    x.km,
+    Number(x.cash || 0),
+    x.shopAddr || "",
+    x.custAddr || "",
+    fmtHMS(x.waitSec || 0),
+    fmtHMS(x.rideSec || 0),
+    fmtHMS(x.durationSec || 0),
+    x.start ? new Date(x.start).toLocaleString() : "",
+    new Date(x.finishedAt).toLocaleString()
+  ]);
+  const csv = "\uFEFF" + [header, ...rows].map(r => r.map(csvCell).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "外送完成明細.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function saveSettings() {
+  const hourlyRate = Number($("cfgHourly").value);
+  const floorPay = Number($("cfgFloor").value);
+  const kmRateTarget = Number($("cfgKmRate").value);
+  if (!Number.isFinite(hourlyRate) || hourlyRate < 0 || !Number.isFinite(floorPay) || floorPay < 0 || !Number.isFinite(kmRateTarget) || kmRateTarget <= 0) {
+    $("cfgStatus").textContent = "請輸入有效數值";
+    return;
+  }
+  state.settings = { hourlyRate, floorPay, kmRateTarget };
+  saveState();
+  renderAll();
+  $("cfgStatus").textContent = "設定已保存";
+}
+
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "外送專法助手備份.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importJSON(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!Array.isArray(d.active) || !Array.isArray(d.completed)) throw new Error("格式不正確");
+      state.active = d.active;
+      state.completed = d.completed;
+      if (d.settings) state.settings = { ...state.settings, ...d.settings };
+      saveState();
+      renderAll();
+      setStatus("匯入成功");
+    } catch (err) {
+      setStatus("匯入失敗：" + err.message);
+    } finally {
+      e.target.value = "";
+    }
+  };
+  r.readAsText(f);
+}
+
+function resetAll() {
+  state.active = [];
+  state.completed = [];
+  selectedIds.clear();
+  saveState();
+  renderAll();
+  setStatus("已清除全部資料");
+}
+
+function openPage(name) {
+  currentPage = name;
+  document.querySelectorAll(".page").forEach(p => p.classList.add("hidden"));
+  $("page-" + name).classList.remove("hidden");
+  document.querySelectorAll("nav.bottom-nav button").forEach(b => b.classList.remove("active"));
+  $("tab-" + name).classList.add("active");
+
+  if (name === "stack") renderStackTab();
+  if (name === "stats") renderStats();
+  if (name === "done") renderCompleted();
+  if (name === "settings") {
+    $("cfgHourly").value = state.settings.hourlyRate;
+    $("cfgFloor").value = state.settings.floorPay;
+    $("cfgKmRate").value = state.settings.kmRateTarget;
+  }
+}
+
+function handleAction(el) {
+  const act = el.getAttribute("data-action");
+  if (!act) return;
+  if (act === "filter-all") setFilter("all");
+  else if (act === "filter-single") setFilter("single");
+  else if (act === "filter-stack") setFilter("stack");
+  else if (act === "merge-selected") mergeSelected();
+  else if (act === "clear-selection") clearSelection();
+  else if (act === "swap-addr") swapAddresses();
+  else if (act === "gps-mark-origin") markGpsOrigin();
+  else if (act === "gps-calc-km") calcGpsKmAndFill();
+  else if (act === "auto-crop-preview") autoCropNow();
+  else if (act === "pick-image") triggerPickImage(el.getAttribute("data-as-stack") === "1");
+  else if (act === "run-ocr") runOCR(el.getAttribute("data-as-stack") === "1");
+  else if (act === "repick-and-ocr") repickImageForReOCR();
+  else if (act === "swap-stack-preview") swapStackPreviewCard(el.getAttribute("data-stack") || null);
+  else if (act === "select-sub-preview") {
+    const stk = state.active.find(x => x.type === "stack" && x.id === el.getAttribute("data-stack"));
+    const sub = stk && stk.items.find(i => i.id === el.getAttribute("data-sub"));
+    if (stk && sub) {
+      const idx = stk.items.findIndex(i => i.id === sub.id);
+      applyOrderSnapshotToForm(sub, `夾疊第 #${idx >= 0 ? idx + 1 : 1} 筆圖卡`);
+      setStatus(`已載入第 #${idx >= 0 ? idx + 1 : 1} 筆子單圖卡與資料（$${sub.amount} / ${sub.km} km）`);
+    }
+  }
+  else if (act === "add-single") addFromForm(false);
+  else if (act === "add-stack") addFromForm(true);
+  else if (act === "update-single") updateLatestSingle();
+  else if (act === "seed-single") {
+    try { seedMockSingle(); } catch (err) { setStatus("測試獨立單錯誤：" + err.message); }
+  }
+  else if (act === "seed-stack") seedMockStack();
+  else if (act === "seed-completed") seedMockCompleted();
+  else if (act === "export-csv") exportCSV();
+  else if (act === "clear-completed") clearCompleted();
+  else if (act === "save-settings") saveSettings();
+  else if (act === "export-json") exportJSON();
+  else if (act === "reset-all") resetAll();
+  else if (act === "toggle-picked-single") togglePickedSingle(el.getAttribute("data-id"));
+  else if (act === "deliver-single") deliverSingle(el.getAttribute("data-id"));
+  else if (act === "cancel-single") cancelSingle(el.getAttribute("data-id"));
+  else if (act === "toggle-picked-sub") togglePickedSub(el.getAttribute("data-stack"), el.getAttribute("data-sub"));
+  else if (act === "deliver-sub") deliverSub(el.getAttribute("data-stack"), el.getAttribute("data-sub"));
+  else if (act === "cancel-sub") cancelSub(el.getAttribute("data-stack"), el.getAttribute("data-sub"));
+  else if (act === "deliver-stack-all") deliverStackAll(el.getAttribute("data-stack"));
+  else if (act === "unstack") unstack(el.getAttribute("data-stack"));
+  else if (act === "stack-prev-page") changeStackPage(-1);
+  else if (act === "stack-next-page") changeStackPage(1);
+  else if (act === "sub-prev-page") changeSubPage(el.getAttribute("data-stack"), -1);
+  else if (act === "sub-next-page") changeSubPage(el.getAttribute("data-stack"), 1);
+  else if (act === "sort-time-asc") setSortMode("time-asc");
+  else if (act === "sort-amount-desc") setSortMode("amount-desc");
+  else if (act === "sort-km-asc") setSortMode("km-asc");
+  else if (act === "delete-done") deleteDone(el.getAttribute("data-id"));
+  else if (act === "toggle-float-panel" && el.id !== "floatBall") toggleFloatPanel();
+}
+
+document.addEventListener("click", e => {
+  const pageBtn = e.target.closest("button[data-page]");
+  if (pageBtn) {
+    openPage(pageBtn.getAttribute("data-page"));
+    return;
+  }
+  const cb = e.target.closest("input[data-select-id]");
+  if (cb) {
+    toggleSelect(cb.getAttribute("data-select-id"), cb.checked);
+    return;
+  }
+  const actEl = e.target.closest("[data-action]");
+  if (actEl && !actEl.disabled) {
+    handleAction(actEl);
+  }
+});
+
+
+document.addEventListener("input", e => {
+  const cashInp = e.target.closest("input[data-cash-id]");
+  if (cashInp) {
+    setOrderCash(cashInp.getAttribute("data-cash-id"), cashInp.value, cashInp.getAttribute("data-stack-id") || null);
+  }
+});
+
+document.addEventListener("change", e => {
+  const cb = e.target.closest("input[data-select-id]");
+  if (cb) {
+    toggleSelect(cb.getAttribute("data-select-id"), cb.checked);
+  }
+});
+
+function renderFloatPreview() {
+  const now = Date.now();
+  let pendingCount = 0;
+  const rows = [];
+
+  getSortedActiveList(state.active).forEach(x => {
+    if (x.type === "single") {
+      pendingCount += 1;
+      rows.push(`
+        <div class="float-mini-item">
+          <div class="between">
+            <div class="row" style="gap:6px;align-items:center;">
+              <strong>$${x.amount} · ${x.km}km</strong>
+              ${formatBonusTag(x.bonus, x.hasBonusKeyword)}
+            </div>
+            <div class="row" style="gap:4px;">
+              ${cashTagHtml(x)}
+              ${pickedBadge(x.pickedAt)}
+            </div>
+          </div>
+          <div class="float-mini-timer-row">
+            <div class="float-mini-timer" id="f-main-${x.id}">${fmtHMS(secDiff(x.start, now))}</div>
+            ${lawDiffBySecBadge(x.amount, secDiff(x.start, now), x.minutes, "f-lawdiff-" + x.id)}
+          </div>
+          <div class="row" style="margin-top:6px;gap:6px;">
+            <button type="button" class="warn btn-pick ${x.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-single" data-id="${x.id}">${x.pickedAt ? "取消取餐" : "標記已取餐"}</button>
+            <button type="button" class="ok btn-deliver" data-action="deliver-single" data-id="${x.id}">送達</button>
+          </div>
+        </div>
+      `);
+    } else if (x.type === "stack") {
+      const orderedSubs = [...x.items].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
+      const pending = orderedSubs.filter(i => !i.delivered);
+      pendingCount += pending.length;
+      const sumAmt = pending.reduce((a, b) => a + b.amount, 0);
+      const sumKm = pending.reduce((a, b) => a + b.km, 0);
+      const sumCash = pending.reduce((a, b) => a + Number(b.cash || 0), 0);
+      const anyCashKw = pending.some(i => Boolean(i.hasCashKeyword));
+      const stkCashTag = sumCash > 0 ? `<span class="cash-badge">現金 $${sumCash.toFixed(0)}</span>` : (anyCashKw ? `<span class="cash-badge">現金</span>` : "");
+      const subBtns = pending.map((sub) => {
+        const origIdx = orderedSubs.findIndex(i => i.id === sub.id);
+        const stackTag = getSubStackTagHtml(sub, origIdx);
+        return `
+        <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);">
+          <div class="between" style="gap:6px;">
+            <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;">
+              <span style="font-size:14px;">子單 #${origIdx + 1} $${sub.amount} · ${sub.km}km</span>
+              ${formatBonusTag(sub.bonus, sub.hasBonusKeyword)}
+            </div>
+            <div class="row" style="gap:4px;">
+              ${cashTagHtml(sub)}
+              ${pickedBadge(sub.pickedAt)}
+            </div>
+          </div>
+          ${stackTag ? `<div style="margin-top:6px;display:flex;justify-content:flex-end;">${stackTag}</div>` : ""}
+          <div class="row" style="margin-top:4px;gap:6px;">
+            <button type="button" class="warn btn-pick ${sub.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-sub" data-stack="${x.id}" data-sub="${sub.id}">${sub.pickedAt ? "取消取餐" : "標記已取餐"}</button>
+            <button type="button" class="ok btn-deliver" data-action="deliver-sub" data-stack="${x.id}" data-sub="${sub.id}">送達</button>
+          </div>
+        </div>
+      `;
+      }).join("");
+      rows.push(`
+        <div class="float-mini-item" style="border-left:3px solid var(--warn);">
+          <div class="between" style="gap:6px;">
+            <div class="row" style="gap:6px;">
+              <span class="badge warn" style="font-size:15px;padding:3px 9px;">夾疊</span>
+              ${stkCashTag}
+              <strong style="font-size:15px;">${pending.length}單 · <span class="float-stack-total-amt">$${sumAmt}</span> · ${sumKm.toFixed(1)}km</strong>
+            </div>
+          </div>
+          <div class="float-mini-timer-row">
+            <div class="float-mini-timer" id="f-stk-${x.id}">${fmtHMS(secDiff(x.start, now))}</div>
+            ${stackLawDiffBadge(x, "f-stk-lawdiff-" + x.id, now)}
+          </div>
+          ${subBtns}
+
+        </div>
+      `);
+    }
+  });
+
+  const hasStack = state.active.some(x => x.type === "stack" && x.items.some(i => !i.delivered));
+  const hasCash = state.active.some(x => {
+    if (x.type === "single") return Number(x.cash || 0) > 0 || Boolean(x.hasCashKeyword);
+    if (x.type === "stack") return x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword)));
+    return false;
+  });
+  if ($("floatBallTag")) $("floatBallTag").textContent = hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : "懸浮");
+  if ($("floatBallCount")) $("floatBallCount").textContent = `${pendingCount}單`;
+  if ($("floatBall")) $("floatBall").classList.toggle("has-stack", hasStack);
+  if ($("floatPanelStackBadge")) $("floatPanelStackBadge").classList.toggle("hidden", !hasStack);
+  if ($("floatBall")) $("floatBall").classList.toggle("hidden", floatExpanded);
+  if ($("floatPanel")) $("floatPanel").classList.toggle("hidden", !floatExpanded);
+  if ($("floatPanelBody")) {
+    $("floatPanelBody").innerHTML = rows.length ? rows.join("") : `<div class="muted" style="margin-top:6px;">目前沒有進行中訂單</div>`;
+  }
+}
+
+let floatPos = null; // { left, top }
+let dragState = null;
+const DRAG_THRESHOLD = 6;
+
+function getDockBounds(dockEl) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const margin = 10;
+  const bottomReserve = 74;
+  const rect = dockEl.getBoundingClientRect();
+  const w = Math.max(52, rect.width || 52);
+  const h = Math.max(52, rect.height || 52);
+  const minLeft = margin;
+  const maxLeft = Math.max(minLeft, vw - w - margin);
+  const minTop = margin;
+  const maxTop = Math.max(minTop, vh - h - bottomReserve);
+  return { minLeft, maxLeft, minTop, maxTop };
+}
+
+function clampDockPosition(left, top) {
+  const dock = $("floatDock");
+  if (!dock) return { left, top };
+  const { minLeft, maxLeft, minTop, maxTop } = getDockBounds(dock);
+  return {
+    left: Math.max(minLeft, Math.min(maxLeft, left)),
+    top: Math.max(minTop, Math.min(maxTop, top))
+  };
+}
+
+function applyDockPosition() {
+  const dock = $("floatDock");
+  if (!dock) return;
+  if (!floatPos) {
+    const rect = dock.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      floatPos = clampDockPosition(rect.left, rect.top);
+    }
+  }
+  if (floatPos) {
+    floatPos = clampDockPosition(floatPos.left, floatPos.top);
+    dock.classList.add("is-positioned");
+    dock.style.left = `${Math.round(floatPos.left)}px`;
+    dock.style.top = `${Math.round(floatPos.top)}px`;
+  }
+}
+
+function setupDraggableFloatBall() {
+  const ball = $("floatBall");
+  const dock = $("floatDock");
+  if (!ball || !dock) return;
+
+  ball.addEventListener("pointerdown", e => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    applyDockPosition();
+    const startLeft = floatPos ? floatPos.left : dock.getBoundingClientRect().left;
+    const startTop = floatPos ? floatPos.top : dock.getBoundingClientRect().top;
+    dragState = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: startLeft,
+      origTop: startTop,
+      moved: false
+    };
+    try {
+      ball.setPointerCapture(e.pointerId);
+    } catch (_) {}
+  });
+
+  ball.addEventListener("pointermove", e => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    if (!dragState.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+      dragState.moved = true;
+      ball.classList.add("dragging");
+    }
+    if (dragState.moved) {
+      e.preventDefault();
+      floatPos = clampDockPosition(dragState.origLeft + dx, dragState.origTop + dy);
+      dock.classList.add("is-positioned");
+      dock.style.left = `${Math.round(floatPos.left)}px`;
+      dock.style.top = `${Math.round(floatPos.top)}px`;
+    }
+  });
+
+  const finishDrag = e => {
+    if (!dragState || (e && e.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
+    const wasMoved = dragState.moved;
+    const pid = dragState.pointerId;
+    dragState = null;
+    ball.classList.remove("dragging");
+    try {
+      if (pid !== undefined && ball.hasPointerCapture(pid)) {
+        ball.releasePointerCapture(pid);
+      }
+    } catch (_) {}
+    if (!wasMoved) {
+      toggleFloatPanel();
+    } else if (floatPos) {
+      floatPos = clampDockPosition(floatPos.left, floatPos.top);
+      dock.style.left = `${Math.round(floatPos.left)}px`;
+      dock.style.top = `${Math.round(floatPos.top)}px`;
+    }
+  };
+
+  ball.addEventListener("pointerup", finishDrag);
+  ball.addEventListener("pointercancel", finishDrag);
+  ball.addEventListener("click", e => {
+    if (dragState && dragState.moved) return;
+    e.preventDefault();
+    toggleFloatPanel();
+  });
+
+  window.addEventListener("resize", () => {
+    if (floatPos) {
+      applyDockPosition();
+    }
+  });
+}
+
+function toggleFloatPanel() {
+  floatExpanded = !floatExpanded;
+  renderFloatPreview();
+  requestAnimationFrame(() => applyDockPosition());
+}
+
+function renderAll() {
+  renderActive();
+  renderStackTab();
+  renderStats();
+  renderCompleted();
+  renderFloatPreview();
+  if (typeof syncStackPreviewControls === "function") syncStackPreviewControls();
+}
+
+function refreshLawDiffEl(refElId, diffElId, amount, sec, minutes = 0) {
+  const info = calcLawDiffBySec(amount, sec, minutes);
+  const refEl = $(refElId);
+  const diffEl = $(diffElId);
+  if (diffEl) {
+    const formatted = formatDiffText(info.diff);
+    diffEl.textContent = `專法差額 ${formatted}`;
+    const cls = !info.reached || info.diff <= 0 ? "" : "warn";
+    diffEl.className = `badge law-diff-badge ${cls}`;
+  }
+}
+
+setInterval(() => {
+  const now = Date.now();
+  if (currentPage !== "home" && currentPage !== "stack") return;
+  state.active.forEach(x => {
+    if (x.type === "single") {
+      const elapsed = secDiff(x.start, now);
+      const m = $("t-main-" + x.id);
+      const fm = $("f-main-" + x.id);
+      if (fm) fm.textContent = fmtHMS(elapsed);
+      const s = $("t-stage-" + x.id);
+      if (m) m.textContent = fmtHMS(elapsed);
+      if (s) s.textContent = stageText(x.start, x.pickedAt, now);
+      refreshLawDiffEl(null, "t-single-lawdiff-" + x.id, x.amount, elapsed, x.minutes);
+      refreshLawDiffEl(null, "f-lawdiff-" + x.id, x.amount, elapsed, x.minutes);
+    } else {
+      const stkElapsed = secDiff(x.start, now);
+      const stkLaw = calcStackLawInfo(x, now);
+      const stk = $("t-stk-" + x.id);
+      const fstk = $("f-stk-" + x.id);
+      if (fstk) fstk.textContent = fmtHMS(stkElapsed);
+      const sp = $("t-sp-" + x.id);
+      if (stk) stk.textContent = fmtHMS(stkElapsed);
+      if (sp) sp.textContent = fmtHMS(stkElapsed);
+      ["t-stk-lawdiff-" + x.id, "f-stk-lawdiff-" + x.id, "t-sp-lawdiff-" + x.id].forEach(elId => {
+        const diffEl = $(elId);
+        if (diffEl) {
+          const formatted = formatDiffText(stkLaw.diff);
+          diffEl.textContent = `專法差額 ${formatted}`;
+          const cls = stkLaw.pendingCount === 0 || stkLaw.diff <= 0 ? "" : "warn";
+          diffEl.className = `badge law-diff-badge ${cls}`;
+        }
+      });
+      x.items.forEach(sub => {
+        if (sub.delivered) return;
+        const el = $("t-sub-" + x.id + "-" + sub.id);
+        const elSp = $("t-sub-sp-" + x.id + "-" + sub.id);
+        const txt = stageText(sub.start, sub.pickedAt, now);
+        if (el) el.textContent = txt;
+        if (elSp) elSp.textContent = txt;
+        const subSec = secDiff(sub.start || x.start, now);
+        refreshLawDiffEl(null, "t-sub-lawdiff-" + x.id + "-" + sub.id, sub.amount, subSec, 0);
+        refreshLawDiffEl(null, "t-sub-sp-lawdiff-" + x.id + "-" + sub.id, sub.amount, subSec, 0);
+      });
+    }
+  });
+}, 1000);
+
+
+function lockPortraitOrientation() {
+  try {
+    if (screen.orientation && typeof screen.orientation.lock === "function") {
+      screen.orientation.lock("portrait").catch(() => {});
+    }
+  } catch (_) {}
+}
+lockPortraitOrientation();
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) lockPortraitOrientation();
+});
+window.addEventListener("orientationchange", lockPortraitOrientation);
+
+loadState();
+renderAll();
+setupDraggableFloatBall();
+lockPortraitOrientation();
+
+if ($("cashInput")) {
+  $("cashInput").addEventListener("input", () => {
+    const val = Math.max(0, Number($("cashInput").value || 0));
+    if (Number.isFinite(val) && state.active.length > 0) {
+      const first = state.active[0];
+      if (first.type === "single") {
+        first.cash = val;
+        if (val > 0) first.hasCashKeyword = true;
+      } else if (first.type === "stack" && Array.isArray(first.items)) {
+        const targetSub = [...first.items].reverse().find(i => !i.delivered);
+        if (targetSub) {
+          targetSub.cash = val;
+          if (val > 0) targetSub.hasCashKeyword = true;
+        }
+      }
+      saveState();
+      renderActive();
+      renderFloatPreview();
+    }
+    renderStats();
+  });
+}
+
+
+// === 自動截圖偵測／裁切／OCR 整合橋接（保留原有手動選圖與手動輸入退路） ===
+(function () {
+  const autoSeenKeys = new Set();
+
+  function quickImageKey(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== "string") return "";
+    return `${dataUrl.length}:${dataUrl.slice(0, 240)}:${dataUrl.slice(-240)}`;
+  }
+
+  async function sourceToFile(inputSource, fallbackName = "auto_screenshot.png") {
+    if (!inputSource) return null;
+    if (typeof File !== "undefined" && inputSource instanceof File) {
+      return inputSource;
+    }
+    if (typeof Blob !== "undefined" && inputSource instanceof Blob) {
+      const mime = inputSource.type || "image/png";
+      return new File([inputSource], fallbackName, { type: mime });
+    }
+    if (typeof inputSource === "string") {
+      const trimmed = inputSource.trim();
+      if (trimmed.startsWith("data:image/")) {
+        const res = await fetch(trimmed);
+        const blob = await res.blob();
+        const mime = blob.type || "image/png";
+        return new File([blob], fallbackName, { type: mime });
+      }
+      if (/^[A-Za-z0-9+/=\s]+$/.test(trimmed) && trimmed.length > 200) {
+        const cleanB64 = trimmed.replace(/\s+/g, "");
+        const dataUrl = `data:image/png;base64,${cleanB64}`;
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        return new File([blob], fallbackName, { type: "image/png" });
+      }
+    }
+    return null;
+  }
+
+  window.handleAutoScreenshot = async function (inputSource, opts = {}) {
+    const asStack = Boolean(
+      opts.asStack !== undefined
+        ? opts.asStack
+        : (typeof hasActiveStackOrder === "function" && hasActiveStackOrder())
+    );
+    const dedup = opts.dedup !== false;
+
+    try {
+      const targetFile = await sourceToFile(
+        inputSource,
+        opts.fileName || `auto_shot_${Date.now()}.png`
+      );
+      if (!targetFile) {
+        setStatus("自動截圖未取得有效圖檔，已保留手動選圖與手動輸入");
+        return { ok: false, reason: "invalid_source" };
+      }
+
+      if (typeof previewUrl !== "undefined" && previewUrl) {
+        try { URL.revokeObjectURL(previewUrl); } catch (_) {}
+      }
+
+      fileObj = targetFile;
+      lastAutoCreatedOrderId = null;
+      currentCropBox = null;
+      previewUrl = URL.createObjectURL(fileObj);
+
+      currentCropBox = await renderCroppedPreview(fileObj);
+      lastCapturedPreviewDataUrl = getCurrentPreviewDataUrl();
+
+      const imgKey = quickImageKey(lastCapturedPreviewDataUrl);
+      if (dedup && imgKey && autoSeenKeys.has(imgKey)) {
+        setStatus("偵測到重複截圖，已略過重複建單（仍可手動選圖或調整）");
+        return { ok: false, reason: "duplicate_image" };
+      }
+      if (imgKey) {
+        autoSeenKeys.add(imgKey);
+        if (autoSeenKeys.size > 60) {
+          const oldest = autoSeenKeys.values().next().value;
+          autoSeenKeys.delete(oldest);
+        }
+      }
+
+      const modeHint = currentCropBox && currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
+      setStatus(
+        `自動截圖已裁切${modeHint}，正在辨識${asStack ? "並加入夾疊單" : "並建獨立單"}...`
+      );
+
+      await runOCR(asStack);
+      return { ok: true, asStack };
+    } catch (err) {
+      setStatus(`自動截圖處理失敗，請改用手動選圖或輸入：${err.message || err}`);
+      return { ok: false, reason: "ocr_or_crop_error", error: String(err.message || err) };
+    }
+  };
+
+  window.DeliveryAssistantAuto = {
+    handleScreenshot: (src, opts) => window.handleAutoScreenshot(src, opts),
+    resetDedup: () => autoSeenKeys.clear(),
+    fallbackToManual: (reason) => {
+      if (reason) setStatus(`${reason}（已切回手動模式）`);
+      if (typeof triggerPickImage === "function") {
+        triggerPickImage(typeof hasActiveStackOrder === "function" && hasActiveStackOrder());
+      }
+    }
+  };
+
+  window.addEventListener("delivery-auto-screenshot", (ev) => {
+    const detail = ev && ev.detail ? ev.detail : {};
+    const src = detail.image || detail.dataUrl || detail.file || detail.blob || null;
+    window.handleAutoScreenshot(src, detail);
+  });
+})();
+
+</script>
+</body>
+</html>
