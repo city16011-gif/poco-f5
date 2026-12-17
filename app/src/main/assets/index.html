@@ -3525,7 +3525,12 @@ let nativeOverlayActive = false;
 window.setNativeOverlayActive = function(active) {
   nativeOverlayActive = Boolean(active);
   const dock = $("floatDock");
-  if (dock) dock.classList.toggle("native-overlay-active", nativeOverlayActive);
+  if (dock) {
+    dock.classList.toggle("native-overlay-active", nativeOverlayActive);
+    // 原生跨 APP 懸浮視窗接手時，直接隱藏 WebView 內的原球，避免兩顆同時出現。
+    dock.style.display = nativeOverlayActive ? "none" : "";
+    dock.setAttribute("aria-hidden", nativeOverlayActive ? "true" : "false");
+  }
 };
 
 function syncNativeOverlay() {
