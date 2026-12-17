@@ -55,6 +55,7 @@ public class FloatingOverlayService extends Service {
     private TextView title;
     private TextView count;
     private LinearLayout panelHeader;
+    private TextView panelStackBadge;
     private boolean expanded = false;
     private boolean foregroundStarted = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -184,6 +185,8 @@ public class FloatingOverlayService extends Service {
         panelTitle.setTextSize(14);
         panelTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         panelHeader.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        panelStackBadge = makeBadge("夾疊", Color.rgb(146, 64, 14));
+        panelHeader.addView(panelStackBadge, new LinearLayout.LayoutParams(-2, -2));
         Button addOne = makeButton("+單", Color.rgb(35, 48, 68));
         addOne.setOnClickListener(v -> sendAction("seed-single", "", "", ""));
         panelHeader.addView(addOne, new LinearLayout.LayoutParams(dp(48), dp(32)));
@@ -299,6 +302,7 @@ public class FloatingOverlayService extends Service {
         int n = latestPayload.optInt("count", 0);
         boolean hasStack = latestPayload.optBoolean("hasStack", false);
         boolean hasCash = latestPayload.optBoolean("hasCash", false);
+        panelStackBadge.setVisibility(hasStack ? View.VISIBLE : View.GONE);
         title.setText(hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : "懸浮"));
         android.graphics.drawable.GradientDrawable ballBackground =
                 new android.graphics.drawable.GradientDrawable();
@@ -377,6 +381,12 @@ public class FloatingOverlayService extends Service {
                     subTitle.setTextSize(12);
                     subTitle.setPadding(0, dp(6), 0, 0);
                     card.addView(subTitle);
+                    int subNumber = sub.optInt("number", i + 1);
+                    if (subNumber == 2 && sub.optBoolean("fromPlus", false)) {
+                        card.addView(makeBadge("夾/疊", Color.rgb(146, 64, 14)));
+                    } else if (subNumber >= 3) {
+                        card.addView(makeBadge("夾", Color.rgb(146, 64, 14)));
+                    }
                     addInfoBadges(card, sub);
                     addActionRow(card,
                             "取消單", "cancel-sub", "", id, sub.optString("id", ""),
