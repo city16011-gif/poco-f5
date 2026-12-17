@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 
 public class FloatingOverlayService extends Service {
+    private static volatile FloatingOverlayService runningInstance;
     private static final String CHANNEL_ID = "delivery_overlay_channel";
     private static final int NOTIFICATION_ID = 5505;
     public static final String EXTRA_PAYLOAD = "overlay_payload";
@@ -52,9 +53,23 @@ public class FloatingOverlayService extends Service {
         TimerLabel(TextView view, long start) { this.view = view; this.start = start; }
     }
 
+    public static boolean updateIfRunning(String payload) {
+        FloatingOverlayService service = runningInstance;
+        if (service == null) return false;
+        service.handler.post(() -> service.applyPayload(payload));
+        return true;
+    }
+
+    private void applyPayload(String raw) {
+        try { latestPayload = new JSONObject(raw == null ? "{}" : raw); }
+        catch (Exception ignored) { latestPayload = new JSONObject(); }
+        renderOverlay();
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+        runningInstance = this;
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         createNotificationChannel();
         startForegroundCompat();
@@ -66,11 +81,7 @@ public class FloatingOverlayService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null) {
             String raw = intent.getStringExtra(EXTRA_PAYLOAD);
-            if (raw != null) {
-                try { latestPayload = new JSONObject(raw); }
-                catch (Exception ignored) { latestPayload = new JSONObject(); }
-                renderOverlay();
-            }
+            if (raw != null) applyPayload(raw);
         }
         return START_STICKY;
     }
@@ -362,6 +373,7 @@ public class FloatingOverlayService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(timerTicker);
+        if (runningInstance == this) runningInstance = null;
         if (root != null && windowManager != null) {
             try { windowManager.removeView(root); } catch (Exception ignored) {}
             root = null;
