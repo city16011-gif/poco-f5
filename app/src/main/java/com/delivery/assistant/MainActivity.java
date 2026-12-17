@@ -214,7 +214,7 @@ public class MainActivity extends AppCompatActivity {
                 ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri));
             }
         };
-        getContentResolver().registerContentUriObserver(
+        getContentResolver().registerContentObserver(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 true,
                 screenshotObserver
