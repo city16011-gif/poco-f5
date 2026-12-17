@@ -2339,23 +2339,30 @@ function swapStackPreviewCard(stackId = null) {
   const stk = stackId
     ? state.active.find(x => x.type === "stack" && x.id === stackId)
     : state.active.find(x => x.type === "stack");
-  if (!stk || !Array.isArray(stk.items) || stk.items.length < 2) {
+  if (!stk || !Array.isArray(stk.items)) {
     setStatus("目前沒有可互換圖卡的夾疊單");
     return;
   }
+
+  // 只輪替尚未送達、且確實有保存圖卡的子單，與按鈕啟用條件一致。
   const ordered = [...stk.items].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
-  const pending = ordered.filter(i => !i.delivered);
-  const pool = pending.length >= 2 ? pending : ordered;
+  const pool = ordered.filter(i => !i.delivered && Boolean(i.previewDataUrl));
   if (pool.length < 2) {
-    setStatus("夾疊單需至少 2 筆子單才能互換圖卡");
+    setStatus("夾疊單至少需要 2 張未送達的圖卡才能互換");
+    syncStackPreviewControls();
     return;
   }
-  activeStackPreviewIdx = (activeStackPreviewIdx + 1) % pool.length;
-  const target = pool[activeStackPreviewIdx];
+
+  // 依目前預覽中的圖片定位，避免索引指到沒有圖片或已送達的子單。
+  const currentPreview = getCurrentPreviewDataUrl();
+  const currentIdx = pool.findIndex(i => i.previewDataUrl === currentPreview);
+  const nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % pool.length;
+  activeStackPreviewIdx = nextIdx;
+  const target = pool[nextIdx];
   const realIdx = ordered.findIndex(i => i.id === target.id);
-  const label = `目前顯示夾疊第 #${realIdx >= 0 ? realIdx + 1 : activeStackPreviewIdx + 1} 筆圖卡`;
+  const label = `目前顯示夾疊第 #${realIdx + 1} 筆圖卡`;
   applyOrderSnapshotToForm(target, label);
-  setStatus(`已切換至夾疊第 #${realIdx >= 0 ? realIdx + 1 : activeStackPreviewIdx + 1} 筆圖卡與資料（$${target.amount} / ${target.km} km）`);
+  setStatus(`已切換至夾疊第 #${realIdx + 1} 筆圖卡與資料（${target.amount} / ${target.km} km）`);
 }
 
 $("fileInput").addEventListener("change", async e => {
