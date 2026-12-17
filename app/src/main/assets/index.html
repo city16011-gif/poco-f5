@@ -3827,6 +3827,8 @@ function renderAll() {
   renderCompleted();
   renderFloatPreview();
   if (typeof syncStackPreviewControls === "function") syncStackPreviewControls();
+  // 訂單資料一有變更就立即推送原生懸浮卡片，不必等每秒同步。
+  if (typeof syncNativeOverlay === "function") syncNativeOverlay();
 }
 
 function refreshLawDiffEl(refElId, diffElId, amount, sec, minutes = 0) {
