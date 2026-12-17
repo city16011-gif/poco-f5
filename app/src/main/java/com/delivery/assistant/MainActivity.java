@@ -365,7 +365,13 @@ public class MainActivity extends AppCompatActivity {
     public class NativeBridge {
         @JavascriptInterface
         public void updateOverlay(String payload) {
+            if (FloatingOverlayService.updateIfRunning(payload)) return;
             mainHandler.post(() -> startFloatingOverlay(payload));
+        }
+
+        @JavascriptInterface
+        public void updateOverlayDynamic(String payload) {
+            FloatingOverlayService.updateDynamicIfRunning(payload);
         }
 
         @JavascriptInterface
