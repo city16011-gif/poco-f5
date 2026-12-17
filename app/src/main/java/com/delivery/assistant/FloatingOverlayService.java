@@ -41,6 +41,7 @@ public class FloatingOverlayService extends Service {
     private ScrollView scroll;
     private TextView title;
     private TextView count;
+    private LinearLayout panelHeader;
     private boolean expanded = false;
     private boolean foregroundStarted = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -133,7 +134,7 @@ public class FloatingOverlayService extends Service {
         header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setGravity(Gravity.CENTER);
-        header.setPadding(dp(5), dp(3), dp(5), dp(3));
+        header.setPadding(dp(10), dp(0), dp(10), dp(0));
         android.graphics.drawable.GradientDrawable ballBackground =
                 new android.graphics.drawable.GradientDrawable();
         ballBackground.setColor(Color.rgb(47, 128, 237));
@@ -158,12 +159,34 @@ public class FloatingOverlayService extends Service {
         count.setTextSize(12);
         count.setTypeface(null, android.graphics.Typeface.BOLD);
         header.addView(count, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(header, new LinearLayout.LayoutParams(dp(66), dp(64)));
+        root.addView(header, new LinearLayout.LayoutParams(-2, dp(64)));
+
+        panelHeader = new LinearLayout(this);
+        panelHeader.setOrientation(LinearLayout.HORIZONTAL);
+        panelHeader.setGravity(Gravity.CENTER_VERTICAL);
+        panelHeader.setPadding(dp(10), dp(7), dp(6), dp(4));
+        TextView panelTitle = new TextView(this);
+        panelTitle.setText("迷你懸浮卡片");
+        panelTitle.setTextColor(Color.WHITE);
+        panelTitle.setTextSize(14);
+        panelTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        panelHeader.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        Button addOne = makeButton("+單", Color.rgb(35, 48, 68));
+        addOne.setOnClickListener(v -> sendAction("seed-single", "", "", ""));
+        panelHeader.addView(addOne, new LinearLayout.LayoutParams(dp(48), dp(32)));
+        Button collapse = makeButton("收合", Color.rgb(35, 48, 68));
+        LinearLayout.LayoutParams collapseLp = new LinearLayout.LayoutParams(dp(52), dp(32));
+        collapseLp.leftMargin = dp(4);
+        panelHeader.addView(collapse, collapseLp);
+        collapse.setOnClickListener(v -> { expanded = false; updateExpandedState(); });
+        root.addView(panelHeader, new LinearLayout.LayoutParams(dp(328), -2));
+        panelHeader.setVisibility(View.GONE);
 
         scroll = new ScrollView(this);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(8), dp(4), dp(8), dp(8));
+        content.setPadding(dp(10), dp(2), dp(10), dp(10));
+        scroll.setFillViewport(true);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(dp(328), dp(1)));
         scroll.setVisibility(View.GONE);
@@ -205,7 +228,7 @@ public class FloatingOverlayService extends Service {
         });
 
         windowParams = new WindowManager.LayoutParams(
-                dp(66), dp(64),
+                -2, dp(64),
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                         ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                         : WindowManager.LayoutParams.TYPE_PHONE,
@@ -228,12 +251,13 @@ public class FloatingOverlayService extends Service {
 
     private void updateExpandedState() {
         if (root == null || scroll == null || windowParams == null) return;
+        panelHeader.setVisibility(expanded ? View.VISIBLE : View.GONE);
         scroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
         count.setText(countText(expanded));
         LinearLayout.LayoutParams scrollParams = (LinearLayout.LayoutParams) scroll.getLayoutParams();
         scrollParams.height = dp(expanded ? 420 : 1);
         scroll.setLayoutParams(scrollParams);
-        windowParams.width = dp(expanded ? 328 : 66);
+        windowParams.width = dp(expanded ? 328 : Math.max(66, header.getMeasuredWidth()));
         windowParams.height = dp(expanded ? WindowManager.LayoutParams.WRAP_CONTENT : 64);
         try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
     }
@@ -285,8 +309,12 @@ public class FloatingOverlayService extends Service {
         String id = order.optString("id", "");
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(8), dp(7), dp(8), dp(7));
-        card.setBackgroundColor(Color.rgb(35, 46, 64));
+        card.setPadding(dp(9), dp(8), dp(9), dp(8));
+        android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
+        cardBg.setColor(Color.rgb(35, 46, 64));
+        cardBg.setCornerRadius(dp(9));
+        cardBg.setStroke(dp(1), Color.rgb(59, 82, 117));
+        card.setBackground(cardBg);
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         cardLp.topMargin = dp(5);
         content.addView(card, cardLp);
@@ -304,7 +332,7 @@ public class FloatingOverlayService extends Service {
         TextView law = new TextView(this);
         law.setText("專法差額 " + order.optString("lawDiff", "待計算"));
         law.setTextColor(Color.rgb(96, 165, 250));
-        law.setTextSize(11);
+        law.setTextSize(12);
         card.addView(law);
 
         if (type.equals("single")) {
@@ -369,10 +397,11 @@ public class FloatingOverlayService extends Service {
     private Button makeButton(String text, int color) {
         Button button = new Button(this);
         button.setText(text);
-        button.setTextSize(10);
+        button.setTextSize(12);
         button.setAllCaps(false);
         button.setTextColor(Color.WHITE);
         button.setPadding(dp(3), 0, dp(3), 0);
+        button.setMinHeight(dp(32));
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
         return button;
     }
