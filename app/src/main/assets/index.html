@@ -593,14 +593,14 @@ nav.bottom-nav svg {
 }
 
 .float-panel {
-  width: 344px;
+  width: 328px;
   max-width: calc(100vw - 24px);
   max-height: 64vh;
   overflow-y: auto;
   background: rgba(19, 27, 41, 0.98);
   border: 1px solid #3b5275;
-  border-radius: 14px;
-  padding: 14px;
+  border-radius: 12px;
+  padding: 10px;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(8px);
   font-size: 12px;
@@ -612,20 +612,29 @@ nav.bottom-nav svg {
 
 .float-panel .badge {
   font-size: 12px;
-  padding: 3px 9px;
+  padding: 2px 7px;
 }
 
 .float-panel button.small {
   font-size: 12px;
-  padding: 8px 12px;
+  padding: 6px 9px;
+}
+
+.float-panel .row > button.btn-cancel {
+  padding: 6px 5px;
+}
+
+.float-panel .row > button.btn-pick,
+.float-panel .row > button.btn-deliver {
+  padding: 6px 8px;
 }
 
 .float-mini-item {
   background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 11px;
-  margin-top: 8px;
+  border-radius: 9px;
+  padding: 8px 9px;
+  margin-top: 6px;
 }
 
 .float-mini-timer {
