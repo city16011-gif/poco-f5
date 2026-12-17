@@ -62,15 +62,28 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    public static void setOverlayActive(boolean active) {
+        MainActivity host = overlayHost;
+        if (host == null || host.webView == null) return;
+        String js = "if (window.setNativeOverlayActive) window.setNativeOverlayActive(" + active + ");";
+        host.mainHandler.post(() -> {
+            if (host.webView != null) host.webView.evaluateJavascript(js, null);
+        });
+    }
+
     private void startFloatingOverlay(String payload) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return;
-        if (FloatingOverlayService.updateIfRunning(payload)) return;
+        if (FloatingOverlayService.updateIfRunning(payload)) {
+            setOverlayActive(true);
+            return;
+        }
         Intent service = new Intent(this, FloatingOverlayService.class);
         service.putExtra(FloatingOverlayService.EXTRA_PAYLOAD, payload == null ? "{}" : payload);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service);
             else startService(service);
         } catch (Exception e) {
+            setOverlayActive(false);
             Toast.makeText(this, "懸浮服務啟動失敗：" + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
