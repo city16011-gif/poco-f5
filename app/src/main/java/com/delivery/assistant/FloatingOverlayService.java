@@ -425,7 +425,6 @@ public class FloatingOverlayService extends Service {
                 }
             }
             addActionRow(card, "整組送達", "deliver-stack-all", "", id, "",
-                    "解散夾疊", "unstack", "", id, "",
                     "", "", "", "", "");
         }
     }
