@@ -74,7 +74,6 @@ public class MainActivity extends AppCompatActivity {
     private void startFloatingOverlay(String payload) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return;
         if (FloatingOverlayService.updateIfRunning(payload)) {
-            setOverlayActive(true);
             return;
         }
         Intent service = new Intent(this, FloatingOverlayService.class);
@@ -382,10 +381,19 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        FloatingOverlayService.setAppVisible(true);
+        setOverlayActive(false);
         if (webView != null) {
             webView.postDelayed(() -> webView.evaluateJavascript(
                     "if (window.syncNativeOverlay) window.syncNativeOverlay();", null), 250);
         }
+    }
+
+    @Override
+    protected void onPause() {
+        FloatingOverlayService.setAppVisible(false);
+        setOverlayActive(true);
+        super.onPause();
     }
 
     @Override
