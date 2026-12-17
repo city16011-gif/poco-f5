@@ -109,7 +109,8 @@ public class FloatingOverlayService extends Service {
     public static boolean updateIfRunning(String payload) {
         FloatingOverlayService service = runningInstance;
         if (service == null) return false;
-        service.handler.post(() -> service.applyPayload(payload));
+        // 新訂單事件優先處理，避免排在一般 UI 工作後面，讓原生懸浮卡即時刷新。
+        service.handler.postAtFrontOfQueue(() -> service.applyPayload(payload));
         return true;
     }
 
