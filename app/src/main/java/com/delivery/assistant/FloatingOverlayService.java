@@ -1,0 +1,369 @@
+package com.delivery.assistant;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+public class FloatingOverlayService extends Service {
+    private static final String CHANNEL_ID = "delivery_overlay_channel";
+    private static final int NOTIFICATION_ID = 5505;
+    public static final String EXTRA_PAYLOAD = "overlay_payload";
+
+    private WindowManager windowManager;
+    private WindowManager.LayoutParams windowParams;
+    private LinearLayout root;
+    private LinearLayout header;
+    private LinearLayout content;
+    private ScrollView scroll;
+    private TextView title;
+    private TextView count;
+    private boolean expanded = false;
+    private boolean foregroundStarted = false;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final List<TimerLabel> timerLabels = new ArrayList<>();
+    private JSONObject latestPayload = new JSONObject();
+
+    private static class TimerLabel {
+        final TextView view;
+        final long start;
+        TimerLabel(TextView view, long start) { this.view = view; this.start = start; }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        createNotificationChannel();
+        startForegroundCompat();
+        createOverlay();
+        handler.post(timerTicker);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null) {
+            String raw = intent.getStringExtra(EXTRA_PAYLOAD);
+            if (raw != null) {
+                try { latestPayload = new JSONObject(raw); }
+                catch (Exception ignored) { latestPayload = new JSONObject(); }
+                renderOverlay();
+            }
+        }
+        return START_STICKY;
+    }
+
+    private void startForegroundCompat() {
+        if (foregroundStarted) return;
+        Notification notification;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notification = new Notification.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                    .setContentTitle("外送專法助手")
+                    .setContentText("跨 APP 懸浮球正在執行")
+                    .setOngoing(true)
+                    .build();
+        } else {
+            notification = new Notification.Builder(this)
+                    .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                    .setContentTitle("外送專法助手")
+                    .setContentText("跨 APP 懸浮球正在執行")
+                    .setOngoing(true)
+                    .build();
+        }
+        startForeground(NOTIFICATION_ID, notification);
+        foregroundStarted = true;
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID, "跨 APP 懸浮球", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("外送專法助手跨畫面懸浮控制");
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.createNotificationChannel(channel);
+        }
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void createOverlay() {
+        if (root != null || !android.provider.Settings.canDrawOverlays(this)) return;
+
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.rgb(19, 27, 41));
+        root.setElevation(dp(12));
+
+        header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(12), dp(9), dp(12), dp(9));
+        header.setBackgroundColor(Color.rgb(37, 99, 235));
+
+        title = new TextView(this);
+        title.setText("外送懸浮");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(14);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(38), 1));
+
+        count = new TextView(this);
+        count.setText("0單  ▾");
+        count.setTextColor(Color.WHITE);
+        count.setTextSize(13);
+        header.addView(count);
+        root.addView(header);
+
+        scroll = new ScrollView(this);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(8), dp(4), dp(8), dp(8));
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(dp(280), dp(1)));
+        scroll.setVisibility(View.GONE);
+
+        header.setOnClickListener(v -> {
+            expanded = !expanded;
+            updateExpandedState();
+        });
+        header.setOnTouchListener(new View.OnTouchListener() {
+            private float downX, downY;
+            private int startX, startY;
+            private boolean moved;
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                if (windowParams == null) return false;
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = event.getRawX(); downY = event.getRawY();
+                        startX = windowParams.x; startY = windowParams.y;
+                        moved = false;
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = event.getRawX() - downX;
+                        float dy = event.getRawY() - downY;
+                        if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
+                        if (moved) {
+                            windowParams.x = Math.max(0, startX - Math.round(dx));
+                            windowParams.y = Math.max(0, startY + Math.round(dy));
+                            try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
+                            return true;
+                        }
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        return moved;
+                }
+                return false;
+            }
+        });
+
+        windowParams = new WindowManager.LayoutParams(
+                dp(88), WindowManager.LayoutParams.WRAP_CONTENT,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        : WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+        windowParams.gravity = Gravity.TOP | Gravity.END;
+        windowParams.x = dp(12);
+        windowParams.y = dp(180);
+        try {
+            windowManager.addView(root, windowParams);
+            renderOverlay();
+        } catch (Exception e) {
+            root = null;
+            stopSelf();
+        }
+    }
+
+    private void updateExpandedState() {
+        if (root == null || scroll == null || windowParams == null) return;
+        scroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        count.setText(countText(expanded));
+        windowParams.width = dp(expanded ? 296 : 88);
+        try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
+    }
+
+    private String countText(boolean showArrow) {
+        int n = latestPayload.optInt("count", 0);
+        return n + "單 " + (showArrow ? "▴" : "▾");
+    }
+
+    private void renderOverlay() {
+        if (root == null) {
+            createOverlay();
+            if (root == null) return;
+        }
+        JSONArray orders = latestPayload.optJSONArray("orders");
+        int n = latestPayload.optInt("count", 0);
+        boolean hasStack = latestPayload.optBoolean("hasStack", false);
+        boolean hasCash = latestPayload.optBoolean("hasCash", false);
+        title.setText(hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : "外送懸浮"));
+        count.setText(countText(expanded));
+        timerLabels.clear();
+        content.removeAllViews();
+
+        if (orders == null || orders.length() == 0) {
+            TextView empty = new TextView(this);
+            empty.setText("目前沒有進行中訂單");
+            empty.setTextColor(Color.LTGRAY);
+            empty.setTextSize(12);
+            empty.setPadding(dp(6), dp(10), dp(6), dp(10));
+            content.addView(empty);
+        } else {
+            for (int i = 0; i < orders.length(); i++) {
+                JSONObject order = orders.optJSONObject(i);
+                if (order == null) continue;
+                addOrder(order);
+            }
+        }
+        updateExpandedState();
+    }
+
+    private void addOrder(JSONObject order) {
+        String type = order.optString("type", "single");
+        String id = order.optString("id", "");
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(8), dp(7), dp(8), dp(7));
+        card.setBackgroundColor(Color.rgb(35, 46, 64));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.topMargin = dp(5);
+        content.addView(card, cardLp);
+
+        TextView heading = new TextView(this);
+        heading.setText(type.equals("stack")
+                ? "夾疊單 · " + order.optInt("pending", 0) + "單 · $" + order.optString("amount", "0") + " · " + order.optString("km", "0") + "km"
+                : "$" + order.optString("amount", "0") + " · " + order.optString("km", "0") + "km");
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(13);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        card.addView(heading);
+
+        addTimer(card, order.optLong("start", 0L));
+        TextView law = new TextView(this);
+        law.setText("專法差額 " + order.optString("lawDiff", "待計算"));
+        law.setTextColor(Color.rgb(96, 165, 250));
+        law.setTextSize(11);
+        card.addView(law);
+
+        if (type.equals("single")) {
+            addActionRow(card,
+                    order.optBoolean("picked", false) ? "取消取餐" : "標記已取餐",
+                    "toggle-picked-single", id, "", "",
+                    "送達", "deliver-single", id, "", "");
+        } else {
+            JSONArray items = order.optJSONArray("items");
+            if (items != null) {
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject sub = items.optJSONObject(i);
+                    if (sub == null) continue;
+                    TextView subTitle = new TextView(this);
+                    subTitle.setText("子單 #" + sub.optInt("number", i + 1) + "  $" + sub.optString("amount", "0") + " · " + sub.optString("km", "0") + "km");
+                    subTitle.setTextColor(Color.LTGRAY);
+                    subTitle.setTextSize(11);
+                    subTitle.setPadding(0, dp(5), 0, 0);
+                    card.addView(subTitle);
+                    addActionRow(card,
+                            sub.optBoolean("picked", false) ? "取消取餐" : "標記已取餐",
+                            "toggle-picked-sub", "", id, sub.optString("id", ""),
+                            "送達", "deliver-sub", "", id, sub.optString("id", ""));
+                }
+            }
+        }
+    }
+
+    private void addTimer(LinearLayout parent, long start) {
+        TextView timer = new TextView(this);
+        timer.setTextColor(Color.WHITE);
+        timer.setTextSize(18);
+        timer.setTypeface(null, android.graphics.Typeface.BOLD);
+        parent.addView(timer);
+        timerLabels.add(new TimerLabel(timer, start));
+        updateTimer(timer, start);
+    }
+
+    private void updateTimer(TextView view, long start) {
+        long sec = Math.max(0, (System.currentTimeMillis() - start) / 1000L);
+        long h = sec / 3600, m = (sec % 3600) / 60, s = sec % 60;
+        view.setText(String.format(Locale.getDefault(), "%02d:%02d:%02d", h, m, s));
+    }
+
+    private void addActionRow(LinearLayout parent,
+                              String firstText, String firstAction, String firstId, String firstStack, String firstSub,
+                              String secondText, String secondAction, String secondId, String secondStack, String secondSub) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(5), 0, 0);
+        Button first = makeButton(firstText, Color.rgb(180, 83, 9));
+        Button second = makeButton(secondText, Color.rgb(22, 163, 74));
+        row.addView(first, new LinearLayout.LayoutParams(0, dp(36), 1));
+        LinearLayout.LayoutParams secondLp = new LinearLayout.LayoutParams(0, dp(36), 1);
+        secondLp.leftMargin = dp(5);
+        row.addView(second, secondLp);
+        first.setOnClickListener(v -> sendAction(firstAction, firstId, firstStack, firstSub));
+        second.setOnClickListener(v -> sendAction(secondAction, secondId, secondStack, secondSub));
+        parent.addView(row);
+    }
+
+    private Button makeButton(String text, int color) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setTextSize(10);
+        button.setAllCaps(false);
+        button.setTextColor(Color.WHITE);
+        button.setPadding(dp(3), 0, dp(3), 0);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
+        return button;
+    }
+
+    private void sendAction(String action, String id, String stack, String sub) {
+        MainActivity.dispatchOverlayAction(action, id, stack, sub);
+    }
+
+    private final Runnable timerTicker = new Runnable() {
+        @Override public void run() {
+            for (TimerLabel item : timerLabels) updateTimer(item.view, item.start);
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override
+    public void onDestroy() {
+        handler.removeCallbacks(timerTicker);
+        if (root != null && windowManager != null) {
+            try { windowManager.removeView(root); } catch (Exception ignored) {}
+            root = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+}
