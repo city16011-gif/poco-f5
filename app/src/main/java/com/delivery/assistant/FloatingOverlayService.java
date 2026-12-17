@@ -388,7 +388,7 @@ public class FloatingOverlayService extends Service {
         TextView law = new TextView(this);
         law.setText("專法差額 " + order.optString("lawDiff", "待計算"));
         law.setTextColor(Color.rgb(96, 165, 250));
-        law.setTextSize(12);
+        law.setTextSize(15);
         card.addView(law);
 
         addInfoBadges(card, order);
