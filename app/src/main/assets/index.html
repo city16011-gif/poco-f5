@@ -1117,7 +1117,6 @@ header h1 {
     <div class="card">
       <h2>工作統計</h2>
       <div id="statsGrid" class="stats-grid"></div>
-      <div id="statsNote" class="muted" style="margin-top:10px;"></div>
     </div>
   </section>
 
@@ -3238,15 +3237,6 @@ function renderStats() {
   $("statsGrid").innerHTML = cards.map(([k, v, cls, boxCls]) => `
     <div class="stat-box ${boxCls || ""}"><small class="stat-label">${k}</small><strong class="stat-value ${cls}">${v}</strong></div>
   `).join("");
-  const refDiff = totalAmt - runHours * refRate;
-  const belowFloor = done.filter(x => Number(x.amount) < (state.settings.floorPay || 45)).length;
-  $("statsNote").textContent =
-    `完成單量 ${count} 筆 · 完成金額（收入）$${totalAmt.toFixed(0)} · 收取現金 $${totalCash.toFixed(0)} · ` +
-    `收入−現金（今日跑單總額）：${formattedTodayRunTotal}（${todayRunTotal < 0 ? "負數/紅" : (todayRunTotal > 0 ? "正數/藍" : "零")}） · ` +
-    `專法差額合計（依實際時間）：${perOrderLawDiffTotal >= 0 ? "+" : "-"}$${Math.abs(perOrderLawDiffTotal).toFixed(0)} · ` +
-    (hasBonusStats ? `加成總計：加成 ${bonusCount} 單 / $${totalBonusInt} · ` : "") +
-    `實際均時薪：收入 $${totalAmt.toFixed(0)} ÷（最多60分 ${calcMins.toFixed(1)} 分 ÷ 60）= $${actualHourlyIncome.toFixed(0)}/hr · ` +
-    `總收入差額：${refDiff >= 0 ? "+" : "-"}$${Math.abs(refDiff).toFixed(0)} · 低於最低參考金額（$${state.settings.floorPay}）：${belowFloor} 筆`;
 }
 
 function renderCompleted() {
