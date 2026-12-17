@@ -64,6 +64,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void startFloatingOverlay(String payload) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return;
+        if (FloatingOverlayService.updateIfRunning(payload)) return;
         Intent service = new Intent(this, FloatingOverlayService.class);
         service.putExtra(FloatingOverlayService.EXTRA_PAYLOAD, payload == null ? "{}" : payload);
         try {
