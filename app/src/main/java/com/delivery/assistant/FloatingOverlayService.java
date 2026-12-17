@@ -455,7 +455,7 @@ public class FloatingOverlayService extends Service {
         boolean hasStack = latestPayload.optBoolean("hasStack", false);
         boolean hasCash = latestPayload.optBoolean("hasCash", false);
         panelStackBadge.setVisibility(hasStack ? View.VISIBLE : View.GONE);
-        title.setText(hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : "懸浮"));
+        title.setText(hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : ""));
         android.graphics.drawable.GradientDrawable ballBackground =
                 new android.graphics.drawable.GradientDrawable();
         ballBackground.setColor(hasStack ? Color.rgb(146, 64, 14) : Color.rgb(47, 128, 237));
