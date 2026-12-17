@@ -3803,10 +3803,11 @@ function setupDraggableFloatBall() {
   ball.addEventListener("pointercancel", finishDrag);
 
   // 展開原本 WebView 小卡後，按住標題區可拖曳整張小卡。
-  const panelHandle = $("floatPanelDragHandle");
+  const panelHandle = $("floatPanelDragHandle")?.parentElement;
+  if (panelHandle) { panelHandle.style.touchAction = "none"; panelHandle.style.cursor = "grab"; }
   if (panelHandle) {
     panelHandle.addEventListener("pointerdown", e => {
-      if (!floatExpanded) return;
+      if (!floatExpanded || e.target.closest("button, a, input")) return;
       if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
       applyDockPosition();
       const rect = dock.getBoundingClientRect();
