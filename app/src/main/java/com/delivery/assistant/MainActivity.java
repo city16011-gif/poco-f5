@@ -298,7 +298,7 @@ public class MainActivity extends AppCompatActivity {
     private void pushScreenshotToWebView(String dataUrl, String fileName) {
         mainHandler.post(() -> {
             if (webView == null) return;
-            String safeName = fileName.replace("\", "\\").replace("'", "\'");
+            String safeName = fileName.replace("\\", "\\\\").replace("'", "\\'");
             String js = "if (typeof window.handleAutoScreenshot === 'function') {" +
                     "  window.handleAutoScreenshot('" + dataUrl + "', { fileName: '" + safeName + "' });" +
                     "}";
