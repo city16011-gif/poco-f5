@@ -60,6 +60,17 @@ public class FloatingOverlayService extends Service {
     private boolean expanded = false;
     private boolean foregroundStarted = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    // Coalesce touch MOVE events to one WindowManager update per display frame.
+    private boolean dragUpdatePosted = false;
+    private int pendingDragX;
+    private int pendingDragY;
+    private final Runnable applyPendingDrag = () -> {
+        dragUpdatePosted = false;
+        if (root == null || windowManager == null || windowParams == null) return;
+        windowParams.x = pendingDragX;
+        windowParams.y = pendingDragY;
+        try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
+    };
     private final List<TimerLabel> timerLabels = new ArrayList<>();
     private JSONObject latestPayload = new JSONObject();
 
@@ -232,13 +243,14 @@ public class FloatingOverlayService extends Service {
                         float dy = event.getRawY() - downY;
                         if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
                         if (moved) {
-                            windowParams.x = Math.max(0, startX + Math.round(dx));
-                            windowParams.y = Math.max(0, startY + Math.round(dy));
-                            try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
+                            scheduleDragUpdate(
+                                    Math.max(0, startX + Math.round(dx)),
+                                    Math.max(0, startY + Math.round(dy)));
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        flushPendingDrag();
                         return true;
                 }
                 return false;
@@ -283,13 +295,14 @@ public class FloatingOverlayService extends Service {
                         float dy = event.getRawY() - downY;
                         if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
                         if (moved) {
-                            windowParams.x = Math.max(0, startX + Math.round(dx));
-                            windowParams.y = Math.max(0, startY + Math.round(dy));
-                            try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
+                            scheduleDragUpdate(
+                                    Math.max(0, startX + Math.round(dx)),
+                                    Math.max(0, startY + Math.round(dy)));
                             return true;
                         }
                         return false;
                     case MotionEvent.ACTION_UP:
+                        flushPendingDrag();
                         if (!moved) {
                             expanded = !expanded;
                             updateExpandedState();
@@ -322,6 +335,20 @@ public class FloatingOverlayService extends Service {
             root = null;
             stopSelf();
         }
+    }
+
+    private void scheduleDragUpdate(int x, int y) {
+        pendingDragX = x;
+        pendingDragY = y;
+        if (dragUpdatePosted || root == null) return;
+        dragUpdatePosted = true;
+        root.postOnAnimation(applyPendingDrag);
+    }
+
+    private void flushPendingDrag() {
+        if (!dragUpdatePosted) return;
+        if (root != null) root.removeCallbacks(applyPendingDrag);
+        applyPendingDrag.run();
     }
 
     private void updateExpandedState() {
