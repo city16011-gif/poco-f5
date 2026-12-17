@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
@@ -43,6 +44,28 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private long activityCreatedAtSec = 0L;
+
+    private static final int REQUEST_OVERLAY_PERMISSION = 5502;
+
+    private final ActivityResultLauncher<Intent> overlayPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (Settings.canDrawOverlays(this)) {
+                    // 已取得懸浮窗權限，可啟動或更新 FloatingOverlayService
+                } else {
+                    // 使用者未開啟權限
+                }
+            });
+
+    public void openOverlayPermissionPrompt() {
+        if (Settings.canDrawOverlays(this)) {
+            return;
+        }
+        Intent intent = new Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:" + getPackageName())
+        );
+        overlayPermissionLauncher.launch(intent);
+    }
 
     private GeolocationPermissions.Callback pendingGeoCallback;
     private String pendingGeoOrigin;
