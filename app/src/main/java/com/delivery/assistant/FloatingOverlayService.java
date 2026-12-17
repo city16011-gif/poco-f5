@@ -235,7 +235,6 @@ public class FloatingOverlayService extends Service {
         scroll.setLayoutParams(scrollParams);
         windowParams.width = dp(expanded ? 328 : 66);
         windowParams.height = dp(expanded ? WindowManager.LayoutParams.WRAP_CONTENT : 64);
-        header.setBackgroundTintList(null);
         try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
     }
 
