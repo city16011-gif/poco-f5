@@ -2134,129 +2134,156 @@ function parseCash(text, fallbackAmt = null) {
   return 0;
 }
 
-async function preprocessCanvas(file, opts = {}) {
-  const bmp = await createImageBitmap(file);
-  try {
-    const yStart = Math.max(0, Math.min(0.9, Number(opts.yStart ?? 0)));
-    const yEnd = Math.max(yStart + 0.1, Math.min(1, Number(opts.yEnd ?? 1)));
-    const sy = Math.round(bmp.height * yStart);
-    const sh = Math.max(1, Math.round(bmp.height * (yEnd - yStart)));
-    const sx = 0;
-    const sw = bmp.width;
+// 同一張截圖共用解碼後的 Bitmap 與裁切畫布，避免預覽、裁切偵測、OCR 各自重複解碼。
+const screenshotImageCache = new WeakMap();
 
-    const boost = Number(opts.scaleBoost ?? 1.6);
-    const maxDim = 1280;
-    const scale = Math.min(boost, maxDim / Math.max(sw, sh));
-    const w = Math.max(1, Math.round(sw * scale));
-    const h = Math.max(1, Math.round(sh * scale));
-    const cvs = document.createElement("canvas");
-    cvs.width = w;
-    cvs.height = h;
-    const ctx = cvs.getContext("2d", { willReadFrequently: true });
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
-    const img = ctx.getImageData(0, 0, w, h);
-    const d = img.data;
-
-    // 先計算區塊平均亮度，判斷是否為 Uber 夜間模式反黑卡片
-    let lumSum = 0;
-    const pxCount = d.length / 4;
-    for (let i = 0; i < d.length; i += 4) {
-      lumSum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    }
-    const avgLum = pxCount > 0 ? lumSum / pxCount : 128;
-    const shouldInvert = opts.forceInvert !== undefined ? Boolean(opts.forceInvert) : (avgLum < 118);
-
-    const c = Number(opts.contrast ?? (shouldInvert ? 1.55 : 1.35));
-    for (let i = 0; i < d.length; i += 4) {
-      let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      if (shouldInvert) g = 255 - g;
-      const v = Math.max(0, Math.min(255, (g - 128) * c + 128));
-      d[i] = d[i + 1] = d[i + 2] = v;
-    }
-    ctx.putImageData(img, 0, 0);
-    cvs.dataset.inverted = shouldInvert ? "1" : "0";
-    return cvs;
-  } finally {
-    bmp.close();
+function getScreenshotImageCache(file) {
+  let cache = screenshotImageCache.get(file);
+  if (!cache) {
+    cache = { bitmapPromise: null, cropCanvases: new Map(), autoCropPromise: null };
+    screenshotImageCache.set(file, cache);
   }
+  return cache;
+}
+
+async function getScreenshotBitmap(file) {
+  const cache = getScreenshotImageCache(file);
+  if (!cache.bitmapPromise) cache.bitmapPromise = createImageBitmap(file);
+  return cache.bitmapPromise;
+}
+
+async function getScreenshotCropCanvas(file, yStart, yEnd) {
+  const cache = getScreenshotImageCache(file);
+  const start = Math.max(0, Math.min(0.9, Number(yStart)));
+  const end = Math.max(start + 0.1, Math.min(1, Number(yEnd)));
+  const key = `${start.toFixed(4)}:${end.toFixed(4)}`;
+  if (!cache.cropCanvases.has(key)) {
+    const cropPromise = getScreenshotBitmap(file).then(bmp => {
+      const sy = Math.round(bmp.height * start);
+      const sh = Math.max(1, Math.round(bmp.height * (end - start)));
+      const cvs = document.createElement("canvas");
+      cvs.width = bmp.width;
+      cvs.height = sh;
+      const ctx = cvs.getContext("2d");
+      ctx.drawImage(bmp, 0, sy, bmp.width, sh, 0, 0, bmp.width, sh);
+      return cvs;
+    });
+    cache.cropCanvases.set(key, cropPromise);
+  }
+  return cache.cropCanvases.get(key);
+}
+
+async function preprocessCanvas(file, opts = {}) {
+  const yStart = Math.max(0, Math.min(0.9, Number(opts.yStart ?? 0)));
+  const yEnd = Math.max(yStart + 0.1, Math.min(1, Number(opts.yEnd ?? 1)));
+  const sourceCrop = await getScreenshotCropCanvas(file, yStart, yEnd);
+  const sw = sourceCrop.width;
+  const sh = sourceCrop.height;
+
+  const boost = Number(opts.scaleBoost ?? 1.6);
+  const maxDim = 1280;
+  const scale = Math.min(boost, maxDim / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * scale));
+  const h = Math.max(1, Math.round(sh * scale));
+  const cvs = document.createElement("canvas");
+  cvs.width = w;
+  cvs.height = h;
+  const ctx = cvs.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(sourceCrop, 0, 0, sw, sh, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+
+  // 先計算區塊平均亮度，判斷是否為 Uber 夜間模式反黑卡片
+  let lumSum = 0;
+  const pxCount = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) {
+    lumSum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  }
+  const avgLum = pxCount > 0 ? lumSum / pxCount : 128;
+  const shouldInvert = opts.forceInvert !== undefined ? Boolean(opts.forceInvert) : (avgLum < 118);
+
+  const contrast = Number(opts.contrast ?? (shouldInvert ? 1.55 : 1.35));
+  for (let i = 0; i < d.length; i += 4) {
+    let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    if (shouldInvert) g = 255 - g;
+    const v = Math.max(0, Math.min(255, (g - 128) * contrast + 128));
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  ctx.putImageData(img, 0, 0);
+  cvs.dataset.inverted = shouldInvert ? "1" : "0";
+  return cvs;
 }
 
 async function detectAutoCropBox(file) {
-  const bmp = await createImageBitmap(file);
-  try {
-    const sampleW = 360;
-    const sampleH = Math.max(1, Math.round((bmp.height / bmp.width) * sampleW));
-    const cvs = document.createElement("canvas");
-    cvs.width = sampleW;
-    cvs.height = sampleH;
-    const ctx = cvs.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(bmp, 0, 0, sampleW, sampleH);
-    const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
+  const cache = getScreenshotImageCache(file);
+  if (!cache.autoCropPromise) {
+    cache.autoCropPromise = getScreenshotBitmap(file).then(bmp => {
+      const sampleW = 360;
+      const sampleH = Math.max(1, Math.round((bmp.height / bmp.width) * sampleW));
+      const cvs = document.createElement("canvas");
+      cvs.width = sampleW;
+      cvs.height = sampleH;
+      const ctx = cvs.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(bmp, 0, 0, sampleW, sampleH);
+      const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
 
-    let totalLum = 0;
-    const yFrom = Math.round(sampleH * 0.45);
-    let subLum = 0;
-    let subCount = 0;
-    for (let y = 0; y < sampleH; y++) {
-      for (let x = 0; x < sampleW; x++) {
-        const idx = (y * sampleW + x) * 4;
-        const l = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-        totalLum += l;
-        if (y >= yFrom) {
-          subLum += l;
-          subCount++;
+      let totalLum = 0;
+      const yFrom = Math.round(sampleH * 0.45);
+      let subLum = 0;
+      let subCount = 0;
+      for (let y = 0; y < sampleH; y++) {
+        for (let x = 0; x < sampleW; x++) {
+          const idx = (y * sampleW + x) * 4;
+          const l = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+          totalLum += l;
+          if (y >= yFrom) {
+            subLum += l;
+            subCount++;
+          }
         }
       }
-    }
-    const isDarkScreen = (subCount > 0 ? (subLum / subCount) : (totalLum / (sampleW * sampleH))) < 118;
+      const isDarkScreen = (subCount > 0 ? (subLum / subCount) : (totalLum / (sampleW * sampleH))) < 118;
 
-    // 固定裁剪下半段（約 45%～95%），直接鎖定下方小白卡區域，不再四處飄移
-    const yStart = 0.45;
-    const yEnd = 0.95;
-    return { yStart, yEnd, isDarkScreen };
-  } finally {
-    bmp.close();
+      // 固定裁剪下半段（約 45%～95%），裁切位置與原本完全相同。
+      return { yStart: 0.45, yEnd: 0.95, isDarkScreen };
+    });
   }
+  const box = await cache.autoCropPromise;
+  return { ...box };
 }
 
 async function renderCroppedPreview(file, box = null) {
   const targetBox = box || await detectAutoCropBox(file);
-  const bmp = await createImageBitmap(file);
-  try {
-    const sy = Math.round(bmp.height * targetBox.yStart);
-    const sh = Math.max(1, Math.round(bmp.height * (targetBox.yEnd - targetBox.yStart)));
-    const sx = 0;
-    const sw = bmp.width;
-    const maxDim = 1280;
-    const scale = Math.min(1.4, maxDim / Math.max(sw, sh));
-    const w = Math.max(1, Math.round(sw * scale));
-    const h = Math.max(1, Math.round(sh * scale));
-    const cvs = document.createElement("canvas");
-    cvs.width = w;
-    cvs.height = h;
-    const ctx = cvs.getContext("2d");
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
+  const sourceCrop = await getScreenshotCropCanvas(file, targetBox.yStart, targetBox.yEnd);
+  const sw = sourceCrop.width;
+  const sh = sourceCrop.height;
+  const maxDim = 1280;
+  const scale = Math.min(1.4, maxDim / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * scale));
+  const h = Math.max(1, Math.round(sh * scale));
+  const cvs = document.createElement("canvas");
+  cvs.width = w;
+  cvs.height = h;
+  const ctx = cvs.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(sourceCrop, 0, 0, sw, sh, 0, 0, w, h);
 
-    // 判斷裁剪區亮度供辨識階段參考，但預覽畫面保留原始色彩
-    const imgData = ctx.getImageData(0, 0, w, h).data;
-    let lumSum = 0;
-    const pxCount = imgData.length / 4;
-    for (let i = 0; i < imgData.length; i += 4) {
-      lumSum += 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
-    }
-    const inverted = (pxCount > 0 ? lumSum / pxCount : 128) < 118;
-
-    const img = document.createElement("img");
-    img.src = cvs.toDataURL("image/png");
-    $("previewBox").replaceChildren(img);
-    return { ...targetBox, inverted };
-  } finally {
-    bmp.close();
+  // 判斷裁剪區亮度供辨識階段參考，但預覽畫面保留原始色彩
+  const imgData = ctx.getImageData(0, 0, w, h).data;
+  let lumSum = 0;
+  const pxCount = imgData.length / 4;
+  for (let i = 0; i < imgData.length; i += 4) {
+    lumSum += 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
   }
+  const inverted = (pxCount > 0 ? lumSum / pxCount : 128) < 118;
+
+  const img = document.createElement("img");
+  img.src = cvs.toDataURL("image/png");
+  $("previewBox").replaceChildren(img);
+  return { ...targetBox, inverted };
 }
 
 let currentCropBox = null;
