@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -66,6 +67,32 @@ public class FloatingOverlayService extends Service {
         final TextView view;
         final long start;
         TimerLabel(TextView view, long start) { this.view = view; this.start = start; }
+    }
+
+    private static class MaxHeightScrollView extends ScrollView {
+        private int maxHeightPx;
+
+        MaxHeightScrollView(Context context) {
+            super(context);
+        }
+
+        void setMaxHeightPx(int heightPx) {
+            maxHeightPx = Math.max(1, heightPx);
+            requestLayout();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (maxHeightPx > 0) {
+                int size = MeasureSpec.getSize(heightMeasureSpec);
+                int mode = MeasureSpec.getMode(heightMeasureSpec);
+                if (mode == MeasureSpec.UNSPECIFIED || size > maxHeightPx) {
+                    heightMeasureSpec = MeasureSpec.makeMeasureSpec(
+                            maxHeightPx, MeasureSpec.AT_MOST);
+                }
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
     }
 
     public static boolean updateIfRunning(String payload) {
@@ -198,7 +225,7 @@ public class FloatingOverlayService extends Service {
         root.addView(panelHeader, new LinearLayout.LayoutParams(dp(328), -2));
         panelHeader.setVisibility(View.GONE);
 
-        scroll = new ScrollView(this);
+        scroll = new MaxHeightScrollView(this);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(10), dp(2), dp(10), dp(10));
@@ -274,7 +301,9 @@ public class FloatingOverlayService extends Service {
         LinearLayout.LayoutParams scrollParams = (LinearLayout.LayoutParams) scroll.getLayoutParams();
         int screenHeightDp = Math.round(getResources().getDisplayMetrics().heightPixels
                 / getResources().getDisplayMetrics().density);
-        scrollParams.height = dp(expanded ? Math.round(screenHeightDp * 0.64f) : 1);
+        int panelMaxHeightDp = Math.max(120, Math.round(screenHeightDp * 0.64f) - 54);
+        ((MaxHeightScrollView) scroll).setMaxHeightPx(dp(panelMaxHeightDp));
+        scrollParams.height = expanded ? WindowManager.LayoutParams.WRAP_CONTENT : 1;
         scroll.setLayoutParams(scrollParams);
         android.graphics.drawable.GradientDrawable panelBg = new android.graphics.drawable.GradientDrawable();
         panelBg.setColor(Color.rgb(19, 27, 41));
