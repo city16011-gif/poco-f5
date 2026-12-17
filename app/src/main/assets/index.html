@@ -3545,6 +3545,9 @@ function syncNativeOverlay() {
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
         start: Number(x.start || now), picked: Boolean(x.pickedAt),
+        minutes: Number(x.minutes || 0), bonus: Number(x.bonus || 0),
+        hasBonusKeyword: Boolean(x.hasBonusKeyword), cash: Number(x.cash || 0),
+        hasCashKeyword: Boolean(x.hasCashKeyword),
         lawDiff: formatDiffText(law.diff)
       };
     }
@@ -3556,10 +3559,15 @@ function syncNativeOverlay() {
       amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
       km: pending.reduce((sum, i) => sum + Number(i.km || 0), 0).toFixed(1),
       start: Number(x.start || now), lawDiff: formatDiffText(law.diff),
-      items: pending.map((sub, index) => ({
-        id: String(sub.id), number: index + 1, amount: String(sub.amount),
-        km: String(sub.km), start: Number(sub.start || x.start || now),
-        picked: Boolean(sub.pickedAt)
+      cash: Number(pending.reduce((sum, i) => sum + Number(i.cash || 0), 0)),
+      hasCashKeyword: pending.some(i => Boolean(i.hasCashKeyword)),
+      items: pending.map(sub => ({
+        id: String(sub.id), number: orderedSubs.findIndex(i => i.id === sub.id) + 1,
+        amount: String(sub.amount), km: String(sub.km),
+        start: Number(sub.start || x.start || now), picked: Boolean(sub.pickedAt),
+        bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
+        cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
+        fromPlus: Boolean(sub.fromPlus)
       }))
     };
   });
