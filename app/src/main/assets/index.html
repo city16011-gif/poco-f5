@@ -542,6 +542,10 @@ nav.bottom-nav svg {
   stroke-linejoin: round;
 }
 
+.float-dock.native-overlay-active {
+  display: none !important;
+}
+
 .float-dock {
   position: fixed;
   left: auto;
@@ -3515,6 +3519,14 @@ document.addEventListener("change", e => {
     toggleSelect(cb.getAttribute("data-select-id"), cb.checked);
   }
 });
+
+let nativeOverlayActive = false;
+
+window.setNativeOverlayActive = function(active) {
+  nativeOverlayActive = Boolean(active);
+  const dock = $("floatDock");
+  if (dock) dock.classList.toggle("native-overlay-active", nativeOverlayActive);
+};
 
 function syncNativeOverlay() {
   if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlay !== "function") return;
