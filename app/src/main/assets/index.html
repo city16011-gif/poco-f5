@@ -3516,6 +3516,57 @@ document.addEventListener("change", e => {
   }
 });
 
+function syncNativeOverlay() {
+  if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlay !== "function") return;
+  const now = Date.now();
+  let count = 0;
+  const orders = getSortedActiveList(state.active).map(x => {
+    if (x.type === "single") {
+      count += 1;
+      const elapsed = secDiff(x.start, now);
+      const law = calcLawDiffBySec(x.amount, elapsed, x.minutes);
+      return {
+        type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
+        start: Number(x.start || now), picked: Boolean(x.pickedAt),
+        lawDiff: formatDiffText(law.diff)
+      };
+    }
+    const pending = (x.items || []).filter(i => !i.delivered);
+    count += pending.length;
+    const law = calcStackLawInfo(x, now);
+    return {
+      type: "stack", id: String(x.id), pending: pending.length,
+      amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
+      km: pending.reduce((sum, i) => sum + Number(i.km || 0), 0).toFixed(1),
+      start: Number(x.start || now), lawDiff: formatDiffText(law.diff),
+      items: pending.map((sub, index) => ({
+        id: String(sub.id), number: index + 1, amount: String(sub.amount),
+        km: String(sub.km), start: Number(sub.start || x.start || now),
+        picked: Boolean(sub.pickedAt)
+      }))
+    };
+  });
+  const hasStack = state.active.some(x => x.type === "stack" && x.items.some(i => !i.delivered));
+  const hasCash = state.active.some(x => x.type === "single"
+    ? Number(x.cash || 0) > 0 || Boolean(x.hasCashKeyword)
+    : x.type === "stack" && x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword))));
+  try {
+    window.AndroidBridge.updateOverlay(JSON.stringify({count, hasStack, hasCash, orders}));
+  } catch (err) {
+    console.warn("原生懸浮同步失敗", err);
+  }
+}
+
+window.handleNativeOverlayAction = function(action, id, stackId, subId) {
+  const attrs = {
+    "data-action": action || "",
+    "data-id": id || "",
+    "data-stack": stackId || "",
+    "data-sub": subId || ""
+  };
+  handleAction({ getAttribute: name => attrs[name] || "" });
+};
+
 function renderFloatPreview() {
   const now = Date.now();
   let pendingCount = 0;
@@ -3613,6 +3664,7 @@ function renderFloatPreview() {
   if ($("floatPanelBody")) {
     $("floatPanelBody").innerHTML = rows.length ? rows.join("") : `<div class="muted" style="margin-top:6px;">目前沒有進行中訂單</div>`;
   }
+  syncNativeOverlay();
 }
 
 let floatPos = null; // { left, top }
@@ -3808,6 +3860,7 @@ setInterval(() => {
       });
     }
   });
+  syncNativeOverlay();
 }, 1000);
 
 
