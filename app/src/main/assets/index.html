@@ -3001,14 +3001,13 @@ function deliverSub(stackId, subId) {
     state.active = state.active.filter(x => x.id !== stackId);
     clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（夾疊子單 $${sub.amount} / ${sub.km} km / ${fmtHMS(rec.durationSec)}），整組已送達`);
   } else {
-    clearOCRPreviewOnDeliver();
     saveState();
     renderAll();
     if (nextRemaining) {
       const remIdx = stk.items.findIndex(i => i.id === nextRemaining.id);
       applyOrderSnapshotToForm(nextRemaining, `已切換至剩餘子單 #${remIdx >= 0 ? remIdx + 1 : 1}`);
     }
-    setStatus(`已記錄第 #${rec.seq} 單（$${sub.amount} / ${sub.km} km），已切換至下一筆子單圖卡與資料`);
+    setStatus(`已記錄第 #${rec.seq} 單（${sub.amount} / ${sub.km} km），已保留其他計時子單的圖片與辨識資料`);
     return;
   }
   saveState();
@@ -3057,7 +3056,14 @@ function cancelSub(stackId, subId) {
   }
   saveState();
   renderAll();
-  clearOCRPreviewOnDeliver(`已取消夾疊子單（$${sub.amount} / ${sub.km} km），已清除圖卡與讀取資料`);
+  if (remainingPending.length > 0) {
+    const nextRemaining = remainingPending[0];
+    const remIdx = stk.items.findIndex(i => i.id === nextRemaining.id);
+    applyOrderSnapshotToForm(nextRemaining, `已保留剩餘子單 #${remIdx >= 0 ? remIdx + 1 : 1}`);
+    setStatus(`已取消夾疊子單（${sub.amount} / ${sub.km} km），其他計時子單的圖片與辨識資料已保留`);
+  } else {
+    clearOCRPreviewOnDeliver(`已取消夾疊子單（${sub.amount} / ${sub.km} km）`);
+  }
 }
 
 function deliverStackAll(stackId) {
