@@ -2421,8 +2421,33 @@ $("fileInput").addEventListener("change", async e => {
   const modeHint = currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
   const targetLabel = targetAsStack ? "並加入夾疊單" : "並建獨立單";
   setStatus(`已裁剪小白卡區域（${Math.round(currentCropBox.yStart * 100)}%～${Math.round(currentCropBox.yEnd * 100)}%）${modeHint}，正在辨識${targetLabel}...`);
-  runOCR(targetAsStack);
+  const requestId = `manual_${Date.now()}`;
+  window.manualNativeOcrRequests = window.manualNativeOcrRequests || {};
+  window.manualNativeOcrRequests[requestId] = { asStack: targetAsStack };
+  const reader = new FileReader();
+  reader.onload = () => {
+    const bridge = window.AndroidBridge;
+    if (!bridge || typeof bridge.recognizeManualImage !== "function") {
+      delete window.manualNativeOcrRequests[requestId];
+      setStatus("無法連接 Android 原生 OCR");
+      return;
+    }
+    bridge.recognizeManualImage(String(reader.result || ""), requestId);
+  };
+  reader.onerror = () => {
+    delete window.manualNativeOcrRequests[requestId];
+    setStatus("讀取圖片失敗，請重新選圖");
+  };
+  reader.readAsDataURL(fileObj);
 });
+
+window.handleManualNativeOcr = function (requestId, rawText) {
+  const requests = window.manualNativeOcrRequests || {};
+  const pending = requests[requestId];
+  if (!pending) return;
+  delete requests[requestId];
+  runOCR(Boolean(pending.asStack), rawText || "");
+};
 
 async function autoCropNow() {
   if (!fileObj) {
