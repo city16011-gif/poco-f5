@@ -12,9 +12,9 @@ import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
 
 /**
- * Native ML Kit OCR for screenshots. It scans the lower offer-card area first,
- * uses the fast Latin model, and only invokes the Chinese model when key fields
- * are missing. The returned text is parsed by the existing JS order parser.
+ * Native ML Kit OCR for screenshots. The Latin model runs first.
+ * The Chinese model is created and invoked only when amount or distance is missing.
+ * The returned text is parsed by the existing JS order parser.
  */
 public final class NativeOcr {
     public interface Callback {
@@ -33,17 +33,17 @@ public final class NativeOcr {
             Pattern.CASE_INSENSITIVE
     );
 
-    private final TextRecognizer latinRecognizer = TextRecognition.getClient(
+    private final TextRecognizer firstRecognizer = TextRecognition.getClient(
             TextRecognizerOptions.DEFAULT_OPTIONS
     );
-    private final TextRecognizer chineseRecognizer = TextRecognition.getClient(
-            new ChineseTextRecognizerOptions.Builder().build()
-    );
+
+    // Create the fallback recognizer only when it is actually needed.
+    private TextRecognizer secondRecognizer;
 
     public void warmup(Executor callbackExecutor) {
         Bitmap sample = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
         sample.eraseColor(android.graphics.Color.WHITE);
-        latinRecognizer.process(InputImage.fromBitmap(sample, 0))
+        firstRecognizer.process(InputImage.fromBitmap(sample, 0))
                 .addOnCompleteListener(callbackExecutor, task -> {
                     if (!sample.isRecycled()) sample.recycle();
                 });
@@ -88,34 +88,58 @@ public final class NativeOcr {
         }
 
         InputImage image = InputImage.fromBitmap(target, 0);
-        latinRecognizer.process(image)
-                .addOnSuccessListener(callbackExecutor, latinResult -> {
-                    String latinText = latinResult == null ? "" : latinResult.getText();
-                    if (needsChineseFallback(latinText)) {
-                        chineseRecognizer.process(image)
-                                .addOnCompleteListener(callbackExecutor, chineseTask -> {
-                                    String chineseText = chineseTask.isSuccessful()
-                                            && chineseTask.getResult() != null
-                                            ? chineseTask.getResult().getText() : "";
-                                    String combined = latinText.trim().isEmpty()
-                                            ? chineseText
-                                            : (chineseText.trim().isEmpty()
-                                                ? latinText
-                                                : latinText + "\n---\n" + chineseText);
-                                    finish(cropped, target, callback, combined);
-                                });
-                    } else {
-                        finish(cropped, target, callback, latinText);
+
+        // First engine: if amount and distance are both found, finish immediately.
+        firstRecognizer.process(image)
+                .addOnSuccessListener(callbackExecutor, firstResult -> {
+                    String firstText = firstResult == null ? "" : firstResult.getText();
+
+                    if (hasRequiredFields(firstText)) {
+                        finish(cropped, target, callback, firstText);
+                        return;
                     }
+
+                    // Only missing amount or distance reaches the fallback engine.
+                    runSecondRecognizer(image, callbackExecutor, callback,
+                            cropped, target);
                 })
                 .addOnFailureListener(callbackExecutor, error ->
-                        finish(cropped, target, callback, ""));
+                        // A failed first pass is also treated as missing required fields.
+                        runSecondRecognizer(image, callbackExecutor, callback,
+                                cropped, target));
     }
 
-    private boolean needsChineseFallback(String text) {
-        if (text == null || text.trim().isEmpty()) return true;
-        return !AMOUNT_PATTERN.matcher(text).find()
-                || !KM_PATTERN.matcher(text).find();
+    private boolean hasRequiredFields(String text) {
+        if (text == null || text.trim().isEmpty()) return false;
+        return AMOUNT_PATTERN.matcher(text).find()
+                && KM_PATTERN.matcher(text).find();
+    }
+
+    private void runSecondRecognizer(
+            InputImage image,
+            Executor callbackExecutor,
+            Callback callback,
+            Bitmap cropped,
+            Bitmap target
+    ) {
+        TextRecognizer recognizer = getSecondRecognizer();
+
+        recognizer.process(image)
+                .addOnCompleteListener(callbackExecutor, secondTask -> {
+                    String secondText = secondTask.isSuccessful()
+                            && secondTask.getResult() != null
+                            ? secondTask.getResult().getText() : "";
+                    finish(cropped, target, callback, secondText);
+                });
+    }
+
+    private synchronized TextRecognizer getSecondRecognizer() {
+        if (secondRecognizer == null) {
+            secondRecognizer = TextRecognition.getClient(
+                    new ChineseTextRecognizerOptions.Builder().build()
+            );
+        }
+        return secondRecognizer;
     }
 
     private void finish(Bitmap cropped, Bitmap target, Callback callback, String text) {
@@ -124,8 +148,11 @@ public final class NativeOcr {
         callback.onComplete(text == null ? "" : text);
     }
 
-    public void close() {
-        latinRecognizer.close();
-        chineseRecognizer.close();
+    public synchronized void close() {
+        firstRecognizer.close();
+        if (secondRecognizer != null) {
+            secondRecognizer.close();
+            secondRecognizer = null;
+        }
     }
 }
