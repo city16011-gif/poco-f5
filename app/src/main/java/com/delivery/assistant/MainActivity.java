@@ -375,6 +375,35 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public String saveMonthlyArchive(String fileName, String jsonContent) {
+            Uri savedUri = null;
+            String folder = android.os.Environment.DIRECTORY_DOWNLOADS + "/外送助手月統計";
+            String safeName = (fileName == null || fileName.trim().isEmpty())
+                    ? "月統計.json"
+                    : fileName.replaceAll("[\\\\/:*?\\\"<>|]", "_");
+            try {
+                android.content.ContentValues values = new android.content.ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                values.put(MediaStore.Downloads.RELATIVE_PATH, folder);
+                savedUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (savedUri == null) return "儲存失敗：無法建立檔案";
+
+                try (java.io.OutputStream output = getContentResolver().openOutputStream(savedUri)) {
+                    if (output == null) throw new java.io.IOException("無法開啟輸出串流");
+                    output.write((jsonContent == null ? "" : jsonContent).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    output.flush();
+                }
+                return folder + "/" + safeName;
+            } catch (Exception e) {
+                if (savedUri != null) {
+                    try { getContentResolver().delete(savedUri, null, null); } catch (Exception ignored) {}
+                }
+                return "儲存失敗：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            }
+        }
+
+        @JavascriptInterface
         public void requestManualFallback(String reason) {
             mainHandler.post(() -> {
                 if (reason != null && !reason.isEmpty()) {
