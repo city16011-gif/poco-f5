@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -49,6 +50,7 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final NativeOcr nativeOcr = new NativeOcr();
     private final Executor ocrCallbackExecutor = command -> mainHandler.post(command);
+    private final AtomicLong screenshotGeneration = new AtomicLong(0L);
     private long activityCreatedAtSec = 0L;
 
     private static final int REQUEST_OVERLAY_PERMISSION = 5502;
@@ -56,6 +58,7 @@ public class MainActivity extends AppCompatActivity {
     public static void dispatchOverlayAction(String action, String id, String stackId, String subId) {
         MainActivity host = overlayHost;
         if (host == null || host.webView == null) return;
+        if ("cancel-single".equals(action)) host.screenshotGeneration.incrementAndGet();
         String js = "if (window.handleNativeOverlayAction) window.handleNativeOverlayAction("
                 + org.json.JSONObject.quote(action) + ","
                 + org.json.JSONObject.quote(id == null ? "" : id) + ","
@@ -231,7 +234,8 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
                 super.onChange(selfChange, uri);
-                ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri));
+                long generation = screenshotGeneration.get();
+                ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri, generation));
             }
         };
         getContentResolver().registerContentObserver(
@@ -261,8 +265,8 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void checkLatestScreenshotAndPush(Uri changedUri) {
-        if (!hasImageReadPermission()) return;
+    private void checkLatestScreenshotAndPush(Uri changedUri, long generation) {
+        if (generation != screenshotGeneration.get() || !hasImageReadPermission()) return;
         ContentResolver resolver = getContentResolver();
         Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
         String[] projection = new String[]{
@@ -292,8 +296,8 @@ public class MainActivity extends AppCompatActivity {
 
             Uri imageUri = Uri.withAppendedPath(collection, id);
             String dataUrl = uriToDataUrl(resolver, imageUri);
-            if (dataUrl != null) {
-                pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png");
+            if (dataUrl != null && generation == screenshotGeneration.get()) {
+                pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", generation);
             }
         } catch (Exception ignored) {
         }
@@ -315,8 +319,8 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void pushScreenshotToWebView(String dataUrl, String fileName) {
-        if (dataUrl == null) return;
+    private void pushScreenshotToWebView(String dataUrl, String fileName, long generation) {
+        if (dataUrl == null || generation != screenshotGeneration.get()) return;
         int comma = dataUrl.indexOf(',');
         if (comma < 0) return;
         Bitmap bitmap = null;
@@ -329,15 +333,17 @@ public class MainActivity extends AppCompatActivity {
         final Bitmap source = bitmap;
         nativeOcr.recognize(source, ocrCallbackExecutor, rawText -> {
             if (!source.isRecycled()) source.recycle();
+            // Ignore OCR results started before a single-order cancellation.
+            if (generation != screenshotGeneration.get()) return;
             // Non-offer screenshots (or OCR misses) must never enter the WebView preview.
             if (rawText == null || rawText.trim().isEmpty()) return;
-            deliverScreenshotToWebView(dataUrl, fileName, rawText);
+            deliverScreenshotToWebView(dataUrl, fileName, rawText, generation);
         });
     }
 
-    private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText) {
+    private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation) {
         mainHandler.post(() -> {
-            if (webView == null) return;
+            if (webView == null || generation != screenshotGeneration.get()) return;
             String safeName = org.json.JSONObject.quote(fileName == null ? "screenshot.png" : fileName);
             String safeData = org.json.JSONObject.quote(dataUrl);
             String safeOcr = org.json.JSONObject.quote(nativeOcrText == null ? "" : nativeOcrText);
