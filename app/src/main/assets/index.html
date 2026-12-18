@@ -1096,6 +1096,12 @@ header h1 {
 .stats-breakdown-date { color:var(--muted); font-weight:600; white-space:nowrap; }
 .stats-breakdown-val { color:var(--text); font-weight:700; text-align:right; flex:1; min-width:0; overflow-wrap:anywhere; }
 .stats-tip-input { width:92px; display:inline-block; padding:5px 7px; margin-left:6px; font-size:13px; }
+.stats-settlement-period { padding:9px; margin-bottom:9px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2); }
+.stats-settlement-period:last-child { margin-bottom:0; }
+.stats-settlement-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; }
+.stats-settlement-heading strong { font-variant-numeric:tabular-nums; }
+.settlement-actual-input { width:100%; margin-top:5px; padding:7px 8px; font-size:14px; }
+
 
 </style>
 </head>
@@ -1202,6 +1208,14 @@ header h1 {
           </button>
           <div id="panelMonth" class="stats-acc-panel"></div>
         </div>
+        <div class="stats-acc-item" data-period="law-settlement">
+          <button type="button" class="stats-acc-btn" data-toggle-stats="law-settlement">
+            <span>雙週專法差額對帳</span>
+            <span id="metaLawSettlement" class="stats-acc-meta">每 14 天</span>
+            <span class="stats-acc-arrow">▼</span>
+          </button>
+          <div id="panelLawSettlement" class="stats-acc-panel"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -1306,6 +1320,7 @@ const STORAGE_KEY = "deliveryAssistantRedesignV1";
 let state = {
   active: [],
   completed: [],
+  lawSettlementPayments: {},
   settings: { hourlyRate: 245, floorPay: 45, kmRateTarget: 18 }
 };
 
@@ -1373,6 +1388,9 @@ function loadState() {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed.active)) state.active = parsed.active;
     if (Array.isArray(parsed.completed)) state.completed = parsed.completed;
+    if (parsed.lawSettlementPayments && typeof parsed.lawSettlementPayments === "object" && !Array.isArray(parsed.lawSettlementPayments)) {
+      state.lawSettlementPayments = parsed.lawSettlementPayments;
+    }
     if (parsed.settings && typeof parsed.settings === "object") {
       state.settings = {
         hourlyRate: Number(parsed.settings.hourlyRate) || 245,
@@ -3479,10 +3497,124 @@ function renderPeriodStats() {
     $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel, week.rows.reverse());
   }
   if ($("metaMonth")) {
-    $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 · $${month.summary.income.toFixed(0)}`;
+    $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 · ${month.summary.income.toFixed(0)}`;
     $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel, month.rows.reverse());
   }
+  renderLawSettlementStats(list, nowMs);
 }
+
+
+const LAW_SETTLEMENT_ANCHOR = new Date(2026, 10, 23).getTime();
+const LAW_SETTLEMENT_DAYS = 14;
+
+function getLawSettlementPeriods(nowMs = Date.now()) {
+  const periods = [];
+  let start = new Date(2026, 10, 23);
+  while (start.getTime() <= nowMs) {
+    const endExclusive = new Date(start.getFullYear(), start.getMonth(), start.getDate() + LAW_SETTLEMENT_DAYS);
+    const payDate = new Date(endExclusive.getFullYear(), endExclusive.getMonth(), endExclusive.getDate() + 3);
+    periods.push({
+      key: fmtYMD(start.getTime()),
+      start: start.getTime(),
+      endExclusive: endExclusive.getTime(),
+      endInclusive: endExclusive.getTime() - 1,
+      payDate: payDate.getTime(),
+      isCurrent: nowMs < endExclusive.getTime()
+    });
+    start = endExclusive;
+  }
+  return periods.reverse();
+}
+
+function formatSettlementDate(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function renderLawSettlementStats(records, nowMs = Date.now()) {
+  const periods = getLawSettlementPeriods(nowMs);
+  const payments = state.lawSettlementPayments && typeof state.lawSettlementPayments === "object"
+    ? state.lawSettlementPayments : {};
+  if ($("metaLawSettlement")) {
+    $("metaLawSettlement").textContent = `${periods.length} 期 · 每期 14 天`;
+  }
+  if (!$("panelLawSettlement")) return;
+  if (!periods.length) {
+    $("panelLawSettlement").innerHTML = '<div class="muted">雙週對帳尚未開始</div>';
+    return;
+  }
+  $("panelLawSettlement").innerHTML = periods.map(period => {
+    const periodRecords = records.filter(record => {
+      const ts = getDoneTimestamp(record);
+      return ts >= period.start && ts < period.endExclusive;
+    });
+    const appDiff = periodRecords.reduce((sum, record) => sum + calcRecordLawDiff(record), 0);
+    const entered = Object.prototype.hasOwnProperty.call(payments, period.key) && payments[period.key] !== ""
+      ? Number(payments[period.key]) : null;
+    const error = entered == null || !Number.isFinite(entered) ? null : entered - appDiff;
+    const errorClass = error == null || error === 0 ? "" : (error > 0 ? "val-income-positive" : "val-neg");
+    const endDate = period.endInclusive;
+    const status = period.isCurrent ? "計算中" : "已結算";
+    return `
+      <div class="stats-settlement-period">
+        <div class="stats-settlement-heading">
+          <strong>${formatSettlementDate(period.start)} ～ ${formatSettlementDate(endDate)}</strong>
+          <span class="badge ${period.isCurrent ? "picked" : "ok"}">${status}</span>
+        </div>
+        <div class="stats-period-range">入帳日：${formatSettlementDate(period.payDate)}（星期四） · ${periodRecords.length} 筆完成訂單</div>
+        <div class="stats-period-grid">
+          <div class="stats-period-box">
+            <small>APP 專法差額</small>
+            <strong>${appDiff.toFixed(2)}</strong>
+          </div>
+          <div class="stats-period-box">
+            <small>Uber 實際入帳（手動輸入）</small>
+            <input class="settlement-actual-input" type="number" min="0" step="0.01" inputmode="decimal"
+              placeholder="輸入實際入帳金額" data-settlement-key="${period.key}"
+              value="${entered == null ? "" : entered}">
+          </div>
+          <div class="stats-period-box">
+            <small>入帳誤差（實際入帳－APP 差額）</small>
+            <strong id="settlement-error-${period.key}" class="${errorClass}">${error == null ? "待輸入" : (error > 0 ? "+" : "") + "$" + error.toFixed(2)}</strong>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+document.addEventListener("input", e => {
+  const input = e.target.closest("[data-settlement-key]");
+  if (!input) return;
+  const key = input.getAttribute("data-settlement-key");
+  const raw = input.value.trim();
+  if (raw === "") {
+    delete state.lawSettlementPayments[key];
+  } else {
+    const amount = Number(raw);
+    if (!Number.isFinite(amount) || amount < 0) return;
+    state.lawSettlementPayments[key] = amount;
+  }
+  saveState();
+  const period = getLawSettlementPeriods().find(item => item.key === key);
+  if (!period) return;
+  const records = (Array.isArray(state.completed) ? state.completed : []).filter(record => {
+    const ts = getDoneTimestamp(record);
+    return ts >= period.start && ts < period.endExclusive;
+  });
+  const appDiff = records.reduce((sum, record) => sum + calcRecordLawDiff(record), 0);
+  const errorEl = $("settlement-error-" + key);
+  if (errorEl) {
+    if (raw === "") {
+      errorEl.textContent = "待輸入";
+      errorEl.className = "";
+    } else {
+      const error = Number(raw) - appDiff;
+      errorEl.textContent = (error > 0 ? "+" : "") + "$" + error.toFixed(2);
+      errorEl.className = error > 0 ? "val-income-positive" : (error < 0 ? "val-neg" : "");
+    }
+  }
+});
 
 document.addEventListener("click", e => {
   const btn = e.target.closest("[data-toggle-stats]");
