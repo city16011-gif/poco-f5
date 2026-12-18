@@ -17,13 +17,11 @@ public final class NativeOcr {
         void onComplete(String rawText);
     }
 
-    private static final float CROP_BOTTOM_RATIO = 0.45f;
+    private static final float CROP_BOTTOM_RATIO = 0.50f;
     private static final int MAX_SIDE = 960;
 
-    // 小白單／小黑單閘門參數（依實際截圖可微調）
-    private static final float WHITE_CARD_BRIGHT_RATIO = 0.52f;
-    private static final float DARK_CARD_DARK_RATIO = 0.58f;
-    private static final float CARD_MIN_COVERAGE = 0.45f;
+    // 只留小白單門檻（已放寬）
+    private static final float WHITE_CARD_BRIGHT_RATIO = 0.35f;
 
     private static final Pattern AMOUNT_PATTERN = Pattern.compile(
             "(?<!\\d)\\$?\\s*(\\d{2,4}(?:\\.\\d+)?)(?!\\s*(?:km|公里|公裏|min|分鐘|分钟))",
@@ -31,12 +29,12 @@ public final class NativeOcr {
     );
 
     private static final Pattern KM_PATTERN = Pattern.compile(
-            "(\\d+(?:\\.\\d+)?)\\s*(?:公里|公裏|km)\\b",
+            "(\\d+(?:\\.\\d+)?)\\s*(?:公里|公裏|km)(?![A-Za-z])",
             Pattern.CASE_INSENSITIVE
     );
 
-    private static final Pattern STACK_OR_CASH_PATTERN = Pattern.compile(
-            "(\\+|夾單|疊單|收取現金|現金)",
+    private static final Pattern DELIVERY_CUE_PATTERN = Pattern.compile(
+            "(外送|\\+|夾單|疊單|收取現金|現金)",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -78,8 +76,7 @@ public final class NativeOcr {
 
             cropped = Bitmap.createBitmap(source, 0, cropTop, width, cropHeight);
 
-            // 不是小白單也不是小黑單：直接回收、不進辨識框、不讀 ML Kit
-            if (!isOrderCardRegion(cropped)) {
+            if (!isWhiteOrderCardRegion(cropped)) {
                 if (!cropped.isRecycled()) cropped.recycle();
                 callback.onComplete("");
                 return;
@@ -117,7 +114,7 @@ public final class NativeOcr {
                         runSecondRecognizer(image, callbackExecutor, callback, cropped, target, ""));
     }
 
-    private boolean isOrderCardRegion(Bitmap bmp) {
+    private boolean isWhiteOrderCardRegion(Bitmap bmp) {
         if (bmp == null || bmp.isRecycled()) return false;
 
         int w = bmp.getWidth();
@@ -127,7 +124,6 @@ public final class NativeOcr {
 
         int total = 0;
         int brightCount = 0;
-        int darkCount = 0;
 
         int startY = Math.round(h * 0.15f);
         int endY = Math.round(h * 0.92f);
@@ -139,21 +135,12 @@ public final class NativeOcr {
                         + 0.587f * Color.green(pixel)
                         + 0.114f * Color.blue(pixel);
                 total++;
-                if (lum >= 215f) brightCount++;
-                if (lum <= 48f) darkCount++;
+                if (lum >= 195f) brightCount++;
             }
         }
 
         if (total == 0) return false;
-
-        float brightRatio = (float) brightCount / total;
-        float darkRatio = (float) darkCount / total;
-
-        boolean isWhiteCard = brightRatio >= WHITE_CARD_BRIGHT_RATIO;
-        boolean isDarkCard = darkRatio >= DARK_CARD_DARK_RATIO;
-
-        return (isWhiteCard || isDarkCard)
-                && Math.max(brightRatio, darkRatio) >= CARD_MIN_COVERAGE;
+        return ((float) brightCount / total) >= WHITE_CARD_BRIGHT_RATIO;
     }
 
     private boolean hasRequiredFields(String text) {
@@ -161,9 +148,9 @@ public final class NativeOcr {
 
         boolean hasAmount = AMOUNT_PATTERN.matcher(text).find();
         boolean hasKm = KM_PATTERN.matcher(text).find();
-        boolean hasOrderCue = STACK_OR_CASH_PATTERN.matcher(text).find();
+        boolean hasDeliveryCue = DELIVERY_CUE_PATTERN.matcher(text).find();
 
-        return (hasAmount && hasKm) || (hasAmount && hasOrderCue);
+        return (hasAmount && hasKm) || (hasAmount && hasDeliveryCue);
     }
 
     private void runSecondRecognizer(
