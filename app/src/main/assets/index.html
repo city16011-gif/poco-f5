@@ -3839,7 +3839,7 @@ function renderDoneDailyStats(year, month, now = new Date()) {
         <span class="stats-acc-arrow">▼</span>
       </button>
       <div class="stats-acc-panel">
-        ${buildPeriodHtml(row.summary, row.key, [], false)}
+        ${buildPeriodHtml(row.summary, row.key)}
       </div>
     </div>
   `).join("") : '<div class="muted">目前沒有每日統計</div>';
