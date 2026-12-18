@@ -3226,7 +3226,7 @@ function renderLawRecordDrawer() {
   $("lawPeriodLabel").textContent = `${formatLocalDate(range.start)}－${formatLocalDate(range.end)}`;
   $("lawAppDiff").textContent = `${appDiff.toFixed(0)}`;
   $("lawActualPayout").value = actual;
-  $("lawPayoutError").textContent = error === null ? "尚未輸入" : `${error > 0 ? "+" : ""}${error.toFixed(0)}`;
+  $("lawPayoutError").textContent = error === null ? "尚未輸入" : (error < 0 ? "-$" + Math.abs(error).toFixed(0) : error > 0 ? "+$" + error.toFixed(0) : "$0");
   $("lawPayoutError").style.color = error === null ? "var(--text)" : error < 0 ? "#f87171" : error > 0 ? "#34d399" : "var(--text)";
   $("lawPayDate").textContent = formatLocalDate(range.payDate) + "（星期四）";
 }
@@ -3441,6 +3441,7 @@ function importJSON(e) {
       if (!Array.isArray(d.active) || !Array.isArray(d.completed)) throw new Error("格式不正確");
       state.active = d.active;
       state.completed = d.completed;
+      if (d.lawPayouts && typeof d.lawPayouts === "object") state.lawPayouts = d.lawPayouts;
       if (d.settings) state.settings = { ...state.settings, ...d.settings };
       saveState();
       renderAll();
@@ -3457,6 +3458,7 @@ function importJSON(e) {
 function resetAll() {
   state.active = [];
   state.completed = [];
+  state.lawPayouts = {};
   selectedIds.clear();
   saveState();
   renderAll();
@@ -3570,7 +3572,7 @@ document.addEventListener("input", e => {
     const appDiff = getLawPeriodAppDiff(range);
     const actual = raw === "" ? null : Number(raw);
     const error = actual === null || !Number.isFinite(actual) ? null : actual - appDiff;
-    $("lawPayoutError").textContent = error === null ? "尚未輸入" : `${error > 0 ? "+" : ""}${error.toFixed(0)}`;
+    $("lawPayoutError").textContent = error === null ? "尚未輸入" : (error < 0 ? "-$" + Math.abs(error).toFixed(0) : error > 0 ? "+$" + error.toFixed(0) : "$0");
     $("lawPayoutError").style.color = error === null ? "var(--text)" : error < 0 ? "#f87171" : error > 0 ? "#34d399" : "var(--text)";
     return;
   }
