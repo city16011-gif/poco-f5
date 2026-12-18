@@ -1089,6 +1089,7 @@ header h1 {
 .stats-period-box strong { display:block; margin-top:4px; font-size:16px; font-weight:700; line-height:1.25; color:var(--text); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .stats-period-box strong.val-pos { color:#60a5fa; }
 .stats-period-box strong.val-neg { color:#f87171; }
+.stats-period-box strong.val-income-positive { color:#34d399; }
 .stats-period-range { font-size:11px; color:var(--muted); margin-bottom:8px; }
 .stats-breakdown { margin-top:10px; display:flex; flex-direction:column; gap:5px; }
 .stats-breakdown-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-radius:7px; background:var(--surface); border:1px solid rgba(148,163,184,.22); font-size:12px; font-variant-numeric:tabular-nums; }
@@ -3374,7 +3375,7 @@ function formatWorkDuration(sec) {
 }
 
 function calcPeriodSummary(list, rangeStart = -Infinity, rangeEnd = Infinity, workList = list) {
-  const summary = { count:list.length, income:0, bonus:0, tip:0, cash:0, net:0, lawDiff:0, workSec:0 };
+  const summary = { count:list.length, income:0, bonus:0, tip:0, actualIncome:0, cash:0, net:0, lawDiff:0, workSec:0 };
   for (const r of list) {
     summary.income += Number(r.amount || r.pay || 0);
     summary.bonus += Number(r.bonus || 0);
@@ -3382,7 +3383,8 @@ function calcPeriodSummary(list, rangeStart = -Infinity, rangeEnd = Infinity, wo
     summary.cash += Number(r.cash || r.cashCollected || 0);
     summary.lawDiff += calcRecordLawDiff(r);
   }
-  summary.net = summary.income + summary.bonus + summary.tip - summary.cash;
+  summary.actualIncome = summary.income + summary.bonus + summary.tip;
+  summary.net = summary.actualIncome - summary.cash;
   summary.workSec = calcUnionWorkSeconds(workList, rangeStart, rangeEnd);
   return summary;
 }
@@ -3407,8 +3409,8 @@ function groupByDay(list, workList = list) {
 }
 
 function buildPeriodHtml(s, rangeLabel, dailyRows = []) {
-  const netCls = s.net < 0 ? "val-neg" : "val-pos";
-  const lawCls = s.lawDiff < 0 ? "val-neg" : "val-pos";
+  const netCls = s.net < 0 ? "val-neg" : (s.net > 0 ? "val-income-positive" : "");
+  const lawCls = s.lawDiff > 0 ? "val-pos" : "";
   const breakdownHtml = dailyRows.length ? `
     <div class="stats-breakdown">
       ${dailyRows.map(row => `
@@ -3424,7 +3426,8 @@ function buildPeriodHtml(s, rangeLabel, dailyRows = []) {
       <div class="stats-period-box"><small>完成單量</small><strong>${s.count} 筆</strong></div>
       <div class="stats-period-box"><small>完成金額（收入）</small><strong>$${s.income.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>獎勵金</small><strong>$${s.bonus.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>小費合計</small><strong>$${s.tip.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>小費合計</small><strong>${s.tip.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>實際收入（收入＋獎勵＋小費）</small><strong>${s.actualIncome.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>收取現金</small><strong>$${s.cash.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>實際收入 - 現金（總額）</small><strong class="${netCls}">$${s.net.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+$${s.lawDiff.toFixed(2)}</strong></div>
