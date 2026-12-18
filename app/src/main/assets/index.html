@@ -1526,18 +1526,33 @@ function formatDiffText(diff) {
 
 function calcStackLawInfo(stackObj, now = Date.now()) {
   const items = Array.isArray(stackObj?.items) ? stackObj.items : [];
-  const pending = items.filter(i => !i.delivered);
-  let refAmt = 0;
-  let diff = 0;
-  const perSub = {};
-  pending.forEach(sub => {
-    const subSec = secDiff(sub.start || stackObj.start, now);
-    const info = calcLawDiffBySec(sub.amount, subSec, 0);
-    refAmt += info.refAmt;
-    diff += info.diff;
-    perSub[sub.id] = { ...info, sec: subSec };
+  const pendingCount = items.filter(i => !i.delivered).length;
+  const totalAmount = items.reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0);
+  const totalMinutes = items.reduce((sum, item) => sum + Math.max(0, Number(item.minutes || 0)), 0);
+  const elapsedSec = secDiff(stackObj?.start || Math.min(...items.map(i => Number(i.start || now))), now);
+  const info = calcLawDiffBySec(totalAmount, elapsedSec, totalMinutes);
+  return { ...info, pendingCount, elapsedSec, totalAmount, totalMinutes };
+}
+
+function finalizeStackLawRecords(stackObj, now = Date.now()) {
+  if (!stackObj || !Array.isArray(stackObj.items)) return;
+  const ids = new Set(stackObj.items.map(item => item.id));
+  const records = state.completed.filter(record => ids.has(record.id));
+  if (!records.length) return;
+  const info = calcStackLawInfo(stackObj, now);
+  records.forEach(record => {
+    record.stackGroupId = stackObj.id;
+    record.lawRefAmt = 0;
+    record.lawDiff = 0;
   });
-  return { refAmt, diff, pendingCount: pending.length, perSub };
+  const finalRecord = records.reduce((latest, record) =>
+    !latest || Number(record.finishedAt || 0) > Number(latest.finishedAt || 0) ? record : latest, null);
+  if (finalRecord) {
+    finalRecord.lawRefAmt = info.refAmt;
+    finalRecord.lawDiff = info.diff;
+    finalRecord.stackEstimatedMinutes = info.totalMinutes;
+    finalRecord.stackElapsedSec = info.elapsedSec;
+  }
 }
 
 
@@ -2853,7 +2868,7 @@ function getNextCompletedSeq() {
   return Math.max(maxSeq + 1, state.completed.length + 1);
 }
 
-function recordDone(item, now, kind) {
+function recordDone(item, now, kind, stackGroupId = null) {
   const dur = secDiff(item.start, now);
   const p = item.pickedAt ? Math.max(item.start, item.pickedAt) : null;
   const waitSec = p ? secDiff(item.start, p) : dur;
@@ -2883,8 +2898,9 @@ function recordDone(item, now, kind) {
     durationSec: dur,
     hourlyRateAtCompletion: Number(state.settings.hourlyRate) || 245,
     floorPayAtCompletion: Number(state.settings.floorPay) || 45,
-    lawRefAmt: calcLawDiffBySec(item.amount, dur, item.minutes).refAmt,
-    lawDiff: calcLawDiffBySec(item.amount, dur, item.minutes).diff,
+    stackGroupId,
+    lawRefAmt: stackGroupId ? 0 : calcLawDiffBySec(item.amount, dur, item.minutes).refAmt,
+    lawDiff: stackGroupId ? 0 : calcLawDiffBySec(item.amount, dur, item.minutes).diff,
     gpsKm
   });
 }
@@ -2937,11 +2953,12 @@ function deliverSub(stackId, subId) {
   if (!sub) return;
   const now = Date.now();
   sub.delivered = true;
-  recordDone(sub, now, "stack");
+  recordDone(sub, now, "stack", stackId);
   const rec = state.completed[0];
   const allDone = stk.items.every(i => i.delivered);
   const nextRemaining = allDone ? null : stk.items.find(i => !i.delivered);
   if (allDone) {
+    finalizeStackLawRecords(stk, now);
     state.active = state.active.filter(x => x.id !== stackId);
     clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（夾疊子單 $${sub.amount} / ${sub.km} km / ${fmtHMS(rec.durationSec)}），整組已送達`);
   } else {
@@ -3009,7 +3026,8 @@ function deliverStackAll(stackId) {
   const now = Date.now();
   const pending = stk.items.filter(i => !i.delivered);
   const firstSeq = getNextCompletedSeq();
-  pending.forEach(i => recordDone(i, now, "stack"));
+  pending.forEach(i => recordDone(i, now, "stack", stackId));
+  finalizeStackLawRecords(stk, now);
   const lastSeq = state.completed[0]?.seq ?? firstSeq;
   state.active = state.active.filter(x => x.id !== stackId);
   const seqLabel = firstSeq === lastSeq ? `#${firstSeq}` : `#${firstSeq}～#${lastSeq}`;
