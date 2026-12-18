@@ -862,6 +862,12 @@ input.locked-ocr-field {
   border-style: dashed;
   cursor: not-allowed;
 }
+input.km-missing-field {
+  background: #3b260b !important;
+  color: #ffcc80 !important;
+  border: 2px solid #f59e0b !important;
+  cursor: text !important;
+}
 .ocr-bonus-box {
   display: flex;
   flex-direction: column;
@@ -1185,7 +1191,7 @@ header h1 {
         </label>
         <label class="input-box">
           公里 (km)（自動辨識）
-          <input id="kmInput" type="number" step="0.1" placeholder="自動辨識" readonly class="locked-ocr-field">
+          <input id="kmInput" type="number" step="0.1" min="0.1" max="100" placeholder="自動辨識或手動補填">
         </label>
         <label class="input-box">
           分鐘（自動讀取）
@@ -2513,6 +2519,14 @@ async function autoCropNow() {
 
 let pendingStackAfterOCR = false;
 let lastAutoCreatedOrderId = null;
+let lastAutoCreatedStackItemId = null;
+
+function setKmInputState(missing) {
+  const field = $("kmInput");
+  if (!field) return;
+  field.classList.toggle("km-missing-field", Boolean(missing));
+  field.placeholder = missing ? "未辨識，請有空補填" : "自動辨識";
+}
 
 function hasActiveStackOrder() {
   return Array.isArray(state.active) && state.active.some(x => x.type === "stack");
@@ -2557,10 +2571,11 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       if (!autoMode) setStatus("尚未取得原生 OCR 辨識結果");
       return;
     }
-    // 自動截圖只要求同時辨識到金額與公里；不要求接受／拒絕等關鍵字。
+    // 優先辨識金額與公里數；金額成功但公里數漏辨識時，仍建立訂單並允許補填。
     const amt = parseAmount(raw);
     const km = parseKM(raw);
-    if (autoMode && (amt === null || km === null)) {
+    if (amt === null) {
+      if (!autoMode) setStatus("金額未辨識，未建立訂單");
       return;
     }
     const bonusAmt = parseBaseBonus(raw, amt);
@@ -2579,8 +2594,9 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       setCashFieldVisible(false, false);
     }
 
-    $("amountInput").value = amt ?? "";
+    $("amountInput").value = amt;
     $("kmInput").value = km ?? "";
+    setKmInputState(km === null);
     $("minInput").value = mins ?? "";
     setBonusFieldState(bonusAmt, hasBonusKw);
 
@@ -2589,7 +2605,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     const detectedPlus = explicitStackIntent ? (hasStackPlusSign(raw) || (typeof cvs !== "undefined" && detectCanvasPlusSign(cvs))) : false;
     const useStack = explicitStackIntent;
 
-    if (amt !== null && km !== null) {
+    if (amt !== null) {
       if (useStack) {
         // 若剛才選圖自動辨識已先建過同一張獨立單，先移除該自動獨立單再改併入夾疊單，避免重複
         if (lastAutoCreatedOrderId) {
@@ -2600,15 +2616,15 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
           }
           lastAutoCreatedOrderId = null;
         }
-        appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw);
+        lastAutoCreatedStackItemId = appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw);
         if (detectedPlus && !asStack && !pendingStackAfterOCR) {
           setStatus(`偵測到圖卡有「+」號，已自動歸類加入夾疊單：$${amt}${bonusAmt ? `（報酬含加成${Number(bonusAmt).toFixed(2)}）` : ""} / ${km} km`);
         }
       } else {
-        createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw);
+        lastAutoCreatedOrderId = createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw);
       }
     } else {
-      setStatus(`辨識錯誤（金額：${amt ?? "未抓到"}，公里：${km ?? "未抓到"}）`);
+      setStatus(`已建立訂單：${amt}；${km === null ? "公里數未辨識，橘燈欄位可手動補填" : km + " km"}`);
     }
   } catch (err) {
     setStatus("OCR 失敗：" + (err.message || err));
@@ -2633,7 +2649,8 @@ function readForm() {
     setStatus("金額需介於 25～1500 元");
     return null;
   }
-  if (!Number.isFinite(km) || km <= 0 || km > 100) {
+  const hasKm = $("kmInput").value.trim() !== "";
+  if (hasKm && (!Number.isFinite(km) || km <= 0 || km > 100)) {
     setStatus("公里需大於 0 且不超過 100");
     return null;
   }
@@ -2645,7 +2662,7 @@ function readForm() {
     setStatus("收取現金需為 0 或正數");
     return null;
   }
-  return { amount, km, minutes, cash, shopAddr, custAddr };
+  return { amount, km: hasKm ? km : null, minutes, cash, shopAddr, custAddr };
 }
 
 function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "", bonus = null, hasCashKeyword = false, hasBonusKeyword = false) {
@@ -2655,8 +2672,9 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
   const cAddr = String(custAddr || "").trim();
   if ($("minInput") && autoMins != null && !$("minInput").value) $("minInput").value = autoMins;
   const snapImg = getCurrentPreviewDataUrl();
+  const orderId = uid("ord");
   state.active.unshift({
-    id: uid("ord"),
+    id: orderId,
     type: "single",
     amount,
     bonus: (bonus != null && Number(bonus) > 0) ? Number(bonus) : null,
@@ -2678,7 +2696,8 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
   const minNote = autoMins != null ? ` / ${autoMins} 分` : "";
   const bonusNote = bonus ? `（加成 $${bonus}）` : (hasBonusKeyword ? `（報酬含加成）` : "");
-  setStatus(`已建立獨立單：$${amount}${bonusNote} / ${km} km${minNote}${cashVal > 0 ? ` / 收現 $${cashVal}` : ""}${addrNote}`);
+  setStatus(`已建立獨立單：${amount}${bonusNote} / ${(km != null && km > 0) ? km + " km" : "公里待補填"}${minNote}${cashVal > 0 ? ` / 收現 ${cashVal}` : ""}${addrNote}`);
+  return orderId;
 }
 
 function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "", fromPlus = false, bonus = null, hasCashKeyword = false, hasBonusKeyword = false) {
@@ -2748,7 +2767,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
   saveState();
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
-  setStatus(`已加入夾疊單：$${amount} / ${km} km${cashVal > 0 ? ` / 收現 $${cashVal}` : ""}${addrNote}`);
+  setStatus(`已加入夾疊單：${amount} / ${(km != null && km > 0) ? km + " km" : "公里待補填"}${cashVal > 0 ? ` / 收現 ${cashVal}` : ""}${addrNote}`);
+  return sub.id;
 }
 
 function addFromForm(asStack) {
@@ -3134,7 +3154,7 @@ function renderActive() {
             </div>
           </div>
           <div class="row" style="margin-top:6px;gap:8px;">
-            <span class="muted">${x.km} km${x.minutes != null ? ` · 預估 ${x.minutes} 分` : ""}</span>
+            <span class="muted">${x.km > 0 ? x.km + " km" : '<span class="badge" style="background:#78350f;color:#ffcc80;border:1px solid #f59e0b;">公里待補填</span>'}${x.minutes != null ? ` · 預估 ${x.minutes} 分` : ""}</span>
             ${formatBonusTag(x.bonus, x.hasBonusKeyword)}
           </div>
           ${(x.shopAddr || x.custAddr) ? `<div class="muted" style="margin-top:3px;">店家名：<strong>${x.shopAddr || "未辨識"}</strong> → 客戶住址：<strong>${x.custAddr || "未辨識"}</strong></div>` : ""}
@@ -3154,7 +3174,7 @@ function renderActive() {
 
     const pending = x.items.filter(i => !i.delivered);
     const sumAmt = pending.reduce((a, b) => a + b.amount, 0);
-    const sumKm = pending.reduce((a, b) => a + b.km, 0);
+    const sumKm = pending.reduce((a, b) => a + (Number(b.km) || 0), 0);
       const sumCash = pending.reduce((a, b) => a + Number(b.cash || 0), 0);
       const anyCashKw = pending.some(i => Boolean(i.hasCashKeyword));
       const stkCashTag = sumCash > 0 ? `<span class="cash-badge">現金 $${sumCash.toFixed(0)}</span>` : (anyCashKw ? `<span class="cash-badge">現金</span>` : "");
@@ -3172,7 +3192,7 @@ function renderActive() {
           </div>
         </div>
         <div class="row" style="margin-top:4px;gap:8px;">
-          <span class="muted">${sub.km} km${sub.minutes != null ? ` · 預估 ${sub.minutes} 分` : ""}</span>
+          <span class="muted">${sub.km > 0 ? sub.km + " km" : '<span class="badge" style="background:#78350f;color:#ffcc80;border:1px solid #f59e0b;">公里待補填</span>'}${sub.minutes != null ? ` · 預估 ${sub.minutes} 分` : ""}</span>
           ${formatBonusTag(sub.bonus, sub.hasBonusKeyword)}
         </div>
         ${(sub.shopAddr || sub.custAddr) ? `<div class="muted" style="margin-top:2px;">店家名：<strong>${sub.shopAddr || "未辨識"}</strong> → 客戶住址：<strong>${sub.custAddr || "未辨識"}</strong></div>` : ""}
@@ -4269,6 +4289,23 @@ document.addEventListener("change", e => {
   const cb = e.target.closest("input[data-select-id]");
   if (cb) {
     toggleSelect(cb.getAttribute("data-select-id"), cb.checked);
+    return;
+  }
+  if (e.target && e.target.id === "kmInput") {
+    const km = Number(e.target.value);
+    if (!Number.isFinite(km) || km <= 0 || km > 100) return;
+    if (lastAutoCreatedOrderId) {
+      const order = state.active.find(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
+      if (order) order.km = km;
+    } else if (lastAutoCreatedStackItemId) {
+      const stack = state.active.find(x => x.type === "stack" && x.items.some(i => i.id === lastAutoCreatedStackItemId));
+      const sub = stack && stack.items.find(i => i.id === lastAutoCreatedStackItemId);
+      if (sub) sub.km = km;
+    }
+    saveState();
+    renderAll();
+    setKmInputState(false);
+    setStatus("已補填公里數");
   }
 });
 
