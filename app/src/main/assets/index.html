@@ -3487,6 +3487,72 @@ document.addEventListener("click", e => {
 function renderStats() {
   renderPeriodStats();
 }
+
+// 統計採累進制：不搬移或刪除訂單資料，依完成時間從原始紀錄計算日、週、月。
+// 每日自然累計進本週、每週自然累計進本月；各週期切換只更新統計區間，避免重複加總。
+let statsBoundaryTimer = null;
+let lastStatsPeriodKeys = null;
+
+function getStatsPeriodKeys(nowMs = Date.now()) {
+  const b = getPeriodBounds(nowMs);
+  return {
+    day: fmtYMD(b.startOfDay),
+    week: fmtYMD(b.startOfWeek),
+    month: monthKey(new Date(b.startOfMonth).getFullYear(), new Date(b.startOfMonth).getMonth())
+  };
+}
+
+function refreshStatsForPeriodBoundary() {
+  const nextKeys = getStatsPeriodKeys();
+  const previousKeys = lastStatsPeriodKeys;
+  if (!previousKeys) {
+    lastStatsPeriodKeys = nextKeys;
+    renderStats();
+    return;
+  }
+
+  const dayChanged = previousKeys.day !== nextKeys.day;
+  const weekChanged = previousKeys.week !== nextKeys.week;
+  const monthChanged = previousKeys.month !== nextKeys.month;
+
+  if (monthChanged) {
+    // 跨月時先將剛結束月份存檔，再顯示新月份即時統計。
+    checkAndArchivePreviousMonth();
+  }
+  if (dayChanged || weekChanged || monthChanged) {
+    lastStatsPeriodKeys = nextKeys;
+    renderStats();
+  }
+}
+
+function scheduleNextStatsBoundary() {
+  if (statsBoundaryTimer) clearTimeout(statsBoundaryTimer);
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  const delay = Math.max(250, nextMidnight - Date.now() + 100);
+  statsBoundaryTimer = setTimeout(() => {
+    refreshStatsForPeriodBoundary();
+    scheduleNextStatsBoundary();
+  }, delay);
+}
+
+function startStatsBoundaryWatcher() {
+  lastStatsPeriodKeys = getStatsPeriodKeys();
+  scheduleNextStatsBoundary();
+
+  // Android 背景暫停計時器時，回到前景也補做週期檢查與統計刷新。
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      refreshStatsForPeriodBoundary();
+      scheduleNextStatsBoundary();
+    }
+  });
+  window.addEventListener("focus", () => {
+    refreshStatsForPeriodBoundary();
+    scheduleNextStatsBoundary();
+  });
+}
+
 function renderCompleted() {
   const done = state.completed;
   $("donePill").textContent = `${done.length} 筆`;
@@ -4322,6 +4388,7 @@ function checkAndArchivePreviousMonth() {
 loadState();
 renderAll();
 checkAndArchivePreviousMonth();
+startStatsBoundaryWatcher();
 setupDraggableFloatBall();
 lockPortraitOrientation();
 
