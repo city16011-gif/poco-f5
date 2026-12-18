@@ -158,10 +158,8 @@ public final class NativeOcr {
         if (text == null || text.trim().isEmpty()) return false;
 
         boolean hasAmount = AMOUNT_PATTERN.matcher(text).find();
-        boolean hasKm = KM_PATTERN.matcher(text).find();
         boolean hasDeliveryCue = DELIVERY_CUE_PATTERN.matcher(text).find();
-
-        return (hasAmount && hasKm) || (hasAmount && hasDeliveryCue);
+        return hasAmount || hasDeliveryCue;
     }
 
     private void runSecondRecognizer(
