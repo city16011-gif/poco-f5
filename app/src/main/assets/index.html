@@ -1093,7 +1093,7 @@ header h1 {
 .stats-breakdown { margin-top:10px; display:flex; flex-direction:column; gap:5px; }
 .stats-breakdown-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-radius:7px; background:var(--surface); border:1px solid rgba(148,163,184,.22); font-size:12px; font-variant-numeric:tabular-nums; }
 .stats-breakdown-date { color:var(--muted); font-weight:600; white-space:nowrap; }
-.stats-breakdown-val { color:var(--text); font-weight:700; text-align:right; }
+.stats-breakdown-val { color:var(--text); font-weight:700; text-align:right; flex:1; min-width:0; overflow-wrap:anywhere; }
 .stats-tip-input { width:92px; display:inline-block; padding:5px 7px; margin-left:6px; font-size:13px; }
 
 </style>
@@ -3614,7 +3614,10 @@ function openPage(name) {
   $("tab-" + name).classList.add("active");
 
   if (name === "stack") renderStackTab();
-  if (name === "stats") renderStats();
+  if (name === "stats") {
+    renderStats();
+    checkAndArchivePreviousMonth();
+  }
   if (name === "done") renderCompleted();
   if (name === "settings") {
     $("cfgHourly").value = state.settings.hourlyRate;
