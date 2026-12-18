@@ -1360,6 +1360,7 @@ let filterMode = "all";
 let selectedIds = new Set();
 let fileObj = null;
 let previewUrl = null;
+let autoScreenshotGeneration = 0;
 let busyOCR = false;
 let floatExpanded = false;
 
@@ -2870,6 +2871,9 @@ function recordDone(item, now, kind, stackGroupId = null) {
 }
 
 function clearOCRPreviewOnDeliver(statusMsg = null) {
+  autoScreenshotGeneration++;
+  busyOCR = false;
+  pendingStackAfterOCR = false;
   fileObj = null;
   currentCropBox = null;
   lastCapturedPreviewDataUrl = null;
@@ -4882,6 +4886,8 @@ if ($("cashInput")) {
   }
 
   window.handleAutoScreenshot = async function (inputSource, opts = {}) {
+    const requestGeneration = autoScreenshotGeneration;
+    const isCurrentRequest = () => requestGeneration === autoScreenshotGeneration;
     const asStack = Boolean(
       opts.asStack !== undefined
         ? opts.asStack
@@ -4894,6 +4900,7 @@ if ($("cashInput")) {
         inputSource,
         opts.fileName || `auto_shot_${Date.now()}.png`
       );
+      if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       if (!targetFile) {
         setStatus("自動截圖未取得有效圖檔，已保留手動選圖與手動輸入");
         return { ok: false, reason: "invalid_source" };
@@ -4909,6 +4916,7 @@ if ($("cashInput")) {
       previewUrl = URL.createObjectURL(fileObj);
 
       currentCropBox = await renderCroppedPreview(fileObj);
+      if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       lastCapturedPreviewDataUrl = getCurrentPreviewDataUrl();
 
       const imgKey = quickImageKey(lastCapturedPreviewDataUrl);
@@ -4926,8 +4934,10 @@ if ($("cashInput")) {
 
       const modeHint = currentCropBox && currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
       await runOCR(asStack, opts.nativeOcrText || null, true);
+      if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       return { ok: true, asStack };
     } catch (err) {
+      if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       setStatus(`自動截圖處理失敗，請改用手動選圖或輸入：${err.message || err}`);
       return { ok: false, reason: "ocr_or_crop_error", error: String(err.message || err) };
     }
