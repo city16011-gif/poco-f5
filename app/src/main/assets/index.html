@@ -1083,6 +1083,27 @@ header h1 {
 .stats-acc-item.open .stats-acc-arrow { transform:rotate(180deg); }
 .stats-acc-panel { display:none; box-sizing:border-box; padding:10px; border-top:1px solid var(--line); background:rgba(11,15,23,.45); max-height:min(56vh,520px); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; }
 .stats-acc-item.open .stats-acc-panel { display:block; }
+
+/* 完成明細：週區域不建立巢狀捲動，訂單明細由日期面板捲動 */
+.done-week-item > .stats-acc-panel {
+  max-height: none;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
+.done-day-item > .stats-acc-panel {
+  max-height: min(56vh,520px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  touch-action: pan-y;
+}
+
+.done-day-item.outside-month > .stats-acc-btn {
+  opacity: .55;
+}
 .stats-period-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .stats-period-box { background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-width:0; }
 .stats-period-box small { display:block; font-size:12px; line-height:1.3; color:var(--muted); }
@@ -3756,81 +3777,141 @@ function renderCompletedOrderCard(x, idx, total) {
   `;
 }
 
+function localYmd(dateOrMs) {
+  let value = dateOrMs;
+  if (value instanceof Date) {
+    // keep Date instance as-is
+  } else if (typeof value === "number" && value > 0 && value < 1000000000000) {
+    value *= 1000;
+  }
+
+  const d = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(d.getTime())) return "";
+
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function renderCompleted() {
-  // 完成明細以當月為範圍，依週分組；每週可展開日期，每日再展開訂單明細。
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth();
-  const todayKey = fmtYMD(now.getTime());
-  const monthStart = new Date(year, month, 1);
-  const monthEnd = new Date(year, month + 1, 0);
+  const todayKey = localYmd(now);
+  const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+
   const monthRecords = (Array.isArray(state.completed) ? state.completed : [])
     .filter(x => {
       const ts = getDoneTimestamp(x);
-      return ts > 0 && new Date(ts).getFullYear() === year && new Date(ts).getMonth() === month;
+      return ts > 0 && localYmd(ts).startsWith(monthKey);
     })
     .sort((a, b) => getDoneTimestamp(b) - getDoneTimestamp(a));
 
   $("donePill").textContent = `本月 ${monthRecords.length} 筆`;
-  $("navDoneCount").textContent = String(monthRecords.filter(x => fmtYMD(getDoneTimestamp(x)) === todayKey).length);
+  $("navDoneCount").textContent = String(
+    monthRecords.filter(x => localYmd(getDoneTimestamp(x)) === todayKey).length
+  );
 
   const byDay = new Map();
   for (const record of monthRecords) {
-    const key = fmtYMD(getDoneTimestamp(record));
+    const key = localYmd(getDoneTimestamp(record));
+    if (!key) continue;
     if (!byDay.has(key)) byDay.set(key, []);
     byDay.get(key).push(record);
   }
 
-  const weeks = [];
-  let cursor = new Date(year, month, 1);
-  while (cursor <= monthEnd) {
-    const weekStart = new Date(cursor);
-    const dayOfWeek = (weekStart.getDay() + 6) % 7;
-    weekStart.setDate(weekStart.getDate() - dayOfWeek);
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 6);
-    const visibleStart = new Date(Math.max(weekStart.getTime(), monthStart.getTime()));
-    const visibleEnd = new Date(Math.min(weekEnd.getTime(), monthEnd.getTime()));
-    const days = [];
-    for (let d = new Date(visibleStart); d <= visibleEnd; d.setDate(d.getDate() + 1)) {
-      const key = fmtYMD(d.getTime());
-      const records = byDay.get(key) || [];
-      const amount = records.reduce((sum, x) => sum + Number(x.amount || x.pay || 0), 0);
-      days.push({ key, label:`${d.getMonth() + 1}/${d.getDate()}（${["日","一","二","三","四","五","六"][d.getDay()]}）`, records, amount });
-    }
-    const count = days.reduce((sum, day) => sum + day.records.length, 0);
-    const amount = days.reduce((sum, day) => sum + day.amount, 0);
-    weeks.push({ id:`done-week-${weeks.length}`, label:`${visibleStart.getMonth() + 1}/${visibleStart.getDate()} - ${visibleEnd.getMonth() + 1}/${visibleEnd.getDate()}`, days, count, amount, containsToday:days.some(day => day.key === todayKey) });
-    cursor = new Date(visibleEnd);
-    cursor.setDate(cursor.getDate() + 1);
+  const pickAmount = x => {
+    const v = x.actualIncome ?? x.amount ?? x.pay ?? x.estimatedTotal ?? 0;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  // 從本月 1 號所在週的週一開始，完整顯示到月底所在週的週日。
+  // 跨月日期只補齊週曆，不納入本月訂單統計。
+  const firstOfMonth = new Date(year, month, 1);
+  const lastOfMonth = new Date(year, month + 1, 0);
+  const firstMondayOffset = (firstOfMonth.getDay() + 6) % 7;
+  const lastMondayIndex = (lastOfMonth.getDay() + 6) % 7;
+  const calendarStart = new Date(year, month, 1 - firstMondayOffset);
+  const calendarEnd = new Date(year, month, lastOfMonth.getDate() + (6 - lastMondayIndex));
+
+  const allDays = [];
+  for (
+    let cursor = new Date(calendarStart);
+    cursor <= calendarEnd;
+    cursor.setDate(cursor.getDate() + 1)
+  ) {
+    const d = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
+    const key = localYmd(d);
+    const inMonth = d.getFullYear() === year && d.getMonth() === month;
+    const records = inMonth ? (byDay.get(key) || []) : [];
+    const amount = records.reduce((sum, x) => sum + pickAmount(x), 0);
+    const weekday = ["日", "一", "二", "三", "四", "五", "六"][d.getDay()];
+    const monthTag = inMonth ? "" : (d < firstOfMonth ? " · 上月" : " · 下月");
+
+    allDays.push({
+      key,
+      dateObj: d,
+      mondayIdx: (d.getDay() + 6) % 7,
+      inMonth,
+      label: `${d.getMonth() + 1}/${d.getDate()}（${weekday}）${monthTag}`,
+      records,
+      amount
+    });
   }
 
-  if (!weeks.length) {
-    $("doneList").innerHTML = `<div class="muted" style="margin-top:10px;">本月尚無日期資料</div>`;
+  const weeks = [];
+  for (let i = 0; i < allDays.length; i += 7) {
+    weeks.push(allDays.slice(i, i + 7));
+  }
+
+  const weekModels = weeks.map((days, idx) => {
+    const first = days[0].dateObj;
+    const last = days[days.length - 1].dateObj;
+    return {
+      id: `done-week-${idx}`,
+      weekNo: idx + 1,
+      label: `${first.getMonth() + 1}/${first.getDate()} - ${last.getMonth() + 1}/${last.getDate()}`,
+      days,
+      count: days.reduce((sum, d) => sum + d.records.length, 0),
+      amount: days.reduce((sum, d) => sum + d.amount, 0),
+      containsToday: days.some(d => d.key === todayKey)
+    };
+  });
+
+  if (!monthRecords.length) {
+    $("doneList").innerHTML = `<div class="muted" style="margin-top:10px;">本月尚無完成訂單</div>`;
     return;
   }
 
   $("doneList").innerHTML = `
-    <div class="muted" style="margin:4px 0 10px;">${year}年${month + 1}月｜依週查看，點日期可展開完成訂單</div>
+    <div class="muted" style="margin:4px 0 10px;">
+      ${year}年${month + 1}月｜每週完整顯示週一至週日，跨月日期不計入本月訂單
+    </div>
     <div class="stats-accordion done-month-accordion">
-      ${weeks.map(week => `
+      ${weekModels.map(week => `
         <div class="stats-acc-item done-week-item ${week.containsToday ? "open" : ""}">
           <button type="button" class="stats-acc-btn" data-toggle-done-week="${week.id}">
-            <span>第 ${weeks.indexOf(week) + 1} 週（${week.label}）</span>
+            <span>第 ${week.weekNo} 週（${week.label}）</span>
             <span class="stats-acc-meta">${week.count} 筆 · $${week.amount.toFixed(0)}</span>
             <span class="stats-acc-arrow">▼</span>
           </button>
           <div class="stats-acc-panel">
             <div class="stats-accordion">
               ${week.days.map(day => `
-                <div class="stats-acc-item done-day-item ${day.key === todayKey ? "open" : ""}">
+                <div class="stats-acc-item done-day-item ${day.inMonth ? "" : "outside-month"} ${day.key === todayKey ? "open" : ""}">
                   <button type="button" class="stats-acc-btn" data-toggle-done-day="${day.key}">
                     <span>${day.label}${day.key === todayKey ? " · 今天" : ""}</span>
                     <span class="stats-acc-meta">${day.records.length} 筆 · $${day.amount.toFixed(0)}</span>
                     <span class="stats-acc-arrow">▼</span>
                   </button>
                   <div class="stats-acc-panel">
-                    ${day.records.length ? day.records.map((x, idx) => renderCompletedOrderCard(x, idx, day.records.length)).join("") : `<div class="muted">當日沒有完成訂單</div>`}
+                    ${
+                      day.records.length
+                        ? day.records.map((x, idx) => renderCompletedOrderCard(x, idx, day.records.length)).join("")
+                        : `<div class="muted">當日沒有完成訂單</div>`
+                    }
                   </div>
                 </div>
               `).join("")}
@@ -3843,26 +3924,25 @@ function renderCompleted() {
 
   if (!document.__doneAccordionBound) {
     document.addEventListener("click", e => {
-      const weekBtn = e.target.closest("[data-toggle-done-week]");
-      const dayBtn = e.target.closest("[data-toggle-done-day]");
-      const btn = weekBtn || dayBtn;
+      const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+      const btn = target?.closest("[data-toggle-done-week], [data-toggle-done-day]");
       if (!btn) return;
+
       const item = btn.closest(".stats-acc-item");
       const parent = item && item.parentElement;
       if (!item || !parent) return;
+
       const willOpen = !item.classList.contains("open");
       Array.from(parent.children).forEach(sibling => {
-        if (sibling.classList && sibling.classList.contains("stats-acc-item")) sibling.classList.remove("open");
+        if (sibling !== item && sibling.classList?.contains("stats-acc-item")) {
+          sibling.classList.remove("open");
+        }
       });
-      if (willOpen) {
-        item.classList.add("open");
-        requestAnimationFrame(() => item.scrollIntoView({ behavior:"smooth", block:"nearest", inline:"nearest" }));
-      }
+      item.classList.toggle("open", willOpen);
     });
     document.__doneAccordionBound = true;
   }
 }
-
 function csvCell(v) {
   const s = String(v ?? "");
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
