@@ -36,7 +36,7 @@ public final class NativeOcr {
     );
 
     private static final Pattern DELIVERY_CUE_PATTERN = Pattern.compile(
-            "(外送|\\+|夾單|疊單|收取現金|現金)",
+            "(\\+|＋|收取現金|現金)",
             Pattern.CASE_INSENSITIVE
     );
 
