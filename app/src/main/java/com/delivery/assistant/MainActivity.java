@@ -157,7 +157,19 @@ public class MainActivity extends AppCompatActivity {
 
         configureWebView();
         requestRequiredPermissions();
+        mainHandler.postDelayed(this::promptUberForegroundAccessIfNeeded, 700);
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void promptUberForegroundAccessIfNeeded() {
+        if (AutoCaptureAccessibilityService.isServiceConnected()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("啟用 Uber Eats 畫面辨識")
+                .setMessage("要讓自動截圖只在 Uber Eats 外送員 APP 前景時進行辨識，請在無障礙設定中啟用「外送專法助手－Uber 畫面偵測」。手動選圖不受影響。")
+                .setNegativeButton("稍後", null)
+                .setPositiveButton("前往設定", (dialog, which) ->
+                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .show();
     }
 
     private void configureWebView() {
@@ -262,7 +274,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkLatestScreenshotAndPush(Uri changedUri) {
-        if (!hasImageReadPermission()) return;
+        if (!hasImageReadPermission() || !AutoCaptureAccessibilityService.isUberDriverForeground()) return;
         ContentResolver resolver = getContentResolver();
         Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
         String[] projection = new String[]{
@@ -316,7 +328,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void pushScreenshotToWebView(String dataUrl, String fileName) {
-        if (dataUrl == null) return;
+        if (dataUrl == null || !AutoCaptureAccessibilityService.isUberDriverForeground()) return;
         int comma = dataUrl.indexOf(',');
         if (comma < 0) {
             deliverScreenshotToWebView(dataUrl, fileName, "");
