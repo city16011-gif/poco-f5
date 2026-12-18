@@ -3382,7 +3382,7 @@ function calcPeriodSummary(list, rangeStart = -Infinity, rangeEnd = Infinity) {
     summary.cash += Number(r.cash || r.cashCollected || 0);
     summary.lawDiff += calcRecordLawDiff(r);
   }
-  summary.net = summary.income - summary.cash;
+  summary.net = summary.income + summary.bonus + summary.tip - summary.cash;
   summary.workSec = calcUnionWorkSeconds(list, rangeStart, rangeEnd);
   return summary;
 }
@@ -3426,7 +3426,7 @@ function buildPeriodHtml(s, rangeLabel, dailyRows = []) {
       <div class="stats-period-box"><small>獎勵金</small><strong>$\${s.bonus.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>小費合計</small><strong>$\${s.tip.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>收取現金</small><strong>$\${s.cash.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>收入 - 現金（總額）</small><strong class="\${netCls}">$\${s.net.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>實際收入 - 現金（總額）</small><strong class="\${netCls}">$\${s.net.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>專法差額合計</small><strong class="\${lawCls}">+$\${s.lawDiff.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>\${formatWorkDuration(s.workSec)}</strong></div>
     </div>
