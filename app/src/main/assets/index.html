@@ -3409,27 +3409,13 @@ function groupByDay(list, workList = list) {
     });
 }
 
-function buildPeriodHtml(s, rangeLabel, dailyRows = [], showBonus = true) {
+function buildPeriodHtml(s, rangeLabel, showBonus = true) {
   const netCls = s.net < 0 ? "val-neg" : (s.net > 0 ? "val-income-positive" : "");
   const lawCls = s.lawDiff > 0 ? "val-pos" : "";
   const hasBonus = showBonus && Number(s.bonus) > 0;
   const bonusBoxHtml = hasBonus
     ? `<div class="stats-period-box"><small>加成金額（獨立統計，不重複計入收入）</small><strong>${s.bonus.toFixed(2)}</strong></div>`
     : "";
-  const breakdownHtml = dailyRows.length ? `
-    <div class="stats-breakdown">
-      ${dailyRows.map(row => {
-        const bonusText = Number(row.sum.bonus) > 0
-          ? ` · 加成 ${row.sum.bonus.toFixed(2)}`
-          : "";
-        return `
-          <div class="stats-breakdown-row">
-            <span class="stats-breakdown-date">${row.dateKey}</span>
-            <span class="stats-breakdown-val">${row.sum.count}筆 · 收入 ${row.sum.income.toFixed(2)}${bonusText} · 小費 ${row.sum.tip.toFixed(2)} · 淨 ${row.sum.net.toFixed(2)} · 差額 ${row.sum.lawDiff.toFixed(2)}</span>
-          </div>
-        `;
-      }).join("")}
-    </div>` : "";
   return `
     <div class="stats-period-range">區間：${rangeLabel}</div>
     <div class="stats-period-grid">
@@ -3443,7 +3429,6 @@ function buildPeriodHtml(s, rangeLabel, dailyRows = [], showBonus = true) {
       <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+$${s.lawDiff.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>${formatWorkDuration(s.workSec)}</strong></div>
     </div>
-    ${breakdownHtml}
   `;
 }
 
