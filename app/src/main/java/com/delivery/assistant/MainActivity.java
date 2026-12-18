@@ -4,8 +4,6 @@ import android.Manifest;
 import android.content.ContentResolver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
