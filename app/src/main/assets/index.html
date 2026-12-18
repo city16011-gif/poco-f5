@@ -3392,25 +3392,34 @@ function groupByDay(list, workList = list) {
 function buildPeriodHtml(s, rangeLabel, dailyRows = []) {
   const netCls = s.net < 0 ? "val-neg" : (s.net > 0 ? "val-income-positive" : "");
   const lawCls = s.lawDiff > 0 ? "val-pos" : "";
+  const hasBonus = Number(s.bonus) > 0;
+  const bonusBoxHtml = hasBonus
+    ? `<div class="stats-period-box"><small>加成金額（獨立統計，不重複計入收入）</small><strong>${s.bonus.toFixed(2)}</strong></div>`
+    : "";
   const breakdownHtml = dailyRows.length ? `
     <div class="stats-breakdown">
-      ${dailyRows.map(row => `
-        <div class="stats-breakdown-row">
-          <span class="stats-breakdown-date">${row.dateKey}</span>
-          <span class="stats-breakdown-val">${row.sum.count}筆 · 收入 ${row.sum.income.toFixed(2)} · 加成 ${row.sum.bonus.toFixed(2)} · 小費 ${row.sum.tip.toFixed(2)} · 淨 ${row.sum.net.toFixed(2)} · 差額 ${row.sum.lawDiff.toFixed(2)}</span>
-        </div>
-      `).join("")}
+      ${dailyRows.map(row => {
+        const bonusText = Number(row.sum.bonus) > 0
+          ? ` · 加成 ${row.sum.bonus.toFixed(2)}`
+          : "";
+        return `
+          <div class="stats-breakdown-row">
+            <span class="stats-breakdown-date">${row.dateKey}</span>
+            <span class="stats-breakdown-val">${row.sum.count}筆 · 收入 ${row.sum.income.toFixed(2)}${bonusText} · 小費 ${row.sum.tip.toFixed(2)} · 淨 ${row.sum.net.toFixed(2)} · 差額 ${row.sum.lawDiff.toFixed(2)}</span>
+          </div>
+        `;
+      }).join("")}
     </div>` : "";
   return `
     <div class="stats-period-range">區間：${rangeLabel}</div>
     <div class="stats-period-grid">
       <div class="stats-period-box"><small>完成單量</small><strong>${s.count} 筆</strong></div>
       <div class="stats-period-box"><small>完成金額（收入）</small><strong>$${s.income.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>加成金額（獨立統計，不重複計入收入）</small><strong>${s.bonus.toFixed(2)}</strong></div>
+      ${bonusBoxHtml}
       <div class="stats-period-box"><small>小費合計</small><strong>${s.tip.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>實際收入（收入＋專法差額＋小費）</small><strong>${s.actualIncome.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>收取現金</small><strong>$${s.cash.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>實際收入 - 現金（總額）</small><strong class="${netCls}">$${s.net.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>實際收入 - 現金（總額）</small><strong class="${netCls}">$ ${s.net.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+$${s.lawDiff.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>${formatWorkDuration(s.workSec)}</strong></div>
     </div>
