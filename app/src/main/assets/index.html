@@ -2472,16 +2472,17 @@ function repickImageForReOCR() {
   triggerPickImage(shouldStack);
 }
 
-async function runOCR(asStack = false, nativeOcrText = null) {
+async function runOCR(asStack = false, nativeOcrText = null, autoMode = false) {
   const effectiveStack = Boolean(asStack || hasActiveStackOrder());
   if (busyOCR) {
-    if (effectiveStack) {
+    if (effectiveStack && !autoMode) {
       pendingStackAfterOCR = true;
       setStatus("正在辨識中，完成後將自動加入夾疊單...");
     }
     return;
   }
   if (!fileObj) {
+    if (autoMode) return;
     // 若尚未選圖但表單已有數值且按了「辨識＋夾疊單」，直接幫使用者加入夾疊單
     if (effectiveStack && $("amountInput").value && $("kmInput").value) {
       addFromForm(true);
@@ -2500,11 +2501,17 @@ async function runOCR(asStack = false, nativeOcrText = null) {
     // 僅使用 Android 原生端傳入的 OCR 結果；網頁端 Tesseract 已停用。
     const raw = String(nativeOcrText || "").trim();
     if (!raw) {
-      setStatus("尚未取得原生 OCR 辨識結果");
+      if (!autoMode) setStatus("尚未取得原生 OCR 辨識結果");
       return;
     }
+    // 自動截圖只接受 Uber Eats 小白單／小黑單的接單卡面：
+    // 必須有「接受／拒絕」跳單操作字樣，且同時辨識到金額與公里。
+    // 不符合時靜默略過，且不得碰觸表單、現金欄位或懸浮球。
     const amt = parseAmount(raw);
     const km = parseKM(raw);
+    if (autoMode && (!/(?:接受|拒絕)/.test(cleanOCR(raw)) || amt === null || km === null)) {
+      return;
+    }
     const bonusAmt = parseBaseBonus(raw, amt);
     const hasBonusKw = hasBonusCharKeyword(raw);
 
@@ -4903,11 +4910,7 @@ if ($("cashInput")) {
       }
 
       const modeHint = currentCropBox && currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
-      setStatus(
-        `自動截圖已裁切${modeHint}，正在辨識${asStack ? "並加入夾疊單" : "並建獨立單"}...`
-      );
-
-      await runOCR(asStack, opts.nativeOcrText || null);
+      await runOCR(asStack, opts.nativeOcrText || null, true);
       return { ok: true, asStack };
     } catch (err) {
       setStatus(`自動截圖處理失敗，請改用手動選圖或輸入：${err.message || err}`);
