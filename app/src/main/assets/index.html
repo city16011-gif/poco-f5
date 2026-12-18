@@ -2425,7 +2425,7 @@ function repickImageForReOCR() {
   triggerPickImage(shouldStack);
 }
 
-async function runOCR(asStack = false) {
+async function runOCR(asStack = false, nativeOcrText = null) {
   const effectiveStack = Boolean(asStack || hasActiveStackOrder());
   if (busyOCR) {
     if (effectiveStack) {
@@ -2450,43 +2450,58 @@ async function runOCR(asStack = false) {
   busyOCR = true;
   
   try {
-    if (!worker) {
-      const T = await ensureTesseractLoaded();
-      worker = await T.createWorker("chi_tra+eng", 1, {
-        logger: () => {
-          setStatus(pendingStackAfterOCR ? "辨識中（完成後加入夾疊單）..." : "辨識中...");
-        }
-      });
-    }
-    // 極速折衷版：調降放大倍率與上限，主辨識先跑一次，僅在缺漏時補 1 次反色重試（不跑第 3 輪全卡面硬掃）
-    const cropOpts = currentCropBox
-      ? { yStart: currentCropBox.yStart, yEnd: currentCropBox.yEnd, scaleBoost: 1.8, contrast: 1.65 }
-      : { yStart: 0.45, yEnd: 0.95, scaleBoost: 1.8, contrast: 1.65 };
-    const cvs = await preprocessCanvas(fileObj, cropOpts);
-    const res = await worker.recognize(cvs);
-    let raw = res.data.text || "";
-    let amt = parseAmount(raw);
-    let bonusAmt = parseBaseBonus(raw, amt);
-    let hasBonusKw = hasBonusCharKeyword(raw);
-    let km = parseKM(raw);
+    // 優先使用 Android 原生 ML Kit 結果；只有關鍵欄位缺漏時才退回 Tesseract。
+    let raw = String(nativeOcrText || "").trim();
+    let amt = raw ? parseAmount(raw) : null;
+    let bonusAmt = raw ? parseBaseBonus(raw, amt) : null;
+    let hasBonusKw = raw ? hasBonusCharKeyword(raw) : false;
+    let km = raw ? parseKM(raw) : null;
+    let cvs = null;
+    const nativeFieldsReady = Boolean(raw && amt !== null && km !== null);
 
-    if (amt !== null && (bonusAmt === null || !hasBonusKw)) {
-      const smallCvs = await preprocessCanvas(fileObj, {
-        yStart: 0.46,
-        yEnd: 0.78,
-        scaleBoost: 2.6,
-        contrast: 1.95
-      });
-      const smallRes = await worker.recognize(smallCvs);
-      const smallRaw = smallRes.data.text || "";
-      if (smallRaw.trim()) {
-        raw = `${raw}
+    if (!nativeFieldsReady) {
+      if (!worker) {
+        const T = await ensureTesseractLoaded();
+        worker = await T.createWorker("chi_tra+eng", 1, {
+          logger: () => {
+            setStatus(pendingStackAfterOCR ? "辨識中（完成後加入夾疊單）..." : "辨識中...");
+          }
+        });
+      }
+      const cropOpts = currentCropBox
+        ? { yStart: currentCropBox.yStart, yEnd: currentCropBox.yEnd, scaleBoost: 1.8, contrast: 1.65 }
+        : { yStart: 0.45, yEnd: 0.95, scaleBoost: 1.8, contrast: 1.65 };
+      cvs = await preprocessCanvas(fileObj, cropOpts);
+      const res = await worker.recognize(cvs);
+      const tesseractRaw = res.data.text || "";
+      if (tesseractRaw.trim()) {
+        raw = raw ? `${raw}
+---
+${tesseractRaw}` : tesseractRaw;
+        amt = amt ?? parseAmount(tesseractRaw);
+        bonusAmt = bonusAmt ?? parseBaseBonus(tesseractRaw, amt);
+        hasBonusKw = hasBonusKw || hasBonusCharKeyword(tesseractRaw);
+        km = km ?? parseKM(tesseractRaw);
+      }
+
+      if (amt !== null && (bonusAmt === null || !hasBonusKw)) {
+        const smallCvs = await preprocessCanvas(fileObj, {
+          yStart: 0.46,
+          yEnd: 0.78,
+          scaleBoost: 2.6,
+          contrast: 1.95
+        });
+        const smallRes = await worker.recognize(smallCvs);
+        const smallRaw = smallRes.data.text || "";
+        if (smallRaw.trim()) {
+          raw = `${raw}
 ---
 ${smallRaw}`;
-        if (hasBonusCharKeyword(smallRaw)) hasBonusKw = true;
-        const smallBonus = parseBaseBonus(smallRaw, amt);
-        if (smallBonus !== null) bonusAmt = smallBonus;
-        if (km === null) km = parseKM(smallRaw);
+          if (hasBonusCharKeyword(smallRaw)) hasBonusKw = true;
+          const smallBonus = parseBaseBonus(smallRaw, amt);
+          if (smallBonus !== null) bonusAmt = smallBonus;
+          if (km === null) km = parseKM(smallRaw);
+        }
       }
     }
 
@@ -2512,7 +2527,7 @@ ${smallRaw}`;
 
 
     const explicitStackIntent = Boolean(asStack || pendingStackAfterOCR);
-    const detectedPlus = explicitStackIntent ? (hasStackPlusSign(raw) || detectCanvasPlusSign(cvs)) : false;
+    const detectedPlus = explicitStackIntent ? (hasStackPlusSign(raw) || (cvs ? detectCanvasPlusSign(cvs) : false)) : false;
     const useStack = explicitStackIntent;
 
     if (amt !== null && km !== null) {
@@ -4108,7 +4123,7 @@ if ($("cashInput")) {
         `自動截圖已裁切${modeHint}，正在辨識${asStack ? "並加入夾疊單" : "並建獨立單"}...`
       );
 
-      await runOCR(asStack);
+      await runOCR(asStack, opts.nativeOcrText || null);
       return { ok: true, asStack };
     } catch (err) {
       setStatus(`自動截圖處理失敗，請改用手動選圖或輸入：${err.message || err}`);
