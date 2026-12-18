@@ -1255,6 +1255,11 @@ header h1 {
         <button type="button" class="danger small" data-action="clear-completed">清除完成紀錄</button>
       </div>
       <div id="doneList">尚無完成紀錄</div>
+      <hr>
+      <div style="margin-top:12px;">
+        <h3>每日統計</h3>
+        <div id="doneDailyStats" class="stats-accordion"></div>
+      </div>
     </div>
   </section>
 
@@ -3806,6 +3811,54 @@ function localYmd(dateOrMs) {
   return `${y}-${m}-${day}`;
 }
 
+function renderDoneDailyStats(year, month, now = new Date()) {
+  const host = $("doneDailyStats");
+  if (!host) return;
+  const records = Array.isArray(state.completed) ? state.completed : [];
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const lastDay = year === now.getFullYear() && month === now.getMonth()
+    ? now.getDate() : daysInMonth;
+  const rows = [];
+  for (let day = lastDay; day >= 1; day--) {
+    const date = new Date(year, month, day);
+    const key = localYmd(date);
+    const range = getDateRangeForKey(key);
+    const dayRecords = records.filter(record => {
+      const ts = getDoneTimestamp(record);
+      return ts >= range.start && ts <= range.end;
+    });
+    const summary = calcPeriodSummary(dayRecords, range.start, range.end, records);
+    const weekday = ["日","一","二","三","四","五","六"][date.getDay()];
+    rows.push({ key, label: `${month + 1}/${day}（週${weekday}）`, summary });
+  }
+  host.innerHTML = rows.length ? rows.map(row => `
+    <div class="stats-acc-item done-daily-stat-item">
+      <button type="button" class="stats-acc-btn" data-toggle-done-daily-stat="${row.key}">
+        <span>${row.label}</span>
+        <span class="stats-acc-meta">${row.summary.count} 筆 · ${row.summary.income.toFixed(0)}</span>
+        <span class="stats-acc-arrow">▼</span>
+      </button>
+      <div class="stats-acc-panel">
+        ${buildPeriodHtml(row.summary, row.key)}
+      </div>
+    </div>
+  `).join("") : '<div class="muted">目前沒有每日統計</div>';
+  if (!document.__doneDailyStatsBound) {
+    document.addEventListener("click", e => {
+      const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+      const btn = target?.closest("[data-toggle-done-daily-stat]");
+      if (!btn) return;
+      const item = btn.closest(".done-daily-stat-item");
+      if (!item) return;
+      const opening = !item.classList.contains("open");
+      host.querySelectorAll(".done-daily-stat-item").forEach(other => {
+        other.classList.toggle("open", other === item && opening);
+      });
+    });
+    document.__doneDailyStatsBound = true;
+  }
+}
+
 function renderCompleted() {
   const now = new Date();
   const year = now.getFullYear();
@@ -3823,6 +3876,8 @@ function renderCompleted() {
       return ts > 0 && localYmd(ts).startsWith(monthKey);
     })
     .sort((a, b) => getDoneTimestamp(b) - getDoneTimestamp(a));
+
+  renderDoneDailyStats(year, month, now);
 
   $("donePill").textContent = `本月 ${monthRecords.length} 筆`;
   $("navDoneCount").textContent = String(
