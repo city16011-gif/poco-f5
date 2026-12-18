@@ -2504,12 +2504,10 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false) {
       if (!autoMode) setStatus("尚未取得原生 OCR 辨識結果");
       return;
     }
-    // 自動截圖只接受 Uber Eats 小白單／小黑單的接單卡面：
-    // 必須有「接受／拒絕」跳單操作字樣，且同時辨識到金額與公里。
-    // 不符合時靜默略過，且不得碰觸表單、現金欄位或懸浮球。
+    // 自動截圖只要求同時辨識到金額與公里；不要求接受／拒絕等關鍵字。
     const amt = parseAmount(raw);
     const km = parseKM(raw);
-    if (autoMode && (!/(?:接受|拒絕)/.test(cleanOCR(raw)) || amt === null || km === null)) {
+    if (autoMode && (amt === null || km === null)) {
       return;
     }
     const bonusAmt = parseBaseBonus(raw, amt);
