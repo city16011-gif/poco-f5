@@ -1072,6 +1072,18 @@ header h1 {
   padding: 8px 11px;
 }
 
+
+.law-record-open { width:100%; margin-top:10px; }
+.law-drawer { position:fixed; inset:0; z-index:80; }
+.law-drawer-backdrop { position:absolute; inset:0; background:rgba(0,0,0,.62); }
+.law-drawer-panel { position:absolute; right:0; top:0; bottom:0; width:min(420px,92vw); overflow-y:auto; padding:18px 14px calc(24px + env(safe-area-inset-bottom,0px)); background:var(--surface); border-left:1px solid var(--line); box-shadow:-12px 0 32px rgba(0,0,0,.4); }
+.law-period-nav { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; margin:14px 0; }
+.law-period-nav strong { text-align:center; font-size:13px; }
+.law-record-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:14px 10px; margin:8px 0; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); }
+.law-record-row strong { font-size:18px; font-variant-numeric:tabular-nums; }
+.law-payout-input { margin:12px 0; }
+.law-pay-date { margin-top:10px; }
+
 </style>
 </head>
 <body>
@@ -1152,6 +1164,28 @@ header h1 {
     <div class="card">
       <h2>工作統計</h2>
       <div id="statsGrid" class="stats-grid"></div>
+      <button type="button" class="ghost small law-record-open" data-action="open-law-record">專法記錄</button>
+    </div>
+    <div id="lawRecordDrawer" class="law-drawer hidden" aria-hidden="true">
+      <div class="law-drawer-backdrop" data-action="close-law-record"></div>
+      <div class="law-drawer-panel" role="dialog" aria-modal="true" aria-label="雙週專法記錄">
+        <div class="between">
+          <h2>雙週專法記錄</h2>
+          <button type="button" class="ghost small" data-action="close-law-record">關閉</button>
+        </div>
+        <div class="law-period-nav">
+          <button type="button" class="ghost small" data-action="law-period-prev">上一期</button>
+          <strong id="lawPeriodLabel"></strong>
+          <button type="button" class="ghost small" data-action="law-period-next">下一期</button>
+        </div>
+        <div class="law-record-row"><span>APP 專法差額</span><strong id="lawAppDiff">$0</strong></div>
+        <label class="input-box law-payout-input">
+          Uber 實際入帳金額
+          <input id="lawActualPayout" type="number" min="0" step="1" inputmode="decimal" placeholder="輸入實際入帳金額">
+        </label>
+        <div class="law-record-row"><span>入帳誤差</span><strong id="lawPayoutError">$0</strong></div>
+        <div class="muted law-pay-date">預計入帳日：<strong id="lawPayDate"></strong></div>
+      </div>
     </div>
   </section>
 
@@ -1255,6 +1289,7 @@ const STORAGE_KEY = "deliveryAssistantRedesignV1";
 let state = {
   active: [],
   completed: [],
+  lawPayouts: {},
   settings: { hourlyRate: 245, floorPay: 45, kmRateTarget: 18 }
 };
 
@@ -1322,6 +1357,7 @@ function loadState() {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed.active)) state.active = parsed.active;
     if (Array.isArray(parsed.completed)) state.completed = parsed.completed;
+    if (parsed.lawPayouts && typeof parsed.lawPayouts === "object") state.lawPayouts = parsed.lawPayouts;
     if (parsed.settings && typeof parsed.settings === "object") {
       state.settings = {
         hourlyRate: Number(parsed.settings.hourlyRate) || 245,
@@ -3134,6 +3170,87 @@ function renderStackTab() {
   `;
 }
 
+
+const LAW_PERIOD_BASE = new Date(2026, 10, 23);
+let selectedLawPeriodStart = null;
+
+function localDateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function formatLocalDate(date) {
+  return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function getLawPeriodStart(date = new Date()) {
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const days = Math.floor((day.getTime() - LAW_PERIOD_BASE.getTime()) / 86400000);
+  const periodIndex = Math.floor(days / 14);
+  const start = new Date(LAW_PERIOD_BASE);
+  start.setDate(start.getDate() + periodIndex * 14);
+  return start;
+}
+
+function getLawPeriodRange(start) {
+  const endExclusive = new Date(start);
+  endExclusive.setDate(endExclusive.getDate() + 14);
+  const end = new Date(endExclusive);
+  end.setDate(end.getDate() - 1);
+  const payDate = new Date(end);
+  payDate.setDate(payDate.getDate() + 4);
+  return { start, end, endExclusive, payDate, key: localDateKey(start) };
+}
+
+function getLawPeriodAppDiff(range) {
+  const rate = Number(state.settings.hourlyRate) || 245;
+  const floor = Number(state.settings.floorPay) || 45;
+  return state.completed.reduce((sum, order) => {
+    const finished = Number(order.finishedAt || order.start || 0);
+    if (!finished || finished < range.start.getTime() || finished >= range.endExclusive.getTime()) return sum;
+    const mins = roundLawMinutes(Number(order.durationSec || 0));
+    const reference = Math.max(floor, mins / 60 * rate);
+    return sum + Math.max(0, reference - Number(order.amount || 0));
+  }, 0);
+}
+
+function renderLawRecordDrawer() {
+  if (!selectedLawPeriodStart) selectedLawPeriodStart = getLawPeriodStart();
+  const range = getLawPeriodRange(selectedLawPeriodStart);
+  const appDiff = getLawPeriodAppDiff(range);
+  const actual = state.lawPayouts[range.key] === undefined ? "" : state.lawPayouts[range.key];
+  const actualNum = actual === "" ? null : Number(actual);
+  const error = actualNum === null || !Number.isFinite(actualNum) ? null : actualNum - appDiff;
+  $("lawPeriodLabel").textContent = `${formatLocalDate(range.start)}－${formatLocalDate(range.end)}`;
+  $("lawAppDiff").textContent = `${appDiff.toFixed(0)}`;
+  $("lawActualPayout").value = actual;
+  $("lawPayoutError").textContent = error === null ? "尚未輸入" : `${error > 0 ? "+" : ""}${error.toFixed(0)}`;
+  $("lawPayoutError").style.color = error === null ? "var(--text)" : error < 0 ? "#f87171" : error > 0 ? "#34d399" : "var(--text)";
+  $("lawPayDate").textContent = formatLocalDate(range.payDate) + "（星期四）";
+}
+
+function openLawRecordDrawer() {
+  selectedLawPeriodStart = getLawPeriodStart();
+  renderLawRecordDrawer();
+  $("lawRecordDrawer").classList.remove("hidden");
+  $("lawRecordDrawer").setAttribute("aria-hidden", "false");
+}
+
+function closeLawRecordDrawer() {
+  $("lawRecordDrawer").classList.add("hidden");
+  $("lawRecordDrawer").setAttribute("aria-hidden", "true");
+}
+
+function shiftLawPeriod(offset) {
+  if (!selectedLawPeriodStart) selectedLawPeriodStart = getLawPeriodStart();
+  selectedLawPeriodStart = new Date(selectedLawPeriodStart);
+  selectedLawPeriodStart.setDate(selectedLawPeriodStart.getDate() + offset * 14);
+  renderLawRecordDrawer();
+}
+
+
 function renderStats() {
   const done = state.completed;
   const count = done.length;
@@ -3394,6 +3511,10 @@ function handleAction(el) {
   }
   else if (act === "seed-stack") seedMockStack();
   else if (act === "seed-completed") seedMockCompleted();
+  else if (act === "open-law-record") openLawRecordDrawer();
+  else if (act === "close-law-record") closeLawRecordDrawer();
+  else if (act === "law-period-prev") shiftLawPeriod(-1);
+  else if (act === "law-period-next") shiftLawPeriod(1);
   else if (act === "export-csv") exportCSV();
   else if (act === "clear-completed") clearCompleted();
   else if (act === "save-settings") saveSettings();
@@ -3437,6 +3558,22 @@ document.addEventListener("click", e => {
 
 
 document.addEventListener("input", e => {
+  if (e.target && e.target.id === "lawActualPayout") {
+    const range = getLawPeriodRange(selectedLawPeriodStart || getLawPeriodStart());
+    const raw = e.target.value.trim();
+    if (raw === "") delete state.lawPayouts[range.key];
+    else {
+      const amount = Number(raw);
+      if (Number.isFinite(amount) && amount >= 0) state.lawPayouts[range.key] = amount;
+    }
+    saveState();
+    const appDiff = getLawPeriodAppDiff(range);
+    const actual = raw === "" ? null : Number(raw);
+    const error = actual === null || !Number.isFinite(actual) ? null : actual - appDiff;
+    $("lawPayoutError").textContent = error === null ? "尚未輸入" : `${error > 0 ? "+" : ""}${error.toFixed(0)}`;
+    $("lawPayoutError").style.color = error === null ? "var(--text)" : error < 0 ? "#f87171" : error > 0 ? "#34d399" : "var(--text)";
+    return;
+  }
   const cashInp = e.target.closest("input[data-cash-id]");
   if (cashInp) {
     setOrderCash(cashInp.getAttribute("data-cash-id"), cashInp.value, cashInp.getAttribute("data-stack-id") || null);
