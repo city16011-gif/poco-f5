@@ -3373,7 +3373,7 @@ function formatWorkDuration(sec) {
   return `${h}小時${String(m).padStart(2, "0")}分`;
 }
 
-function calcPeriodSummary(list, rangeStart = -Infinity, rangeEnd = Infinity) {
+function calcPeriodSummary(list, rangeStart = -Infinity, rangeEnd = Infinity, workList = list) {
   const summary = { count:list.length, income:0, bonus:0, tip:0, cash:0, net:0, lawDiff:0, workSec:0 };
   for (const r of list) {
     summary.income += Number(r.amount || r.pay || 0);
@@ -3383,11 +3383,11 @@ function calcPeriodSummary(list, rangeStart = -Infinity, rangeEnd = Infinity) {
     summary.lawDiff += calcRecordLawDiff(r);
   }
   summary.net = summary.income + summary.bonus + summary.tip - summary.cash;
-  summary.workSec = calcUnionWorkSeconds(list, rangeStart, rangeEnd);
+  summary.workSec = calcUnionWorkSeconds(workList, rangeStart, rangeEnd);
   return summary;
 }
 
-function groupByDay(list) {
+function groupByDay(list, workList = list) {
   const map = new Map();
   for (const r of list) {
     const ts = getDoneTimestamp(r);
@@ -3402,7 +3402,7 @@ function groupByDay(list) {
       const d = new Date(dateKey + "T00:00:00");
       const start = d.getTime();
       const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - 1;
-      return { dateKey, sum:calcPeriodSummary(items, start, end) };
+      return { dateKey, sum:calcPeriodSummary(items, start, end, workList) };
     });
 }
 
@@ -3440,9 +3440,9 @@ function renderPeriodStats() {
   const dayList = list.filter(r => getDoneTimestamp(r) >= b.startOfDay && getDoneTimestamp(r) <= b.endOfDay);
   const weekList = list.filter(r => getDoneTimestamp(r) >= b.startOfWeek && getDoneTimestamp(r) <= b.endOfWeek);
   const monthList = list.filter(r => getDoneTimestamp(r) >= b.startOfMonth && getDoneTimestamp(r) <= b.endOfMonth);
-  const daySum = calcPeriodSummary(dayList, b.startOfDay, b.endOfDay);
-  const weekSum = calcPeriodSummary(weekList, b.startOfWeek, b.endOfWeek);
-  const monthSum = calcPeriodSummary(monthList, b.startOfMonth, b.endOfMonth);
+  const daySum = calcPeriodSummary(dayList, b.startOfDay, b.endOfDay, list);
+  const weekSum = calcPeriodSummary(weekList, b.startOfWeek, b.endOfWeek, list);
+  const monthSum = calcPeriodSummary(monthList, b.startOfMonth, b.endOfMonth, list);
 
   if ($("metaDay")) {
     $("metaDay").textContent = `${b.dayLabel} · ${daySum.count}筆 · $${daySum.income.toFixed(0)}`;
@@ -3450,11 +3450,11 @@ function renderPeriodStats() {
   }
   if ($("metaWeek")) {
     $("metaWeek").textContent = `${b.weekLabel} · ${weekSum.count}筆 · $${weekSum.income.toFixed(0)}`;
-    $("panelWeek").innerHTML = buildPeriodHtml(weekSum, b.weekLabel, groupByDay(weekList));
+    $("panelWeek").innerHTML = buildPeriodHtml(weekSum, b.weekLabel, groupByDay(weekList, list));
   }
   if ($("metaMonth")) {
     $("metaMonth").textContent = `${b.monthLabel} · ${monthSum.count}筆 · $${monthSum.income.toFixed(0)}`;
-    $("panelMonth").innerHTML = buildPeriodHtml(monthSum, b.monthLabel, groupByDay(monthList));
+    $("panelMonth").innerHTML = buildPeriodHtml(monthSum, b.monthLabel, groupByDay(monthList, list));
   }
 }
 
