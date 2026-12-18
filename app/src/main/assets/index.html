@@ -3394,10 +3394,10 @@ function groupByDay(list, workList = list) {
     });
 }
 
-function buildPeriodHtml(s, rangeLabel, dailyRows = []) {
+function buildPeriodHtml(s, rangeLabel, dailyRows = [], showBonus = true) {
   const netCls = s.net < 0 ? "val-neg" : (s.net > 0 ? "val-income-positive" : "");
   const lawCls = s.lawDiff > 0 ? "val-pos" : "";
-  const hasBonus = Number(s.bonus) > 0;
+  const hasBonus = showBonus && Number(s.bonus) > 0;
   const bonusBoxHtml = hasBonus
     ? `<div class="stats-period-box"><small>加成金額（獨立統計，不重複計入收入）</small><strong>${s.bonus.toFixed(2)}</strong></div>`
     : "";
@@ -3839,7 +3839,7 @@ function renderDoneDailyStats(year, month, now = new Date()) {
         <span class="stats-acc-arrow">▼</span>
       </button>
       <div class="stats-acc-panel">
-        ${buildPeriodHtml(row.summary, row.key)}
+        ${buildPeriodHtml(row.summary, row.key, [], false)}
       </div>
     </div>
   `).join("") : '<div class="muted">目前沒有每日統計</div>';
