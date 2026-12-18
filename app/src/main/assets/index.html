@@ -1127,6 +1127,21 @@ header h1 {
 .settlement-actual-input { width:100%; margin-top:5px; padding:7px 8px; font-size:14px; }
 
 
+
+.done-calendar { margin-top:8px; }
+.done-calendar-heading { text-align:center; font-size:15px; font-weight:700; padding:8px 0 12px; color:var(--text); }
+.done-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.done-calendar-weekday { text-align:center; color:var(--muted); font-size:12px; font-weight:700; padding:5px 0; }
+.done-calendar-empty { min-height:64px; }
+.done-calendar-day { min-width:0; min-height:64px; padding:5px 2px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:3px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); }
+.done-calendar-day:disabled { opacity:.32; }
+.done-calendar-day.selected { border:2px solid var(--accent); background:var(--surface-2); }
+.done-calendar-day.today .done-calendar-number { color:var(--accent); font-weight:800; }
+.done-calendar-number { font-size:13px; font-weight:700; }
+.done-calendar-count { font-size:10px; color:var(--muted); line-height:1.2; }
+.done-calendar-income { font-size:10px; font-weight:700; color:var(--text); line-height:1.2; }
+.done-calendar-detail { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+.done-calendar-detail-title { font-size:14px; font-weight:700; margin-bottom:8px; }
 </style>
 </head>
 <body>
@@ -3815,11 +3830,13 @@ function renderDoneDailyStats(year, month, now = new Date()) {
   const host = $("doneDailyStats");
   if (!host) return;
   const records = Array.isArray(state.completed) ? state.completed : [];
+  const firstDate = new Date(year, month, 1);
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const lastDay = year === now.getFullYear() && month === now.getMonth()
-    ? now.getDate() : daysInMonth;
+  const leadingBlanks = firstDate.getDay();
+  const todayKey = localYmd(now);
   const rows = [];
-  for (let day = lastDay; day >= 1; day--) {
+
+  for (let day = 1; day <= daysInMonth; day++) {
     const date = new Date(year, month, day);
     const key = localYmd(date);
     const range = getDateRangeForKey(key);
@@ -3828,34 +3845,56 @@ function renderDoneDailyStats(year, month, now = new Date()) {
       return ts >= range.start && ts <= range.end;
     });
     const summary = calcPeriodSummary(dayRecords, range.start, range.end, records);
-    const weekday = ["日","一","二","三","四","五","六"][date.getDay()];
-    rows.push({ key, label: `${month + 1}/${day}（週${weekday}）`, summary });
+    rows.push({ key, day, summary, future: key > todayKey });
   }
-  host.innerHTML = rows.length ? rows.map(row => `
-    <div class="stats-acc-item done-daily-stat-item">
-      <button type="button" class="stats-acc-btn" data-toggle-done-daily-stat="${row.key}">
-        <span>${row.label}</span>
-        <span class="stats-acc-meta">${row.summary.count} 筆 · ${row.summary.income.toFixed(0)}</span>
-        <span class="stats-acc-arrow">▼</span>
+
+  const selectedKey = host.dataset.selectedDate && rows.some(row => row.key === host.dataset.selectedDate)
+    ? host.dataset.selectedDate
+    : (rows.find(row => row.key === todayKey)?.key || rows.filter(row => !row.future).at(-1)?.key || rows[0]?.key);
+  host.dataset.selectedDate = selectedKey || "";
+
+  const selected = rows.find(row => row.key === selectedKey);
+  const weekdays = ["日","一","二","三","四","五","六"];
+  const blanks = Array.from({ length: leadingBlanks }, () => '<div class="done-calendar-empty"></div>').join("");
+  const cells = rows.map(row => {
+    const active = row.key === selectedKey;
+    return `
+      <button type="button" class="done-calendar-day${active ? " selected" : ""}${row.key === todayKey ? " today" : ""}" data-done-calendar-date="${row.key}"${row.future ? " disabled" : ""}>
+        <span class="done-calendar-number">${row.day}</span>
+        <span class="done-calendar-count">${row.future ? "" : `${row.summary.count} 單`}</span>
+        <span class="done-calendar-income">${row.future || row.summary.count === 0 ? "" : "$" + row.summary.income.toFixed(0)}</span>
       </button>
-      <div class="stats-acc-panel">
-        ${buildPeriodHtml(row.summary, row.key)}
+    `;
+  }).join("");
+
+  host.innerHTML = `
+    <div class="done-calendar">
+      <div class="done-calendar-heading">${year} 年 ${month + 1} 月</div>
+      <div class="done-calendar-grid">
+        ${weekdays.map(day => `<div class="done-calendar-weekday">${day}</div>`).join("")}
+        ${blanks}${cells}
       </div>
     </div>
-  `).join("") : '<div class="muted">目前沒有每日統計</div>';
-  if (!document.__doneDailyStatsBound) {
+    ${selected ? `
+      <div class="done-calendar-detail">
+        <div class="done-calendar-detail-title">${month + 1}/${selected.day} 每日統計</div>
+        ${buildPeriodHtml(selected.summary, selected.key)}
+      </div>
+    ` : ""}
+  `;
+
+  if (!document.__doneDailyCalendarBound) {
     document.addEventListener("click", e => {
       const target = e.target instanceof Element ? e.target : e.target?.parentElement;
-      const btn = target?.closest("[data-toggle-done-daily-stat]");
-      if (!btn) return;
-      const item = btn.closest(".done-daily-stat-item");
-      if (!item) return;
-      const opening = !item.classList.contains("open");
-      host.querySelectorAll(".done-daily-stat-item").forEach(other => {
-        other.classList.toggle("open", other === item && opening);
-      });
+      const button = target?.closest("[data-done-calendar-date]");
+      if (!button || button.disabled) return;
+      const calendarHost = $("doneDailyStats");
+      if (!calendarHost) return;
+      calendarHost.dataset.selectedDate = button.dataset.doneCalendarDate;
+      const current = new Date();
+      renderDoneDailyStats(current.getFullYear(), current.getMonth(), current);
     });
-    document.__doneDailyStatsBound = true;
+    document.__doneDailyCalendarBound = true;
   }
 }
 
