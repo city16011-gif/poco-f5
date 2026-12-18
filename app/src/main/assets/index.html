@@ -3579,12 +3579,19 @@ function startStatsBoundaryWatcher() {
 }
 
 function renderCompleted() {
-  const done = state.completed;
+  // 完成明細只顯示本機當日完成的訂單；歷史資料仍完整保留在 state.completed。
+  const todayKey = fmtYMD(Date.now());
+  const done = (Array.isArray(state.completed) ? state.completed : [])
+    .filter(x => {
+      const finishedAt = getDoneTimestamp(x);
+      return finishedAt > 0 && fmtYMD(finishedAt) === todayKey;
+    })
+    .sort((a, b) => getDoneTimestamp(b) - getDoneTimestamp(a));
   $("donePill").textContent = `${done.length} 筆`;
   $("navDoneCount").textContent = String(done.length);
 
   if (!done.length) {
-    $("doneList").innerHTML = `<div class="muted" style="margin-top:10px;">尚無完成紀錄</div>`;
+    $("doneList").innerHTML = `<div class="muted" style="margin-top:10px;">今日尚無完成紀錄</div>`;
     return;
   }
 
