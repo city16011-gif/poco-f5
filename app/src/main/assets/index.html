@@ -2470,7 +2470,31 @@ ${fallbackRaw}` : fallbackRaw;
     let bonusAmt = parseBaseBonus(raw, amt);
     let hasBonusKw = hasBonusCharKeyword(raw);
 
-    // 原生辨識已抓到金額與公里時，不額外啟動 Tesseract；加成細項仍由同一份文字解析。
+    // 若必要欄位已由原生雙引擎辨識，但加成細項不完整，保留原本小區域 Tesseract 補掃。
+    if (amt !== null && km !== null && (bonusAmt === null || !hasBonusKw)) {
+      if (!worker) {
+        const T = await ensureTesseractLoaded();
+        worker = await T.createWorker("chi_tra+eng", 1, {
+          logger: () => setStatus("補辨識加成資訊...")
+        });
+      }
+      const smallCvs = await preprocessCanvas(fileObj, {
+        yStart: 0.46,
+        yEnd: 0.78,
+        scaleBoost: 2.6,
+        contrast: 1.95
+      });
+      const smallRes = await worker.recognize(smallCvs);
+      const smallRaw = smallRes.data.text || "";
+      if (smallRaw.trim()) {
+        raw = `${raw}
+---
+${smallRaw}`;
+        if (hasBonusCharKeyword(smallRaw)) hasBonusKw = true;
+        const smallBonus = parseBaseBonus(smallRaw, amt);
+        if (smallBonus !== null) bonusAmt = smallBonus;
+      }
+    }
 
 
 
