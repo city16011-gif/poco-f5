@@ -24,12 +24,20 @@ public final class NativeOcr {
     private static final float CROP_BOTTOM_RATIO = 0.45f;
     private static final int MAX_SIDE = 960;
 
+    private static final float WHITE_CARD_BRIGHT_RATIO = 0.52f;
+    private static final float DARK_CARD_DARK_RATIO = 0.58f;
+    private static final float CARD_MIN_COVERAGE = 0.45f;
+
     private static final Pattern AMOUNT_PATTERN = Pattern.compile(
             "(?<!\\d)\\$?\\s*(\\d{2,4}(?:\\.\\d+)?)(?!\\s*(?:km|公里|公裏|min|分鐘|分钟))",
             Pattern.CASE_INSENSITIVE
     );
     private static final Pattern KM_PATTERN = Pattern.compile(
             "(\\d+(?:\\.\\d+)?)\\s*(?:公里|公裏|km)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern STACK_OR_CASH_PATTERN = Pattern.compile(
+            "(?:夾單|疊單|收取現金|現金|\\+)",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -49,51 +57,51 @@ public final class NativeOcr {
                 });
     }
 
-    // Automatic screenshots must visually match the white/black Uber offer card first.
-    // Manual image recognition continues to use recognize() without this filter.
+    // Automatic screenshots are filtered by the white/black offer-card region.
+    // Manual image recognition remains unfiltered.
     public void recognizeAuto(Bitmap source, Executor callbackExecutor, Callback callback) {
-        if (!isWhiteOrBlackOfferCard(source)) {
-            callback.onComplete("");
-            return;
-        }
-        recognize(source, callbackExecutor, callback);
+        recognizeInternal(source, callbackExecutor, callback, true);
     }
 
-    private boolean isWhiteOrBlackOfferCard(Bitmap source) {
-        if (source == null || source.isRecycled()) return false;
-        int width = source.getWidth();
-        int height = source.getHeight();
+    public void recognize(Bitmap source, Executor callbackExecutor, Callback callback) {
+        recognizeInternal(source, callbackExecutor, callback, false);
+    }
+
+    private boolean isOrderCardRegion(Bitmap cropped) {
+        if (cropped == null || cropped.isRecycled()) return false;
+        int width = cropped.getWidth();
+        int height = cropped.getHeight();
         if (width < 20 || height < 20) return false;
 
-        int left = width / 10;
-        int right = width - left;
-        int top = Math.round(height * 0.55f);
-        int bottom = Math.round(height * 0.95f);
         int total = 0;
         int white = 0;
         int black = 0;
+        int stepX = Math.max(1, width / 120);
+        int stepY = Math.max(1, height / 100);
 
-        for (int y = top; y < bottom; y += Math.max(1, height / 180)) {
-            for (int x = left; x < right; x += Math.max(1, width / 120)) {
-                int pixel = source.getPixel(x, y);
-                int r = android.graphics.Color.red(pixel);
-                int g = android.graphics.Color.green(pixel);
-                int b = android.graphics.Color.blue(pixel);
-                int luminance = (299 * r + 587 * g + 114 * b) / 1000;
-                int spread = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
-
-                if (spread < 45 && luminance >= 215) white++;
-                if (spread < 55 && luminance <= 48) black++;
+        for (int y = 0; y < height; y += stepY) {
+            for (int x = 0; x < width; x += stepX) {
+                int pixel = cropped.getPixel(x, y);
+                int red = android.graphics.Color.red(pixel);
+                int green = android.graphics.Color.green(pixel);
+                int blue = android.graphics.Color.blue(pixel);
+                int brightness = (red + green + blue) / 3;
+                if (brightness >= 215) white++;
+                if (brightness <= 48) black++;
                 total++;
             }
         }
 
         if (total == 0) return false;
-        // The offer card occupies a substantial part of the lower screenshot area.
-        return white >= total * 0.28 || black >= total * 0.38;
+        float whiteRatio = (float) white / total;
+        float darkRatio = (float) black / total;
+        return (whiteRatio >= WHITE_CARD_BRIGHT_RATIO
+                || darkRatio >= DARK_CARD_DARK_RATIO)
+                && Math.max(whiteRatio, darkRatio) >= CARD_MIN_COVERAGE;
     }
 
-    public void recognize(Bitmap source, Executor callbackExecutor, Callback callback) {
+    private void recognizeInternal(Bitmap source, Executor callbackExecutor,
+                                   Callback callback, boolean filterOrderCard) {
         if (source == null || source.isRecycled()) {
             callback.onComplete("");
             return;
@@ -113,6 +121,12 @@ public final class NativeOcr {
                     Math.round(height * CROP_BOTTOM_RATIO)));
             int cropTop = Math.max(0, height - cropHeight);
             cropped = Bitmap.createBitmap(source, 0, cropTop, width, cropHeight);
+
+            if (filterOrderCard && !isOrderCardRegion(cropped)) {
+                if (!cropped.isRecycled()) cropped.recycle();
+                callback.onComplete("");
+                return;
+            }
 
             int longest = Math.max(cropped.getWidth(), cropped.getHeight());
             if (longest > MAX_SIDE) {
@@ -155,8 +169,10 @@ public final class NativeOcr {
 
     private boolean hasRequiredFields(String text) {
         if (text == null || text.trim().isEmpty()) return false;
-        return AMOUNT_PATTERN.matcher(text).find()
-                && KM_PATTERN.matcher(text).find();
+        boolean hasAmount = AMOUNT_PATTERN.matcher(text).find();
+        boolean hasKm = KM_PATTERN.matcher(text).find();
+        boolean hasOrderCue = STACK_OR_CASH_PATTERN.matcher(text).find();
+        return (hasAmount && hasKm) || (hasAmount && hasOrderCue);
     }
 
     private void runSecondRecognizer(
