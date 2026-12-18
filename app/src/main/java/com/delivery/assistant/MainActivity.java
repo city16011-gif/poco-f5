@@ -246,7 +246,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
                 super.onChange(selfChange, uri);
-                long generation = beginOcrSession();
+                long generation = activeOcrSessionId.get();
                 ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri, generation));
             }
         };
@@ -306,10 +306,12 @@ public class MainActivity extends AppCompatActivity {
             if (id == null || seenScreenshotIds.contains(id)) return;
             seenScreenshotIds.add(id);
 
+            // Start a new session only after identifying a new screenshot, not for every MediaStore notification.
+            long ocrSessionId = beginOcrSession();
             Uri imageUri = Uri.withAppendedPath(collection, id);
             String dataUrl = uriToDataUrl(resolver, imageUri);
-            if (dataUrl != null && generation == activeOcrSessionId.get()) {
-                pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", generation);
+            if (dataUrl != null && ocrSessionId == activeOcrSessionId.get()) {
+                pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId);
             }
         } catch (Exception ignored) {
         }
