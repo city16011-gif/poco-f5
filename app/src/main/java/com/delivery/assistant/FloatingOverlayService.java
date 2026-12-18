@@ -244,7 +244,8 @@ public class FloatingOverlayService extends Service {
         header.setMinimumHeight(dp(64));
 
         title = new TextView(this);
-        title.setText("懸浮");
+        title.setText("");
+        title.setVisibility(View.GONE);
         title.setGravity(Gravity.CENTER);
         title.setTextColor(Color.WHITE);
         title.setTextSize(14);
