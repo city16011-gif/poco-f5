@@ -1161,11 +1161,6 @@ header h1 {
 
 
 
-      <div class="row" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);">
-        <button type="button" class="ghost small" data-action="gps-mark-origin">GPS 記起點</button>
-        <button type="button" class="ghost small" data-action="gps-calc-km">GPS 算公里並填入</button>
-        <span id="gpsStatus" class="muted">GPS 尚未定位</span>
-      </div>
 
 
     </div>
@@ -1342,93 +1337,6 @@ const $ = id => {
 };
 const uid = (p = "id") => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
-
-let gpsOrigin = null;
-let gpsLatest = null;
-
-function setGpsStatus(msg) {
-  if ($("gpsStatus")) $("gpsStatus").textContent = msg;
-}
-
-function haversineKm(a, b) {
-  if (!a || !b) return 0;
-  const R = 6371;
-  const toRad = d => (d * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLon = toRad(b.lng - a.lng);
-  const lat1 = toRad(a.lat);
-  const lat2 = toRad(b.lat);
-  const h =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-}
-
-function getCurrentPositionOnce() {
-  return new Promise((resolve, reject) => {
-    if (!("geolocation" in navigator)) {
-      reject(new Error("此瀏覽器不支援 GPS 定位"));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        resolve({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          acc: Math.round(pos.coords.accuracy || 0),
-          ts: Date.now()
-        });
-      },
-      err => {
-        const map = {
-          1: "定位權限被拒絕，請至瀏覽器設定開啟",
-          2: "無法取得 GPS 訊號",
-          3: "GPS 定位逾時，請稍後再試"
-        };
-        reject(new Error(map[err.code] || err.message || "定位失敗"));
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 }
-    );
-  });
-}
-
-async function markGpsOrigin() {
-  setGpsStatus("正在取得起點 GPS...");
-  try {
-    const pt = await getCurrentPositionOnce();
-    gpsOrigin = pt;
-    gpsLatest = pt;
-    setGpsStatus(`已記起點（精準度 ±${pt.acc}m）`);
-  } catch (err) {
-    setGpsStatus("起點定位失敗：" + err.message);
-  }
-}
-
-async function calcGpsKmAndFill() {
-  if (!gpsOrigin) {
-    setGpsStatus("尚未記起點，正在先記起點...");
-    try {
-      const pt = await getCurrentPositionOnce();
-      gpsOrigin = pt;
-      gpsLatest = pt;
-      setGpsStatus(`已記錄起點（±${pt.acc}m），移動後再按一次算公里`);
-    } catch (err) {
-      setGpsStatus("定位失敗：" + err.message);
-    }
-    return;
-  }
-  setGpsStatus("正在取得目前 GPS 並計算公里...");
-  try {
-    const pt = await getCurrentPositionOnce();
-    gpsLatest = pt;
-    const km = Number(haversineKm(gpsOrigin, pt).toFixed(2));
-    const displayKm = km > 0 ? Math.max(0.1, Number(km.toFixed(1))) : 0.1;
-    if ($("kmInput")) $("kmInput").value = displayKm;
-    setGpsStatus(`GPS 直線距離約 ${displayKm} km（精準度 ±${pt.acc}m），已填入公里欄位`);
-  } catch (err) {
-    setGpsStatus("算公里失敗：" + err.message);
-  }
-}
 
 function setStatus(msg) {
   $("statusText").textContent = msg;
@@ -2874,7 +2782,6 @@ function recordDone(item, now, kind, stackGroupId = null) {
   const waitSec = p ? secDiff(item.start, p) : dur;
   const rideSec = p ? secDiff(p, now) : 0;
   const seq = getNextCompletedSeq();
-  const gpsKm = (gpsOrigin && gpsLatest) ? Number(haversineKm(gpsOrigin, gpsLatest).toFixed(2)) : null;
   const bonusNum = Number(item.bonus);
   const validBonus = Number.isFinite(bonusNum) && bonusNum > 0 ? bonusNum : null;
   state.completed.unshift({
@@ -2901,7 +2808,6 @@ function recordDone(item, now, kind, stackGroupId = null) {
     stackGroupId,
     lawRefAmt: stackGroupId ? 0 : calcLawDiffBySec(item.amount, dur, item.minutes).refAmt,
     lawDiff: stackGroupId ? 0 : calcLawDiffBySec(item.amount, dur, item.minutes).diff,
-    gpsKm
   });
 }
 
@@ -3836,8 +3742,6 @@ function handleAction(el) {
   else if (act === "merge-selected") mergeSelected();
   else if (act === "clear-selection") clearSelection();
   else if (act === "swap-addr") swapAddresses();
-  else if (act === "gps-mark-origin") markGpsOrigin();
-  else if (act === "gps-calc-km") calcGpsKmAndFill();
   else if (act === "auto-crop-preview") autoCropNow();
   else if (act === "pick-image") triggerPickImage(el.getAttribute("data-as-stack") === "1");
   else if (act === "run-ocr") runOCR(el.getAttribute("data-as-stack") === "1");
