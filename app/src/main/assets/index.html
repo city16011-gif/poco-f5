@@ -1081,29 +1081,32 @@ header h1 {
 .stats-acc-meta { font-size:12px; font-weight:600; color:var(--muted); margin-left:auto; margin-right:8px; }
 .stats-acc-arrow { font-size:12px; color:#60a5fa; transition:transform .2s ease; }
 .stats-acc-item.open .stats-acc-arrow { transform:rotate(180deg); }
-.stats-acc-panel { display:none; box-sizing:border-box; padding:10px; border-top:1px solid var(--line); background:rgba(11,15,23,.45); max-height:min(56vh,520px); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; }
-.stats-acc-item.open .stats-acc-panel { display:block; }
+.stats-acc-panel {
+  display:none;
+  box-sizing:border-box;
+  padding:10px;
+  border-top:1px solid var(--line);
+  background:rgba(11,15,23,.45);
+}
+.stats-acc-item.open > .stats-acc-panel { display:block; }
+.stats-acc-btn { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
 
-/* 完成明細：週區域不建立巢狀捲動，訂單明細由日期面板捲動 */
+/* 完成明細：每週只有一個垂直捲動區，避免週與日期面板搶觸控 */
 .done-week-item > .stats-acc-panel {
-  max-height: none;
-  overflow: visible;
-  overscroll-behavior: auto;
+  max-height:min(62vh,560px);
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-gutter:stable;
+  touch-action:pan-y;
 }
-
 .done-day-item > .stats-acc-panel {
-  max-height: min(56vh,520px);
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-gutter: stable;
-  touch-action: pan-y;
+  max-height:none;
+  overflow:visible;
+  touch-action:pan-y;
 }
-
-.done-day-item.outside-month > .stats-acc-btn {
-  opacity: .55;
-}
+.done-day-item.outside-month > .stats-acc-btn { opacity:.55; }
 .stats-period-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .stats-period-box { background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-width:0; }
 .stats-period-box small { display:block; font-size:12px; line-height:1.3; color:var(--muted); }
@@ -3780,7 +3783,7 @@ function renderCompletedOrderCard(x, idx, total) {
 function localYmd(dateOrMs) {
   let value = dateOrMs;
   if (value instanceof Date) {
-    // keep Date instance as-is
+    // 使用手機本地時區，不轉 UTC。
   } else if (typeof value === "number" && value > 0 && value < 1000000000000) {
     value *= 1000;
   }
@@ -3800,6 +3803,10 @@ function renderCompleted() {
   const month = now.getMonth();
   const todayKey = localYmd(now);
   const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+
+  const firstOfMonth = new Date(year, month, 1);
+  const lastOfMonth = new Date(year, month + 1, 0);
+  const daysInMonth = lastOfMonth.getDate();
 
   const monthRecords = (Array.isArray(state.completed) ? state.completed : [])
     .filter(x => {
@@ -3827,43 +3834,37 @@ function renderCompleted() {
     return Number.isFinite(n) ? n : 0;
   };
 
-  // 從本月 1 號所在週的週一開始，完整顯示到月底所在週的週日。
-  // 跨月日期只補齊週曆，不納入本月訂單統計。
-  const firstOfMonth = new Date(year, month, 1);
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const firstMondayOffset = (firstOfMonth.getDay() + 6) % 7;
-  const calendarStart = new Date(year, month, 1 - firstMondayOffset);
-
-  // 固定以 7 天為一週，直接依日期序號產生，確保月底 29/30/31 日不會漏列。
-  const totalCalendarDays = Math.ceil((firstMondayOffset + daysInMonth) / 7) * 7;
+  // 從本月 1 號所在週的週一開始，直到月底所在週的週日。
+  // 以日期逐日遞增，月底 29、30、31 日都會明確產生。
+  const calendarStart = new Date(year, month, 1 - ((firstOfMonth.getDay() + 6) % 7));
+  const calendarEnd = new Date(year, month, daysInMonth + (6 - ((lastOfMonth.getDay() + 6) % 7)));
   const allDays = [];
 
-  for (let offset = 0; offset < totalCalendarDays; offset++) {
-    const d = new Date(
-      calendarStart.getFullYear(),
-      calendarStart.getMonth(),
-      calendarStart.getDate() + offset
-    );
-    const key = localYmd(d);
-    const inMonth = d.getFullYear() === year && d.getMonth() === month;
+  for (
+    const d = new Date(calendarStart.getFullYear(), calendarStart.getMonth(), calendarStart.getDate());
+    d <= calendarEnd;
+    d.setDate(d.getDate() + 1)
+  ) {
+    const dateObj = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const key = localYmd(dateObj);
+    const inMonth = dateObj.getFullYear() === year && dateObj.getMonth() === month;
     const records = inMonth ? (byDay.get(key) || []) : [];
     const amount = records.reduce((sum, x) => sum + pickAmount(x), 0);
-    const weekday = ["日", "一", "二", "三", "四", "五", "六"][d.getDay()];
-    const monthTag = inMonth ? "" : (d < firstOfMonth ? " · 上月" : " · 下月");
+    const weekday = ["日", "一", "二", "三", "四", "五", "六"][dateObj.getDay()];
+    const monthTag = inMonth ? "" : (dateObj < firstOfMonth ? " · 上月" : " · 下月");
 
     allDays.push({
       key,
-      dateObj: d,
-      mondayIdx: (d.getDay() + 6) % 7,
+      dateObj,
       inMonth,
-      label: `${d.getMonth() + 1}/${d.getDate()}（${weekday}）${monthTag}`,
+      label: `${dateObj.getMonth() + 1}/${dateObj.getDate()}（${weekday}）${monthTag}`,
       records,
       amount
     });
   }
 
   const weeks = [];
-  for (let i = 0; i < totalCalendarDays; i += 7) {
+  for (let i = 0; i < allDays.length; i += 7) {
     weeks.push(allDays.slice(i, i + 7));
   }
 
@@ -3888,7 +3889,7 @@ function renderCompleted() {
 
   $("doneList").innerHTML = `
     <div class="muted" style="margin:4px 0 10px;">
-      ${year}年${month + 1}月｜每週完整顯示週一至週日，跨月日期不計入本月訂單
+      ${year}年${month + 1}月｜每週完整顯示週一至週日（含月底 31 日），跨月日期不計入本月訂單
     </div>
     <div class="stats-accordion done-month-accordion">
       ${weekModels.map(week => `
@@ -3944,6 +3945,7 @@ function renderCompleted() {
     document.__doneAccordionBound = true;
   }
 }
+
 function csvCell(v) {
   const s = String(v ?? "");
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
