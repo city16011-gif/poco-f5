@@ -1371,7 +1371,6 @@ let state = {
 let currentPage = "home";
 let filterMode = "all";
 let selectedIds = new Set();
-let worker = null;
 let fileObj = null;
 let previewUrl = null;
 let busyOCR = false;
@@ -1404,18 +1403,6 @@ function setStatus(msg) {
 window.addEventListener("error", e => {
   setStatus("錯誤：" + (e.message || e.filename || "未知錯誤"));
 });
-
-function ensureTesseractLoaded() {
-  if (window.Tesseract) return Promise.resolve(window.Tesseract);
-  return new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-    s.async = true;
-    s.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error("Tesseract 未初始化"));
-    s.onerror = () => reject(new Error("無法載入辨識元件"));
-    document.head.appendChild(s);
-  });
-}
 
 function saveState() {
   try {
@@ -2485,62 +2472,16 @@ async function runOCR(asStack = false, nativeOcrText = null) {
   busyOCR = true;
   
   try {
-    // 原生雙引擎先辨識：Latin 優先，缺金額或公里時由中文引擎補掃。
-    // 只有原生辨識仍缺必要欄位時，才啟用原本 Tesseract 作為最後備援。
-    let raw = String(nativeOcrText || "").trim();
-    let amt = parseAmount(raw);
-    let km = parseKM(raw);
-    if (amt === null || km === null) {
-      if (!worker) {
-        const T = await ensureTesseractLoaded();
-        worker = await T.createWorker("chi_tra+eng", 1, {
-          logger: () => {
-            setStatus(pendingStackAfterOCR ? "辨識中（完成後加入夾疊單）..." : "辨識中...");
-          }
-        });
-      }
-      const cropOpts = currentCropBox
-        ? { yStart: currentCropBox.yStart, yEnd: currentCropBox.yEnd, scaleBoost: 1.8, contrast: 1.65 }
-        : { yStart: 0.45, yEnd: 0.95, scaleBoost: 1.8, contrast: 1.65 };
-      const cvs = await preprocessCanvas(fileObj, cropOpts);
-      const res = await worker.recognize(cvs);
-      const fallbackRaw = res.data.text || "";
-      raw = raw ? `${raw}
----
-${fallbackRaw}` : fallbackRaw;
-      amt = parseAmount(raw);
-      km = parseKM(raw);
+    // 僅使用 Android 原生端傳入的 OCR 結果；網頁端 Tesseract 已停用。
+    const raw = String(nativeOcrText || "").trim();
+    if (!raw) {
+      setStatus("尚未取得原生 OCR 辨識結果");
+      return;
     }
-    let bonusAmt = parseBaseBonus(raw, amt);
-    let hasBonusKw = hasBonusCharKeyword(raw);
-
-    // 若必要欄位已由原生雙引擎辨識，但加成細項不完整，保留原本小區域 Tesseract 補掃。
-    if (amt !== null && km !== null && (bonusAmt === null || !hasBonusKw)) {
-      if (!worker) {
-        const T = await ensureTesseractLoaded();
-        worker = await T.createWorker("chi_tra+eng", 1, {
-          logger: () => setStatus("補辨識加成資訊...")
-        });
-      }
-      const smallCvs = await preprocessCanvas(fileObj, {
-        yStart: 0.46,
-        yEnd: 0.78,
-        scaleBoost: 2.6,
-        contrast: 1.95
-      });
-      const smallRes = await worker.recognize(smallCvs);
-      const smallRaw = smallRes.data.text || "";
-      if (smallRaw.trim()) {
-        raw = `${raw}
----
-${smallRaw}`;
-        if (hasBonusCharKeyword(smallRaw)) hasBonusKw = true;
-        const smallBonus = parseBaseBonus(smallRaw, amt);
-        if (smallBonus !== null) bonusAmt = smallBonus;
-      }
-    }
-
-
+    const amt = parseAmount(raw);
+    const km = parseKM(raw);
+    const bonusAmt = parseBaseBonus(raw, amt);
+    const hasBonusKw = hasBonusCharKeyword(raw);
 
     const parsedMins = parseMinutes(raw);
     const mins = parsedMins ?? null;
@@ -2562,7 +2503,7 @@ ${smallRaw}`;
 
 
     const explicitStackIntent = Boolean(asStack || pendingStackAfterOCR);
-    const detectedPlus = explicitStackIntent ? (hasStackPlusSign(raw) || detectCanvasPlusSign(cvs)) : false;
+    const detectedPlus = explicitStackIntent ? (hasStackPlusSign(raw) || (typeof cvs !== "undefined" && detectCanvasPlusSign(cvs))) : false;
     const useStack = explicitStackIntent;
 
     if (amt !== null && km !== null) {
