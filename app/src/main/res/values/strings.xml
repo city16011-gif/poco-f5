@@ -1,4 +1,3 @@
 <resources>
     <string name="app_name">外送助手</string>
-    <string name="accessibility_uber_capture_description">僅偵測目前前景 APP 是否為 Uber Eats 外送員 APP，以限制自動截圖辨識來源。</string>
 </resources>
