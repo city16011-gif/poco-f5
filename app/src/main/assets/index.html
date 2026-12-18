@@ -3043,13 +3043,9 @@ function cancelSub(stackId, subId) {
     const stkIdx = state.active.findIndex(x => x.id === stackId);
     if (stkIdx >= 0) {
       state.active[stkIdx] = {
-        id: onlyLeft.id,
+        ...onlyLeft,
         type: "single",
-        amount: onlyLeft.amount,
-        km: onlyLeft.km,
-        minutes: onlyLeft.minutes,
         cash: Number(onlyLeft.cash || 0),
-        start: onlyLeft.start,
         pickedAt: onlyLeft.pickedAt || null
       };
     }
