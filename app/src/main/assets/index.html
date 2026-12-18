@@ -2571,9 +2571,9 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       if (!autoMode) setStatus("尚未取得原生 OCR 辨識結果");
       return;
     }
-    // 優先辨識金額與公里數；金額成功但公里數漏辨識時，仍建立訂單並允許補填。
-    const amt = parseAmount(raw);
+    // 先辨識公里數，再辨識金額；兩項辨識完成後才判斷是否建立訂單。
     const km = parseKM(raw);
+    const amt = parseAmount(raw);
     if (amt === null) {
       if (!autoMode) setStatus("金額未辨識，未建立訂單");
       return;
