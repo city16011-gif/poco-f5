@@ -2944,8 +2944,15 @@ function clearOCRPreviewOnDeliver(statusMsg = null) {
     previewUrl = null;
   }
   if ($("fileInput")) $("fileInput").value = "";
-  if ($("amountInput")) $("amountInput").value = "";
-  if ($("kmInput")) $("kmInput").value = "";
+  if ($("amountInput")) {
+    $("amountInput").value = "";
+    $("amountInput").placeholder = "等待讀取";
+  }
+  if ($("kmInput")) {
+    $("kmInput").value = "";
+    setKmInputState(false);
+    $("kmInput").placeholder = "等待讀取";
+  }
   if ($("minInput")) $("minInput").value = "";
   setBonusFieldState(null, false);
   setCashFieldVisible(false);
@@ -2994,6 +3001,7 @@ function deliverSub(stackId, subId) {
     state.active = state.active.filter(x => x.id !== stackId);
     clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（夾疊子單 $${sub.amount} / ${sub.km} km / ${fmtHMS(rec.durationSec)}），整組已送達`);
   } else {
+    clearOCRPreviewOnDeliver();
     saveState();
     renderAll();
     if (nextRemaining) {
