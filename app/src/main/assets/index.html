@@ -3553,7 +3553,7 @@ function renderLawSettlementStats(records, nowMs = Date.now()) {
       ? Number(payments[period.key]) : null;
     const error = entered == null || !Number.isFinite(entered) ? null : entered - appDiff;
     const errorClass = error == null || error === 0 ? "" : (error > 0 ? "val-income-positive" : "val-neg");
-    const endDate = period.endInclusive;
+    const endDate = period.endExclusive;
     const status = period.isCurrent ? "計算中" : "已結算";
     return `
       <div class="stats-settlement-period">
