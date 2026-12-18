@@ -327,7 +327,7 @@ public class MainActivity extends AppCompatActivity {
         }
         if (bitmap == null) return;
         final Bitmap source = bitmap;
-        nativeOcr.recognizeAuto(source, ocrCallbackExecutor, rawText -> {
+        nativeOcr.recognize(source, ocrCallbackExecutor, rawText -> {
             if (!source.isRecycled()) source.recycle();
             // Non-offer screenshots (or OCR misses) must never enter the WebView preview.
             if (rawText == null || rawText.trim().isEmpty()) return;
