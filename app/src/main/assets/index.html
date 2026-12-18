@@ -4187,11 +4187,11 @@ function monthKey(year, monthIndex) {
   return `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
 }
 
-function buildMonthArchivePayload(year, month, list) {
+function buildMonthArchivePayload(year, month, list, allRecords = list) {
   const ym = `${year}-${String(month).padStart(2, "0")}`;
   const start = new Date(year, month - 1, 1).getTime();
   const end = new Date(year, month, 1).getTime() - 1;
-  const summary = calcPeriodSummary(list, start, end);
+  const summary = calcPeriodSummary(list, start, end, allRecords);
   const now = new Date();
   const crossYear = year !== now.getFullYear();
   const fileName = `${ym}${crossYear ? "_跨年度" : ""}_月統計.json`;
@@ -4202,7 +4202,7 @@ function buildMonthArchivePayload(year, month, list) {
       crossYear,
       archivedAt: now.toISOString(),
       summary,
-      daily: groupByDay(list),
+      daily: groupByDay(list, allRecords),
       records: list
     }, null, 2)
   };
@@ -4213,9 +4213,9 @@ function showInAppArchiveNotice(message) {
   if (target) target.textContent = message;
 }
 
-function saveOneMonthlyArchive(year, month, records) {
+function saveOneMonthlyArchive(year, month, records, allRecords = records) {
   if (!records.length) return true;
-  const { fileName, payload } = buildMonthArchivePayload(year, month, records);
+  const { fileName, payload } = buildMonthArchivePayload(year, month, records, allRecords);
   if (window.AndroidBridge && typeof window.AndroidBridge.saveMonthlyArchive === "function") {
     const result = String(window.AndroidBridge.saveMonthlyArchive(fileName, payload) || "");
     if (!result || result.startsWith("儲存失敗")) {
@@ -4270,7 +4270,7 @@ function checkAndArchivePreviousMonth() {
       const ts = getDoneTimestamp(r);
       return ts >= start && ts < end;
     });
-    if (!saveOneMonthlyArchive(year, month, monthRecords)) {
+    if (!saveOneMonthlyArchive(year, month, monthRecords, list)) {
       localStorage.setItem(ARCHIVE_MONTH_KEY, monthKey(year, month - 1));
       return;
     }
