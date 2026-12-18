@@ -352,7 +352,51 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void recognizeManualImage(String dataUrl, String requestId) {
+        if (dataUrl == null || requestId == null) {
+            deliverManualOcrResult(requestId, "");
+            return;
+        }
+        ioExecutor.execute(() -> {
+            Bitmap bitmap = null;
+            try {
+                int comma = dataUrl.indexOf(',');
+                if (comma < 0) throw new IllegalArgumentException("Invalid image data");
+                byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+                bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            } catch (Exception ignored) {
+            }
+            if (bitmap == null) {
+                deliverManualOcrResult(requestId, "");
+                return;
+            }
+            final Bitmap source = bitmap;
+            nativeOcr.recognize(source, ocrCallbackExecutor, rawText -> {
+                if (!source.isRecycled()) source.recycle();
+                deliverManualOcrResult(requestId, rawText);
+            });
+        });
+    }
+
+    private void deliverManualOcrResult(String requestId, String rawText) {
+        mainHandler.post(() -> {
+            if (webView == null || requestId == null) return;
+            String safeId = org.json.JSONObject.quote(requestId);
+            String safeText = org.json.JSONObject.quote(rawText == null ? "" : rawText);
+            webView.evaluateJavascript(
+                    "if (typeof window.handleManualNativeOcr === 'function') {" +
+                    "window.handleManualNativeOcr(" + safeId + "," + safeText + ");}",
+                    null
+            );
+        });
+    }
+
     public class NativeBridge {
+        @JavascriptInterface
+        public void recognizeManualImage(String dataUrl, String requestId) {
+            MainActivity.this.recognizeManualImage(dataUrl, requestId);
+        }
+
         @JavascriptInterface
         public void updateOverlay(String payload) {
             if (FloatingOverlayService.updateIfRunning(payload)) return;
