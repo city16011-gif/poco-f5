@@ -31,7 +31,7 @@ public final class NativeOcr {
     );
 
     private static final Pattern KM_PATTERN = Pattern.compile(
-            "(\\d+(?:\\.\\d+)?)\\s*(?:公里|公裏|km)(?![A-Za-z])",
+            "(\\d+(?:[.,·．]\\d+)?)\\s*\\n?\\s*(?:公里|公裏|公理|公厘|km|ｋｍ)",
             Pattern.CASE_INSENSITIVE
     );
 
