@@ -3562,11 +3562,11 @@ function renderPeriodStats() {
   }
   if ($("metaWeek")) {
     $("metaWeek").textContent = `${b.weekLabel} · ${week.summary.count}筆 · $${week.summary.income.toFixed(0)}`;
-    $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel, week.rows.reverse());
+    $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel);
   }
   if ($("metaMonth")) {
     $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 · ${month.summary.income.toFixed(0)}`;
-    $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel, month.rows.reverse());
+    $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel);
   }
   renderLawSettlementStats(list, nowMs);
 }
