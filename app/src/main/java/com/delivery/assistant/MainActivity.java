@@ -318,23 +318,19 @@ public class MainActivity extends AppCompatActivity {
     private void pushScreenshotToWebView(String dataUrl, String fileName) {
         if (dataUrl == null) return;
         int comma = dataUrl.indexOf(',');
-        if (comma < 0) {
-            deliverScreenshotToWebView(dataUrl, fileName, "");
-            return;
-        }
+        if (comma < 0) return;
         Bitmap bitmap = null;
         try {
             byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
             bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
         } catch (Exception ignored) {
         }
-        if (bitmap == null) {
-            deliverScreenshotToWebView(dataUrl, fileName, "");
-            return;
-        }
+        if (bitmap == null) return;
         final Bitmap source = bitmap;
         nativeOcr.recognizeAuto(source, ocrCallbackExecutor, rawText -> {
             if (!source.isRecycled()) source.recycle();
+            // Non-offer screenshots (or OCR misses) must never enter the WebView preview.
+            if (rawText == null || rawText.trim().isEmpty()) return;
             deliverScreenshotToWebView(dataUrl, fileName, rawText);
         });
     }
