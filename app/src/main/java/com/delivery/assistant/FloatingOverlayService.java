@@ -6,12 +6,17 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -39,12 +44,31 @@ public class FloatingOverlayService extends Service {
         FloatingOverlayService service = runningInstance;
         if (service != null) {
             service.handler.post(() -> {
-                if (service.root != null) {
-                    service.root.setVisibility(visible ? View.GONE : View.VISIBLE);
+                if (service.root == null) return;
+                if (visible) {
+                    service.root.setVisibility(View.GONE);
+                } else {
+                    service.refreshScreenMetrics();
+                    if (service.ordersDirty || service.payloadDirty) {
+                        if (service.expanded) {
+                            service.renderOverlay();
+                        } else {
+                            service.applyBallQuickState(service.latestPayload);
+                        }
+                    }
+                    service.root.setVisibility(View.VISIBLE);
+                    service.syncWindowLayoutIfNeeded();
                 }
             });
         }
     }
+
+    public static void flashCountNow(int countValue, boolean hasStack, boolean hasCash) {
+        FloatingOverlayService service = runningInstance;
+        if (service == null) return;
+        service.handler.post(() -> service.applyImmediateCount(countValue, hasStack, hasCash));
+    }
+
     private static final String CHANNEL_ID = "delivery_overlay_channel";
     private static final int NOTIFICATION_ID = 5505;
     public static final String EXTRA_PAYLOAD = "overlay_payload";
@@ -61,8 +85,17 @@ public class FloatingOverlayService extends Service {
     private TextView panelStackBadge;
     private boolean expanded = false;
     private boolean foregroundStarted = false;
+    private boolean ordersDirty = false;
+    private boolean payloadDirty = false;
+    private int lastAppliedExpanded = -1;
+    private int cachedScreenW = 0;
+    private int cachedScreenH = 0;
+
+    private GradientDrawable cachedBallBg;
+    private GradientDrawable cachedPanelBg;
+    private Boolean lastBallHasStack = null;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
-    // Coalesce touch MOVE events to one WindowManager update per display frame.
     private boolean dragUpdatePosted = false;
     private int pendingDragX;
     private int pendingDragY;
@@ -73,6 +106,7 @@ public class FloatingOverlayService extends Service {
         windowParams.y = pendingDragY;
         try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
     };
+
     private final List<TimerLabel> timerLabels = new ArrayList<>();
     private final Map<String, TextView> lawDiffViews = new HashMap<>();
     private final Object payloadLock = new Object();
@@ -105,7 +139,9 @@ public class FloatingOverlayService extends Service {
         }
 
         void setMaxHeightPx(int heightPx) {
-            maxHeightPx = Math.max(1, heightPx);
+            int next = Math.max(1, heightPx);
+            if (maxHeightPx == next) return;
+            maxHeightPx = next;
             requestLayout();
         }
 
@@ -143,6 +179,7 @@ public class FloatingOverlayService extends Service {
     }
 
     private void applyDynamicPayload(String raw) {
+        if (appVisible || !expanded) return;
         try {
             JSONObject data = new JSONObject(raw == null ? "{}" : raw);
             JSONArray updates = data.optJSONArray("lawDiffs");
@@ -153,7 +190,10 @@ public class FloatingOverlayService extends Service {
                 String key = item.optString("key", "");
                 TextView view = lawDiffViews.get(key);
                 if (view != null) {
-                    view.setText("專法差額 " + item.optString("value", "待計算"));
+                    String nextText = "專法差額 " + item.optString("value", "待計算");
+                    if (!nextText.contentEquals(view.getText())) {
+                        view.setText(nextText);
+                    }
                 }
             }
         } catch (Exception ignored) {
@@ -163,7 +203,131 @@ public class FloatingOverlayService extends Service {
     private void applyPayload(String raw) {
         try { latestPayload = new JSONObject(raw == null ? "{}" : raw); }
         catch (Exception ignored) { latestPayload = new JSONObject(); }
-        renderOverlay();
+        payloadDirty = true;
+        ordersDirty = true;
+
+        if (appVisible) return;
+
+        applyBallQuickState(latestPayload);
+        if (expanded) {
+            renderOverlay();
+        }
+    }
+
+    private void applyImmediateCount(int countValue, boolean hasStack, boolean hasCash) {
+        if (root == null) {
+            createOverlay();
+            if (root == null) return;
+        }
+        appVisible = false;
+        refreshScreenMetrics();
+
+        if (panelStackBadge != null) {
+            int badgeVis = hasStack ? View.VISIBLE : View.GONE;
+            if (panelStackBadge.getVisibility() != badgeVis) {
+                panelStackBadge.setVisibility(badgeVis);
+            }
+        }
+        if (title != null) {
+            String label = hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : "");
+            if (!label.contentEquals(title.getText())) {
+                title.setText(label);
+            }
+            int titleVis = label.isEmpty() ? View.GONE : View.VISIBLE;
+            if (title.getVisibility() != titleVis) {
+                title.setVisibility(titleVis);
+            }
+        }
+        applyBallStyle(hasStack);
+
+        String countStr = countValue + "單";
+        if (count != null && !countStr.contentEquals(count.getText())) {
+            count.setText(countStr);
+        }
+        if (!expanded && header != null && header.getVisibility() != View.VISIBLE) {
+            header.setVisibility(View.VISIBLE);
+        }
+        if (root.getVisibility() != View.VISIBLE) {
+            root.setVisibility(View.VISIBLE);
+        }
+        ordersDirty = true;
+        syncWindowLayoutIfNeeded();
+    }
+
+    private void applyBallQuickState(JSONObject data) {
+        if (root == null || header == null || count == null) return;
+        int n = data.optInt("count", 0);
+        boolean hasStack = data.optBoolean("hasStack", false);
+        boolean hasCash = data.optBoolean("hasCash", false);
+
+        if (panelStackBadge != null) {
+            int badgeVis = hasStack ? View.VISIBLE : View.GONE;
+            if (panelStackBadge.getVisibility() != badgeVis) {
+                panelStackBadge.setVisibility(badgeVis);
+            }
+        }
+        if (title != null) {
+            String label = hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : "");
+            if (!label.contentEquals(title.getText())) {
+                title.setText(label);
+            }
+            int titleVis = label.isEmpty() ? View.GONE : View.VISIBLE;
+            if (title.getVisibility() != titleVis) {
+                title.setVisibility(titleVis);
+            }
+        }
+        applyBallStyle(hasStack);
+
+        String countStr = n + "單";
+        if (!countStr.contentEquals(count.getText())) {
+            count.setText(countStr);
+        }
+        if (!expanded && root.getVisibility() != View.VISIBLE) {
+            root.setVisibility(View.VISIBLE);
+        }
+        syncWindowLayoutIfNeeded();
+    }
+
+    private void applyBallStyle(boolean hasStack) {
+        if (header == null) return;
+        if (cachedBallBg == null) {
+            cachedBallBg = new GradientDrawable();
+            cachedBallBg.setCornerRadius(dp(999));
+            header.setBackground(cachedBallBg);
+        }
+        if (lastBallHasStack != null && lastBallHasStack == hasStack) return;
+        lastBallHasStack = hasStack;
+        cachedBallBg.setColor(hasStack ? Color.rgb(146, 64, 14) : Color.rgb(47, 128, 237));
+        cachedBallBg.setStroke(dp(2), hasStack
+                ? Color.rgb(251, 191, 36)
+                : Color.argb(71, 255, 255, 255));
+    }
+
+    private GradientDrawable getPanelBg() {
+        if (cachedPanelBg == null) {
+            cachedPanelBg = new GradientDrawable();
+            cachedPanelBg.setColor(Color.rgb(19, 27, 41));
+            cachedPanelBg.setCornerRadius(dp(12));
+            cachedPanelBg.setStroke(dp(1), Color.rgb(59, 82, 117));
+        }
+        return cachedPanelBg;
+    }
+
+    private void refreshScreenMetrics() {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        cachedScreenW = dm.widthPixels;
+        cachedScreenH = dm.heightPixels;
+    }
+
+    private void syncWindowLayoutIfNeeded() {
+        if (root == null || windowManager == null || windowParams == null) return;
+        int desiredW = expanded ? dp(328) : WindowManager.LayoutParams.WRAP_CONTENT;
+        int desiredH = expanded ? WindowManager.LayoutParams.WRAP_CONTENT : dp(64);
+        if (windowParams.width != desiredW || windowParams.height != desiredH) {
+            windowParams.width = desiredW;
+            windowParams.height = desiredH;
+            try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
+        }
     }
 
     @Override
@@ -171,10 +335,11 @@ public class FloatingOverlayService extends Service {
         super.onCreate();
         runningInstance = this;
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        refreshScreenMetrics();
         createNotificationChannel();
         startForegroundCompat();
         createOverlay();
-        handler.post(timerTicker);
+        handler.postDelayed(timerTicker, 1000);
     }
 
     @Override
@@ -223,7 +388,7 @@ public class FloatingOverlayService extends Service {
     }
 
     private void createOverlay() {
-        if (root != null || !android.provider.Settings.canDrawOverlays(this)) return;
+        if (root != null || !Settings.canDrawOverlays(this)) return;
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -233,13 +398,8 @@ public class FloatingOverlayService extends Service {
         header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setGravity(Gravity.CENTER);
-        header.setPadding(dp(10), dp(0), dp(10), dp(0));
-        android.graphics.drawable.GradientDrawable ballBackground =
-                new android.graphics.drawable.GradientDrawable();
-        ballBackground.setColor(Color.rgb(47, 128, 237));
-        ballBackground.setCornerRadius(dp(999));
-        ballBackground.setStroke(dp(2), Color.argb(71, 255, 255, 255));
-        header.setBackground(ballBackground);
+        header.setPadding(dp(10), 0, dp(10), 0);
+        applyBallStyle(false);
         header.setMinimumWidth(dp(66));
         header.setMinimumHeight(dp(64));
 
@@ -249,7 +409,7 @@ public class FloatingOverlayService extends Service {
         title.setGravity(Gravity.CENTER);
         title.setTextColor(Color.WHITE);
         title.setTextSize(14);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setTypeface(null, Typeface.BOLD);
         header.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         count = new TextView(this);
@@ -257,7 +417,7 @@ public class FloatingOverlayService extends Service {
         count.setGravity(Gravity.CENTER);
         count.setTextColor(Color.WHITE);
         count.setTextSize(14);
-        count.setTypeface(null, android.graphics.Typeface.BOLD);
+        count.setTypeface(null, Typeface.BOLD);
         header.addView(count, new LinearLayout.LayoutParams(-1, -2));
         root.addView(header, new LinearLayout.LayoutParams(-2, dp(64)));
 
@@ -269,11 +429,13 @@ public class FloatingOverlayService extends Service {
         panelTitle.setText("迷你懸浮卡片");
         panelTitle.setTextColor(Color.WHITE);
         panelTitle.setTextSize(14);
-        panelTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        panelTitle.setTypeface(null, Typeface.BOLD);
         panelHeader.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1));
-        // 展開時整張懸浮卡片皆可拖曳；按鈕由各自 click listener 處理。
-        panelHeader.setOnTouchListener(createCardDragTouchListener());
-        root.setOnTouchListener(createCardDragTouchListener());
+
+        View.OnTouchListener dragListener = createCardDragTouchListener();
+        panelHeader.setOnTouchListener(dragListener);
+        root.setOnTouchListener(dragListener);
+
         panelStackBadge = makeBadge("夾疊", Color.rgb(146, 64, 14));
         panelHeader.addView(panelStackBadge, new LinearLayout.LayoutParams(-2, -2));
         Button addOne = makeButton("+單", Color.rgb(35, 48, 68));
@@ -283,7 +445,7 @@ public class FloatingOverlayService extends Service {
         LinearLayout.LayoutParams collapseLp = new LinearLayout.LayoutParams(dp(52), dp(32));
         collapseLp.leftMargin = dp(4);
         panelHeader.addView(collapse, collapseLp);
-        collapse.setOnClickListener(v -> { expanded = false; updateExpandedState(); });
+        collapse.setOnClickListener(v -> { expanded = false; updateExpandedState(true); });
         root.addView(panelHeader, new LinearLayout.LayoutParams(dp(328), -2));
         panelHeader.setVisibility(View.GONE);
 
@@ -293,22 +455,25 @@ public class FloatingOverlayService extends Service {
         content.setPadding(dp(10), dp(2), dp(10), dp(10));
         scroll.setFillViewport(true);
         scroll.addView(content);
-        // 卡片內容區也可拖曳；觸控手勢由整張懸浮卡共用的拖曳處理器接手。
-        scroll.setOnTouchListener(createCardDragTouchListener());
-        content.setOnTouchListener(createCardDragTouchListener());
-        root.addView(scroll, new LinearLayout.LayoutParams(dp(328), dp(1)));
+        scroll.setOnTouchListener(dragListener);
+        content.setOnTouchListener(dragListener);
+        root.addView(scroll, new LinearLayout.LayoutParams(dp(328), 1));
         scroll.setVisibility(View.GONE);
 
         header.setOnTouchListener(new View.OnTouchListener() {
             private float downX, downY;
             private int startX, startY;
             private boolean moved;
+
             @Override public boolean onTouch(View v, MotionEvent event) {
                 if (windowParams == null) return false;
-                switch (event.getAction()) {
+                switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        downX = event.getRawX(); downY = event.getRawY();
-                        startX = windowParams.x; startY = windowParams.y;
+                        refreshScreenMetrics();
+                        downX = event.getRawX();
+                        downY = event.getRawY();
+                        startX = windowParams.x;
+                        startY = windowParams.y;
                         moved = false;
                         return true;
                     case MotionEvent.ACTION_MOVE:
@@ -316,9 +481,11 @@ public class FloatingOverlayService extends Service {
                         float dy = event.getRawY() - downY;
                         if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
                         if (moved) {
+                            int maxX = Math.max(0, cachedScreenW - dp(66));
+                            int maxY = Math.max(0, cachedScreenH - dp(64));
                             scheduleDragUpdate(
-                                    Math.max(0, startX + Math.round(dx)),
-                                    Math.max(0, startY + Math.round(dy)));
+                                    Math.max(0, Math.min(maxX, startX + Math.round(dx))),
+                                    Math.max(0, Math.min(maxY, startY + Math.round(dy))));
                             return true;
                         }
                         return false;
@@ -326,10 +493,13 @@ public class FloatingOverlayService extends Service {
                         flushPendingDrag();
                         if (!moved) {
                             expanded = !expanded;
-                            updateExpandedState();
+                            updateExpandedState(true);
                         }
+                        moved = false;
                         return true;
                     case MotionEvent.ACTION_CANCEL:
+                        flushPendingDrag();
+                        moved = false;
                         return true;
                 }
                 return false;
@@ -337,7 +507,7 @@ public class FloatingOverlayService extends Service {
         });
 
         windowParams = new WindowManager.LayoutParams(
-                -2, dp(64),
+                WindowManager.LayoutParams.WRAP_CONTENT, dp(64),
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                         ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                         : WindowManager.LayoutParams.TYPE_PHONE,
@@ -346,12 +516,12 @@ public class FloatingOverlayService extends Service {
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
         windowParams.gravity = Gravity.TOP | Gravity.LEFT;
-        windowParams.x = Math.max(0, getResources().getDisplayMetrics().widthPixels - dp(78));
+        windowParams.x = Math.max(0, cachedScreenW - dp(78));
         windowParams.y = dp(180);
         try {
             windowManager.addView(root, windowParams);
             root.setVisibility(appVisible ? View.GONE : View.VISIBLE);
-            renderOverlay();
+            applyBallQuickState(latestPayload);
         } catch (Exception e) {
             root = null;
             stopSelf();
@@ -366,8 +536,9 @@ public class FloatingOverlayService extends Service {
 
             @Override public boolean onTouch(View v, MotionEvent event) {
                 if (windowParams == null || !expanded) return false;
-                switch (event.getAction()) {
+                switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
+                        refreshScreenMetrics();
                         downX = event.getRawX();
                         downY = event.getRawY();
                         startX = windowParams.x;
@@ -380,13 +551,11 @@ public class FloatingOverlayService extends Service {
                         if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
                         if (moved) {
                             int cardWidth = root != null && root.getWidth() > 0
-                                    ? root.getWidth() : windowParams.width;
+                                    ? root.getWidth() : dp(328);
                             int cardHeight = root != null && root.getHeight() > 0
-                                    ? root.getHeight() : windowParams.height;
-                            int maxX = Math.max(0, getResources().getDisplayMetrics().widthPixels
-                                    - cardWidth);
-                            int maxY = Math.max(0, getResources().getDisplayMetrics().heightPixels
-                                    - cardHeight);
+                                    ? root.getHeight() : dp(240);
+                            int maxX = Math.max(0, cachedScreenW - cardWidth);
+                            int maxY = Math.max(0, cachedScreenH - cardHeight);
                             scheduleDragUpdate(
                                     Math.max(0, Math.min(maxX, startX + Math.round(dx))),
                                     Math.max(0, Math.min(maxY, startY + Math.round(dy))));
@@ -395,6 +564,7 @@ public class FloatingOverlayService extends Service {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         flushPendingDrag();
+                        moved = false;
                         return true;
                 }
                 return false;
@@ -416,34 +586,39 @@ public class FloatingOverlayService extends Service {
         applyPendingDrag.run();
     }
 
-    private void updateExpandedState() {
+    private void updateExpandedState(boolean forceLayoutSync) {
         if (root == null || scroll == null || windowParams == null) return;
+        if (expanded && ordersDirty && !appVisible) {
+            renderOverlay();
+            return;
+        }
+        int nextState = expanded ? 1 : 0;
         header.setVisibility(expanded ? View.GONE : View.VISIBLE);
         panelHeader.setVisibility(expanded ? View.VISIBLE : View.GONE);
         scroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        count.setText(countText(expanded));
+
         LinearLayout.LayoutParams scrollParams = (LinearLayout.LayoutParams) scroll.getLayoutParams();
-        int screenHeightDp = Math.round(getResources().getDisplayMetrics().heightPixels
-                / getResources().getDisplayMetrics().density);
+        int screenHeightDp = Math.round(cachedScreenH / getResources().getDisplayMetrics().density);
         int panelMaxHeightDp = Math.max(120, Math.round(screenHeightDp * 0.64f) - 54);
         ((MaxHeightScrollView) scroll).setMaxHeightPx(dp(panelMaxHeightDp));
-        scrollParams.height = expanded ? WindowManager.LayoutParams.WRAP_CONTENT : 1;
-        scroll.setLayoutParams(scrollParams);
-        android.graphics.drawable.GradientDrawable panelBg = new android.graphics.drawable.GradientDrawable();
-        panelBg.setColor(Color.rgb(19, 27, 41));
-        panelBg.setCornerRadius(dp(12));
-        panelBg.setStroke(dp(1), Color.rgb(59, 82, 117));
-        root.setBackground(expanded ? panelBg : null);
-        root.setPadding(expanded ? dp(1) : 0, expanded ? dp(1) : 0,
-                expanded ? dp(1) : 0, expanded ? dp(1) : 0);
-        windowParams.width = expanded ? dp(328) : Math.max(dp(66), header.getMeasuredWidth());
-        windowParams.height = expanded ? WindowManager.LayoutParams.WRAP_CONTENT : dp(64);
-        try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
-    }
+        int desiredScrollH = expanded ? WindowManager.LayoutParams.WRAP_CONTENT : 1;
+        if (scrollParams.height != desiredScrollH) {
+            scrollParams.height = desiredScrollH;
+            scroll.setLayoutParams(scrollParams);
+        }
 
-    private String countText(boolean showArrow) {
-        int n = latestPayload.optInt("count", 0);
-        return n + "單";
+        if (lastAppliedExpanded != nextState) {
+            lastAppliedExpanded = nextState;
+            root.setBackground(expanded ? getPanelBg() : null);
+            int pad = expanded ? dp(1) : 0;
+            root.setPadding(pad, pad, pad, pad);
+            forceLayoutSync = true;
+        }
+        if (forceLayoutSync) {
+            windowParams.width = expanded ? dp(328) : WindowManager.LayoutParams.WRAP_CONTENT;
+            windowParams.height = expanded ? WindowManager.LayoutParams.WRAP_CONTENT : dp(64);
+            try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
+        }
     }
 
     private void renderOverlay() {
@@ -451,20 +626,13 @@ public class FloatingOverlayService extends Service {
             createOverlay();
             if (root == null) return;
         }
+        applyBallQuickState(latestPayload);
+        if (!expanded || appVisible) {
+            ordersDirty = true;
+            return;
+        }
+
         JSONArray orders = latestPayload.optJSONArray("orders");
-        int n = latestPayload.optInt("count", 0);
-        boolean hasStack = latestPayload.optBoolean("hasStack", false);
-        boolean hasCash = latestPayload.optBoolean("hasCash", false);
-        panelStackBadge.setVisibility(hasStack ? View.VISIBLE : View.GONE);
-        title.setText(hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : ""));
-        title.setVisibility((hasStack || hasCash) ? View.VISIBLE : View.GONE);
-        android.graphics.drawable.GradientDrawable ballBackground =
-                new android.graphics.drawable.GradientDrawable();
-        ballBackground.setColor(hasStack ? Color.rgb(146, 64, 14) : Color.rgb(47, 128, 237));
-        ballBackground.setCornerRadius(dp(999));
-        ballBackground.setStroke(dp(2), hasStack ? Color.rgb(251, 191, 36) : Color.argb(71, 255, 255, 255));
-        header.setBackground(ballBackground);
-        count.setText(countText(expanded));
         timerLabels.clear();
         lawDiffViews.clear();
         content.removeAllViews();
@@ -477,27 +645,30 @@ public class FloatingOverlayService extends Service {
             empty.setPadding(dp(6), dp(10), dp(6), dp(10));
             content.addView(empty);
         } else {
+            View.OnTouchListener cardDrag = createCardDragTouchListener();
             for (int i = 0; i < orders.length(); i++) {
                 JSONObject order = orders.optJSONObject(i);
                 if (order == null) continue;
-                addOrder(order);
+                addOrder(order, cardDrag);
             }
         }
-        updateExpandedState();
+        ordersDirty = false;
+        payloadDirty = false;
+        updateExpandedState(true);
     }
 
-    private void addOrder(JSONObject order) {
+    private void addOrder(JSONObject order, View.OnTouchListener cardDrag) {
         String type = order.optString("type", "single");
         String id = order.optString("id", "");
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(9), dp(8), dp(9), dp(8));
-        android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
+        GradientDrawable cardBg = new GradientDrawable();
         cardBg.setColor(Color.rgb(35, 46, 64));
         cardBg.setCornerRadius(dp(9));
         cardBg.setStroke(dp(1), Color.rgb(59, 82, 117));
         card.setBackground(cardBg);
-        card.setOnTouchListener(createCardDragTouchListener());
+        card.setOnTouchListener(cardDrag);
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         cardLp.topMargin = dp(5);
         content.addView(card, cardLp);
@@ -508,7 +679,7 @@ public class FloatingOverlayService extends Service {
                 : "$" + order.optString("amount", "0") + " · " + order.optString("km", "0") + "km");
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(13);
-        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        heading.setTypeface(null, Typeface.BOLD);
         card.addView(heading);
 
         addTimer(card, order.optLong("start", 0L));
@@ -593,7 +764,7 @@ public class FloatingOverlayService extends Service {
         badge.setTextColor(Color.WHITE);
         badge.setTextSize(11);
         badge.setPadding(dp(6), dp(2), dp(6), dp(2));
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        GradientDrawable bg = new GradientDrawable();
         bg.setColor(color);
         bg.setCornerRadius(dp(10));
         badge.setBackground(bg);
@@ -607,7 +778,7 @@ public class FloatingOverlayService extends Service {
         TextView timer = new TextView(this);
         timer.setTextColor(Color.WHITE);
         timer.setTextSize(18);
-        timer.setTypeface(null, android.graphics.Typeface.BOLD);
+        timer.setTypeface(null, Typeface.BOLD);
         parent.addView(timer);
         timerLabels.add(new TimerLabel(timer, start));
         updateTimer(timer, start);
@@ -616,7 +787,10 @@ public class FloatingOverlayService extends Service {
     private void updateTimer(TextView view, long start) {
         long sec = Math.max(0, (System.currentTimeMillis() - start) / 1000L);
         long h = sec / 3600, m = (sec % 3600) / 60, s = sec % 60;
-        view.setText(String.format(Locale.getDefault(), "%02d:%02d:%02d", h, m, s));
+        String next = String.format(Locale.getDefault(), "%02d:%02d:%02d", h, m, s);
+        if (!next.contentEquals(view.getText())) {
+            view.setText(next);
+        }
     }
 
     private void addActionRow(LinearLayout parent,
