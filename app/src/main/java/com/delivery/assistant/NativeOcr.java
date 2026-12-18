@@ -17,11 +17,12 @@ public final class NativeOcr {
         void onComplete(String rawText);
     }
 
-    private static final float CROP_BOTTOM_RATIO = 0.50f;
+    private static final float CROP_BOTTOM_RATIO = 0.60f;
     private static final int MAX_SIDE = 960;
 
-    // 只留小白單門檻（已放寬）
+    // 亮底（小白單）與暗底（夜間模式／小黑單）門檻
     private static final float WHITE_CARD_BRIGHT_RATIO = 0.35f;
+    private static final float DARK_CARD_DARK_RATIO = 0.35f;
 
     private static final Pattern AMOUNT_PATTERN = Pattern.compile(
             "(?<!\\d)\\$?\\s*(\\d{2,4}(?:\\.\\d+)?)(?!\\s*(?:km|公里|公裏|min|分鐘|分钟))",
@@ -29,7 +30,7 @@ public final class NativeOcr {
     );
 
     private static final Pattern KM_PATTERN = Pattern.compile(
-            "(\\d+(?:\\.\\d+)?)\\s*(?:公里|公裏|km)(?![A-Za-z])",
+            "(\\d+(?:\\.\\d+)?)\\s*(?:公里|公裏|km)\\b",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -76,7 +77,7 @@ public final class NativeOcr {
 
             cropped = Bitmap.createBitmap(source, 0, cropTop, width, cropHeight);
 
-            if (!isWhiteOrderCardRegion(cropped)) {
+            if (!isOrderCardRegion(cropped)) {
                 if (!cropped.isRecycled()) cropped.recycle();
                 callback.onComplete("");
                 return;
@@ -114,7 +115,7 @@ public final class NativeOcr {
                         runSecondRecognizer(image, callbackExecutor, callback, cropped, target, ""));
     }
 
-    private boolean isWhiteOrderCardRegion(Bitmap bmp) {
+    private boolean isOrderCardRegion(Bitmap bmp) {
         if (bmp == null || bmp.isRecycled()) return false;
 
         int w = bmp.getWidth();
@@ -124,8 +125,9 @@ public final class NativeOcr {
 
         int total = 0;
         int brightCount = 0;
+        int darkCount = 0;
 
-        int startY = Math.round(h * 0.15f);
+        int startY = Math.round(h * 0.10f);
         int endY = Math.round(h * 0.92f);
 
         for (int y = startY; y < endY; y += stepY) {
@@ -136,11 +138,17 @@ public final class NativeOcr {
                         + 0.114f * Color.blue(pixel);
                 total++;
                 if (lum >= 195f) brightCount++;
+                if (lum <= 75f) darkCount++;
             }
         }
 
         if (total == 0) return false;
-        return ((float) brightCount / total) >= WHITE_CARD_BRIGHT_RATIO;
+
+        float brightRatio = (float) brightCount / total;
+        float darkRatio = (float) darkCount / total;
+
+        return brightRatio >= WHITE_CARD_BRIGHT_RATIO
+                || darkRatio >= DARK_CARD_DARK_RATIO;
     }
 
     private boolean hasRequiredFields(String text) {
