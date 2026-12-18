@@ -4,6 +4,8 @@ import android.Manifest;
 import android.content.ContentResolver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
@@ -37,6 +39,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executor;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -46,6 +49,8 @@ public class MainActivity extends AppCompatActivity {
     private ContentObserver screenshotObserver;
     private final Set<String> seenScreenshotIds = new HashSet<>();
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+    private final NativeOcr nativeOcr = new NativeOcr();
+    private final Executor ocrCallbackExecutor = command -> mainHandler.post(command);
     private final NativeOcr nativeOcr = new NativeOcr();
     private final Executor ocrCallbackExecutor = command -> mainHandler.post(command);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -149,6 +154,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         overlayHost = this;
         activityCreatedAtSec = System.currentTimeMillis() / 1000L;
+        nativeOcr.warmup(ocrCallbackExecutor);
         nativeOcr.warmup(ocrCallbackExecutor);
 
         webView = new WebView(this);
@@ -431,6 +437,7 @@ public class MainActivity extends AppCompatActivity {
             screenshotObserver = null;
         }
         ioExecutor.shutdownNow();
+        nativeOcr.close();
         nativeOcr.close();
         if (overlayHost == this) overlayHost = null;
         super.onDestroy();
