@@ -49,6 +49,50 @@ public final class NativeOcr {
                 });
     }
 
+    // Automatic screenshots must visually match the white/black Uber offer card first.
+    // Manual image recognition continues to use recognize() without this filter.
+    public void recognizeAuto(Bitmap source, Executor callbackExecutor, Callback callback) {
+        if (!isWhiteOrBlackOfferCard(source)) {
+            callback.onComplete("");
+            return;
+        }
+        recognize(source, callbackExecutor, callback);
+    }
+
+    private boolean isWhiteOrBlackOfferCard(Bitmap source) {
+        if (source == null || source.isRecycled()) return false;
+        int width = source.getWidth();
+        int height = source.getHeight();
+        if (width < 20 || height < 20) return false;
+
+        int left = width / 10;
+        int right = width - left;
+        int top = Math.round(height * 0.55f);
+        int bottom = Math.round(height * 0.95f);
+        int total = 0;
+        int white = 0;
+        int black = 0;
+
+        for (int y = top; y < bottom; y += Math.max(1, height / 180)) {
+            for (int x = left; x < right; x += Math.max(1, width / 120)) {
+                int pixel = source.getPixel(x, y);
+                int r = android.graphics.Color.red(pixel);
+                int g = android.graphics.Color.green(pixel);
+                int b = android.graphics.Color.blue(pixel);
+                int luminance = (299 * r + 587 * g + 114 * b) / 1000;
+                int spread = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+
+                if (spread < 45 && luminance >= 215) white++;
+                if (spread < 55 && luminance <= 48) black++;
+                total++;
+            }
+        }
+
+        if (total == 0) return false;
+        // The offer card occupies a substantial part of the lower screenshot area.
+        return white >= total * 0.28 || black >= total * 0.38;
+    }
+
     public void recognize(Bitmap source, Executor callbackExecutor, Callback callback) {
         if (source == null || source.isRecycled()) {
             callback.onComplete("");
