@@ -2872,6 +2872,8 @@ function recordDone(item, now, kind, stackGroupId = null) {
 function clearOCRPreviewOnDeliver(statusMsg = null) {
   fileObj = null;
   currentCropBox = null;
+  lastCapturedPreviewDataUrl = null;
+  activeStackPreviewIdx = 0;
   if (previewUrl) {
     try { URL.revokeObjectURL(previewUrl); } catch (_) {}
     previewUrl = null;
@@ -2892,6 +2894,7 @@ function clearOCRPreviewOnDeliver(statusMsg = null) {
     $("previewBox").replaceChildren();
     $("previewBox").textContent = "尚未選擇圖片";
   }
+  if ($("stackImgCaption")) $("stackImgCaption").textContent = "";
 
   if (statusMsg) setStatus(statusMsg);
 }
