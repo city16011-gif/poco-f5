@@ -333,7 +333,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         final Bitmap source = bitmap;
-        nativeOcr.recognize(source, ocrCallbackExecutor, rawText -> {
+        nativeOcr.recognizeAuto(source, ocrCallbackExecutor, rawText -> {
             if (!source.isRecycled()) source.recycle();
             deliverScreenshotToWebView(dataUrl, fileName, rawText);
         });
