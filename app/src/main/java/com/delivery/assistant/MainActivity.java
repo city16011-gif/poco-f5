@@ -2,6 +2,8 @@ package com.delivery.assistant;
 
 import android.Manifest;
 import android.content.ContentResolver;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
@@ -34,6 +36,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Executor;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -43,6 +46,8 @@ public class MainActivity extends AppCompatActivity {
     private ContentObserver screenshotObserver;
     private final Set<String> seenScreenshotIds = new HashSet<>();
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+    private final NativeOcr nativeOcr = new NativeOcr();
+    private final Executor ocrCallbackExecutor = command -> mainHandler.post(command);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private long activityCreatedAtSec = 0L;
 
@@ -144,6 +149,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         overlayHost = this;
         activityCreatedAtSec = System.currentTimeMillis() / 1000L;
+        nativeOcr.warmup(ocrCallbackExecutor);
 
         webView = new WebView(this);
         webView.setBackgroundColor(0xFF0B0F17);
@@ -310,12 +316,38 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void pushScreenshotToWebView(String dataUrl, String fileName) {
+        if (dataUrl == null) return;
+        int comma = dataUrl.indexOf(',');
+        if (comma < 0) {
+            deliverScreenshotToWebView(dataUrl, fileName, "");
+            return;
+        }
+        Bitmap bitmap = null;
+        try {
+            byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+            bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (Exception ignored) {
+        }
+        if (bitmap == null) {
+            deliverScreenshotToWebView(dataUrl, fileName, "");
+            return;
+        }
+        final Bitmap source = bitmap;
+        nativeOcr.recognize(source, ocrCallbackExecutor, rawText -> {
+            if (!source.isRecycled()) source.recycle();
+            deliverScreenshotToWebView(dataUrl, fileName, rawText);
+        });
+    }
+
+    private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText) {
         mainHandler.post(() -> {
             if (webView == null) return;
-            String safeName = fileName.replace("\\", "\\\\").replace("'", "\\'");
+            String safeName = org.json.JSONObject.quote(fileName == null ? "screenshot.png" : fileName);
+            String safeData = org.json.JSONObject.quote(dataUrl);
+            String safeOcr = org.json.JSONObject.quote(nativeOcrText == null ? "" : nativeOcrText);
             String js = "if (typeof window.handleAutoScreenshot === 'function') {" +
-                    "  window.handleAutoScreenshot('" + dataUrl + "', { fileName: '" + safeName + "' });" +
-                    "}";
+                    "window.handleAutoScreenshot(" + safeData + ", { fileName: " + safeName +
+                    ", nativeOcrText: " + safeOcr + " });}";
             webView.evaluateJavascript(js, null);
         });
     }
@@ -399,6 +431,7 @@ public class MainActivity extends AppCompatActivity {
             screenshotObserver = null;
         }
         ioExecutor.shutdownNow();
+        nativeOcr.close();
         if (overlayHost == this) overlayHost = null;
         super.onDestroy();
     }
