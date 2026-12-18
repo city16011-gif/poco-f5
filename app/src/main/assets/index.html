@@ -3289,7 +3289,7 @@ function renderStackTab() {
 
 function fmtMD(ms) {
   const d = new Date(ms);
-  return \`\${d.getMonth() + 1}/\${d.getDate()}\`;
+  return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
 function fmtYMD(ms) {
@@ -3297,7 +3297,7 @@ function fmtYMD(ms) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
-  return \`\${y}-\${m}-\${day}\`;
+  return `${y}-${m}-${day}`;
 }
 
 function getPeriodBounds(nowMs = Date.now()) {
@@ -3313,9 +3313,9 @@ function getPeriodBounds(nowMs = Date.now()) {
   const endOfMonth = new Date(y, m + 1, 1).getTime() - 1;
   return {
     startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth,
-    dayLabel: \`\${m + 1}/\${d}\`,
-    weekLabel: \`\${fmtMD(startOfWeek)} - \${fmtMD(endOfWeek)}\`,
-    monthLabel: \`\${y}/\${m + 1}\`
+    dayLabel: `${m + 1}/${d}`,
+    weekLabel: `${fmtMD(startOfWeek)} - ${fmtMD(endOfWeek)}`,
+    monthLabel: `${y}/${m + 1}`
   };
 }
 
@@ -3370,7 +3370,7 @@ function formatWorkDuration(sec) {
   const s = Math.max(0, Math.floor(sec || 0));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  return \`\${h}小時\${String(m).padStart(2, "0")}分\`;
+  return `${h}小時${String(m).padStart(2, "0")}分`;
 }
 
 function calcPeriodSummary(list, rangeStart = -Infinity, rangeEnd = Infinity) {
@@ -3409,29 +3409,29 @@ function groupByDay(list) {
 function buildPeriodHtml(s, rangeLabel, dailyRows = []) {
   const netCls = s.net < 0 ? "val-neg" : "val-pos";
   const lawCls = s.lawDiff < 0 ? "val-neg" : "val-pos";
-  const breakdownHtml = dailyRows.length ? \`
+  const breakdownHtml = dailyRows.length ? `
     <div class="stats-breakdown">
-      \${dailyRows.map(row => \`
+      ${dailyRows.map(row => `
         <div class="stats-breakdown-row">
-          <span class="stats-breakdown-date">\${row.dateKey}</span>
-          <span class="stats-breakdown-val">\${row.sum.count}筆 · 收入 $\${row.sum.income.toFixed(2)} · 小費 $\${row.sum.tip.toFixed(2)} · 淨 $\${row.sum.net.toFixed(2)} · 差額 $\${row.sum.lawDiff.toFixed(2)}</span>
+          <span class="stats-breakdown-date">${row.dateKey}</span>
+          <span class="stats-breakdown-val">${row.sum.count}筆 · 收入 $${row.sum.income.toFixed(2)} · 小費 $${row.sum.tip.toFixed(2)} · 淨 $${row.sum.net.toFixed(2)} · 差額 $${row.sum.lawDiff.toFixed(2)}</span>
         </div>
-      \`).join("")}
-    </div>\` : "";
-  return \`
-    <div class="stats-period-range">區間：\${rangeLabel}</div>
+      `).join("")}
+    </div>` : "";
+  return `
+    <div class="stats-period-range">區間：${rangeLabel}</div>
     <div class="stats-period-grid">
-      <div class="stats-period-box"><small>完成單量</small><strong>\${s.count} 筆</strong></div>
-      <div class="stats-period-box"><small>完成金額（收入）</small><strong>$\${s.income.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>獎勵金</small><strong>$\${s.bonus.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>小費合計</small><strong>$\${s.tip.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>收取現金</small><strong>$\${s.cash.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>實際收入 - 現金（總額）</small><strong class="\${netCls}">$\${s.net.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>專法差額合計</small><strong class="\${lawCls}">+$\${s.lawDiff.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>\${formatWorkDuration(s.workSec)}</strong></div>
+      <div class="stats-period-box"><small>完成單量</small><strong>${s.count} 筆</strong></div>
+      <div class="stats-period-box"><small>完成金額（收入）</small><strong>$${s.income.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>獎勵金</small><strong>$${s.bonus.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>小費合計</small><strong>$${s.tip.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>收取現金</small><strong>$${s.cash.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>實際收入 - 現金（總額）</small><strong class="${netCls}">$${s.net.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+$${s.lawDiff.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>${formatWorkDuration(s.workSec)}</strong></div>
     </div>
-    \${breakdownHtml}
-  \`;
+    ${breakdownHtml}
+  `;
 }
 
 function renderPeriodStats() {
@@ -3445,15 +3445,15 @@ function renderPeriodStats() {
   const monthSum = calcPeriodSummary(monthList, b.startOfMonth, b.endOfMonth);
 
   if ($("metaDay")) {
-    $("metaDay").textContent = \`\${b.dayLabel} · \${daySum.count}筆 · $\${daySum.income.toFixed(0)}\`;
+    $("metaDay").textContent = `${b.dayLabel} · ${daySum.count}筆 · $${daySum.income.toFixed(0)}`;
     $("panelDay").innerHTML = buildPeriodHtml(daySum, b.dayLabel);
   }
   if ($("metaWeek")) {
-    $("metaWeek").textContent = \`\${b.weekLabel} · \${weekSum.count}筆 · $\${weekSum.income.toFixed(0)}\`;
+    $("metaWeek").textContent = `${b.weekLabel} · ${weekSum.count}筆 · $${weekSum.income.toFixed(0)}`;
     $("panelWeek").innerHTML = buildPeriodHtml(weekSum, b.weekLabel, groupByDay(weekList));
   }
   if ($("metaMonth")) {
-    $("metaMonth").textContent = \`\${b.monthLabel} · \${monthSum.count}筆 · $\${monthSum.income.toFixed(0)}\`;
+    $("metaMonth").textContent = `${b.monthLabel} · ${monthSum.count}筆 · $${monthSum.income.toFixed(0)}`;
     $("panelMonth").innerHTML = buildPeriodHtml(monthSum, b.monthLabel, groupByDay(monthList));
   }
 }
@@ -4181,17 +4181,17 @@ window.addEventListener("orientationchange", lockPortraitOrientation);
 const ARCHIVE_MONTH_KEY = "deliveryAssistantLastArchiveMonth";
 
 function monthKey(year, monthIndex) {
-  return \`\${year}-\${String(monthIndex + 1).padStart(2, "0")}\`;
+  return `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
 }
 
 function buildMonthArchivePayload(year, month, list) {
-  const ym = \`\${year}-\${String(month).padStart(2, "0")}\`;
+  const ym = `${year}-${String(month).padStart(2, "0")}`;
   const start = new Date(year, month - 1, 1).getTime();
   const end = new Date(year, month, 1).getTime() - 1;
   const summary = calcPeriodSummary(list, start, end);
   const now = new Date();
   const crossYear = year !== now.getFullYear();
-  const fileName = \`\${ym}\${crossYear ? "_跨年度" : ""}_月統計.json\`;
+  const fileName = `${ym}${crossYear ? "_跨年度" : ""}_月統計.json`;
   return {
     fileName,
     payload: JSON.stringify({
@@ -4216,10 +4216,10 @@ function saveOneMonthlyArchive(year, month, records) {
   if (window.AndroidBridge && typeof window.AndroidBridge.saveMonthlyArchive === "function") {
     const result = String(window.AndroidBridge.saveMonthlyArchive(fileName, payload) || "");
     if (!result || result.startsWith("儲存失敗")) {
-      showInAppArchiveNotice(\`月統計歸檔失敗：\${fileName}（\${result || "未取得儲存路徑"}），下次開啟會重試\`);
+      showInAppArchiveNotice(`月統計歸檔失敗：${fileName}（${result || "未取得儲存路徑"}），下次開啟會重試`);
       return false;
     }
-    showInAppArchiveNotice(\`已自動儲存 \${fileName}（位置：\${result}）\`);
+    showInAppArchiveNotice(`已自動儲存 ${fileName}（位置：${result}）`);
     return true;
   }
   try {
@@ -4232,10 +4232,10 @@ function saveOneMonthlyArchive(year, month, records) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showInAppArchiveNotice(\`已產生月統計檔案：\${fileName}\`);
+    showInAppArchiveNotice(`已產生月統計檔案：${fileName}`);
     return true;
   } catch (err) {
-    showInAppArchiveNotice(\`月統計歸檔失敗：\${fileName}（\${err.message || err}）\`);
+    showInAppArchiveNotice(`月統計歸檔失敗：${fileName}（${err.message || err}）`);
     return false;
   }
 }
