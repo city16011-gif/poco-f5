@@ -2533,12 +2533,11 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false) {
     const prevCashNum = Number($("cashInput") ? $("cashInput").value : 0) || 0;
     if (detectedCashPay) {
       setCashFieldVisible(true, false);
-    } else if (prevCashNum <= 0) {
-      setCashFieldVisible(false, false);
     }
 
     $("amountInput").value = amt ?? "";
     $("kmInput").value = km ?? "";
+    applyOrderState({ amount: amt ?? 0, km: km ?? "", isStacked: Boolean(asStack || pendingStackAfterOCR) });
     $("minInput").value = mins ?? "";
     setBonusFieldState(bonusAmt, hasBonusKw);
 
