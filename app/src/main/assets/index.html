@@ -1072,6 +1072,30 @@ header h1 {
   padding: 8px 11px;
 }
 
+
+/* 今日／週／月統計折疊區塊 */
+.stats-accordion { display:flex; flex-direction:column; gap:8px; }
+.stats-acc-item { background:var(--surface-2); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.stats-acc-btn { width:100%; display:flex; align-items:center; justify-content:space-between; padding:11px 13px; background:var(--surface-2); color:var(--text); border:0; border-radius:0; font-size:14px; font-weight:700; text-align:left; cursor:pointer; }
+.stats-acc-btn:active { background:#223047; }
+.stats-acc-meta { font-size:12px; font-weight:600; color:var(--muted); margin-left:auto; margin-right:8px; }
+.stats-acc-arrow { font-size:12px; color:#60a5fa; transition:transform .2s ease; }
+.stats-acc-item.open .stats-acc-arrow { transform:rotate(180deg); }
+.stats-acc-panel { display:none; padding:10px; border-top:1px solid var(--line); background:rgba(11,15,23,.45); max-height:48vh; overflow-y:auto; }
+.stats-acc-item.open .stats-acc-panel { display:block; }
+.stats-period-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.stats-period-box { background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-width:0; }
+.stats-period-box small { display:block; font-size:12px; line-height:1.3; color:var(--muted); }
+.stats-period-box strong { display:block; margin-top:4px; font-size:16px; font-weight:700; line-height:1.25; color:var(--text); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.stats-period-box strong.val-pos { color:#60a5fa; }
+.stats-period-box strong.val-neg { color:#f87171; }
+.stats-period-range { font-size:11px; color:var(--muted); margin-bottom:8px; }
+.stats-breakdown { margin-top:10px; display:flex; flex-direction:column; gap:5px; }
+.stats-breakdown-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-radius:7px; background:var(--surface); border:1px solid rgba(148,163,184,.22); font-size:12px; font-variant-numeric:tabular-nums; }
+.stats-breakdown-date { color:var(--muted); font-weight:600; white-space:nowrap; }
+.stats-breakdown-val { color:var(--text); font-weight:700; text-align:right; }
+.stats-tip-input { width:92px; display:inline-block; padding:5px 7px; margin-left:6px; font-size:13px; }
+
 </style>
 </head>
 <body>
@@ -1157,7 +1181,32 @@ header h1 {
   <section id="page-stats" class="page hidden">
     <div class="card">
       <h2>工作統計</h2>
-      <div id="statsGrid" class="stats-grid"></div>
+      <div class="stats-accordion">
+        <div class="stats-acc-item" data-period="day">
+          <button type="button" class="stats-acc-btn" data-toggle-stats="day">
+            <span>今日統計</span>
+            <span id="metaDay" class="stats-acc-meta">0 筆 · $0</span>
+            <span class="stats-acc-arrow">▼</span>
+          </button>
+          <div id="panelDay" class="stats-acc-panel"></div>
+        </div>
+        <div class="stats-acc-item" data-period="week">
+          <button type="button" class="stats-acc-btn" data-toggle-stats="week">
+            <span>週統計</span>
+            <span id="metaWeek" class="stats-acc-meta">0 筆 · $0</span>
+            <span class="stats-acc-arrow">▼</span>
+          </button>
+          <div id="panelWeek" class="stats-acc-panel"></div>
+        </div>
+        <div class="stats-acc-item" data-period="month">
+          <button type="button" class="stats-acc-btn" data-toggle-stats="month">
+            <span>月統計</span>
+            <span id="metaMonth" class="stats-acc-meta">0 筆 · $0</span>
+            <span class="stats-acc-arrow">▼</span>
+          </button>
+          <div id="panelMonth" class="stats-acc-panel"></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -2822,6 +2871,7 @@ function recordDone(item, now, kind) {
     km: item.km,
     minutes: item.minutes,
     cash: Number(item.cash || 0),
+    tip: Number(item.tip || 0),
     shopAddr: String(item.shopAddr || ""),
     custAddr: String(item.custAddr || ""),
     start: item.start,
@@ -2830,6 +2880,10 @@ function recordDone(item, now, kind) {
     waitSec,
     rideSec,
     durationSec: dur,
+    hourlyRateAtCompletion: Number(state.settings.hourlyRate) || 245,
+    floorPayAtCompletion: Number(state.settings.floorPay) || 45,
+    lawRefAmt: calcLawDiffBySec(item.amount, dur, item.minutes).refAmt,
+    lawDiff: calcLawDiffBySec(item.amount, dur, item.minutes).diff,
     gpsKm
   });
 }
@@ -3233,84 +3287,190 @@ function renderStackTab() {
   `;
 }
 
-function renderStats() {
-  const done = state.completed;
-  const count = done.length;
-  const totalAmt = done.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const totalCash = done.reduce((s, x) => s + Number(x.cash || 0), 0);
-  const displayCash = totalCash;
-  const totalKm = done.reduce((s, x) => s + Number(x.km || 0), 0);
-  const totalSec = done.reduce((s, x) => s + Number(x.durationSec || 0), 0);
-  const avgAmt = count > 0 ? totalAmt / count : 0;
-  const avgSec = count > 0 ? totalSec / count : 0;
-
-  // 實際跑單時段：從第一筆建單(start)到最後一筆送達(finishedAt)，若只有單筆或時間戳異常則退回累計單耗時
-  let spanSec = 0;
-  if (count > 0) {
-    const starts = done.map(x => Number(x.start || 0)).filter(t => t > 0);
-    const ends = done.map(x => Number(x.finishedAt || 0)).filter(t => t > 0);
-    if (starts.length && ends.length) {
-      const minStart = Math.min(...starts);
-      const maxEnd = Math.max(...ends);
-      if (maxEnd > minStart) {
-        spanSec = Math.floor((maxEnd - minStart) / 1000);
-      }
-    }
-  }
-  const effectiveSec = spanSec > 0 ? spanSec : totalSec;
-  const rawMins = effectiveSec / 60;
-  const calcMins = Math.min(60, Math.max(1, rawMins));
-  const hasValidHourlyBase = count > 0 && effectiveSec > 0;
-
-  const refRate = state.settings.hourlyRate || 245;
-  const runHours = calcMins / 60;
-  const rawHourly = hasValidHourlyBase ? (totalAmt / runHours) : 0;
-  const actualHourlyIncome = Number.isFinite(rawHourly) && rawHourly > 0 ? rawHourly : 0;
-  const hourlyDiffVsRef = actualHourlyIncome - refRate;
-
-  const todayRunTotal = totalAmt - displayCash;
-  const todayRunCls = todayRunTotal < 0 ? "val-neg" : "val-pos";
-  const formattedTodayRunTotal = `${todayRunTotal < 0 ? "-" : ""}$${Math.abs(todayRunTotal).toFixed(0)}`;
-
-  const floorPay = Number(state.settings.floorPay) || 45;
-  const perOrderLawRefList = done.map(x => {
-    const dur = Number(x.durationSec || 0);
-    const lawMins = roundLawMinutes(dur);
-    const timeAmt = (lawMins / 60) * refRate;
-    const orderLawRef = Math.max(floorPay, timeAmt);
-    const orderLawDiff = Math.max(0, orderLawRef - Number(x.amount || 0));
-    return { orderLawRef, orderLawDiff };
-  });
-  const lawRefTotalByTime = perOrderLawRefList.reduce((sum, r) => sum + r.orderLawRef, 0);
-  const perOrderLawDiffTotal = perOrderLawRefList.reduce((sum, r) => sum + r.orderLawDiff, 0);
-  const lawDiffCls = perOrderLawDiffTotal > 0 ? "val-pos" : "";
-  const formattedLawDiffTotal = `${perOrderLawDiffTotal > 0 ? "+" : ""}$${Math.abs(perOrderLawDiffTotal).toFixed(0)}`;
-
-  const bonusOrders = done.filter(x => Number.isFinite(Number(x.bonus)) && Number(x.bonus) > 0);
-  const bonusCount = bonusOrders.length;
-  const totalBonusInt = Math.round(bonusOrders.reduce((s, x) => s + Number(x.bonus), 0));
-  const hasBonusStats = bonusCount > 0 && totalBonusInt > 0;
-
-  const cards = [
-    ["完成單量", `${count} 筆`, ""],
-    ["完成收入", `${totalAmt.toFixed(0)}`, ""],
-    ["專法總額", `$${lawRefTotalByTime.toFixed(0)}`, ""],
-    ["專法差額總計", formattedLawDiffTotal, lawDiffCls],
-    ["收取現金", `$${displayCash.toFixed(0)}`, ""],
-    ["收入 - 現金", formattedTodayRunTotal, todayRunCls],
-    ["實際均時薪", `${hasValidHourlyBase ? `$${actualHourlyIncome.toFixed(0)}/hr` : "$0/hr"}`, hasValidHourlyBase ? (actualHourlyIncome >= refRate ? "val-pos" : "val-neg") : ""],
-    ["平均收入", `$${avgAmt.toFixed(0)}`, ""],
-    ["完成里程", `${totalKm.toFixed(1)} km`, ""],
-    ["平均每公里", totalKm > 0 ? `$${(totalAmt / totalKm).toFixed(1)}/km` : "$0.0/km", ""],
-    ["平均耗時", fmtHMS(avgSec), ""],
-    ...(hasBonusStats ? [["加成總計", `加成 ${bonusCount} 單 / $${totalBonusInt}`, "", "bonus-stat-box"]] : [])
-  ];
-
-  $("statsGrid").innerHTML = cards.map(([k, v, cls, boxCls]) => `
-    <div class="stat-box ${boxCls || ""}"><small class="stat-label">${k}</small><strong class="stat-value ${cls}">${v}</strong></div>
-  `).join("");
+function fmtMD(ms) {
+  const d = new Date(ms);
+  return \`\${d.getMonth() + 1}/\${d.getDate()}\`;
 }
 
+function fmtYMD(ms) {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return \`\${y}-\${m}-\${day}\`;
+}
+
+function getPeriodBounds(nowMs = Date.now()) {
+  const now = new Date(nowMs);
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  const startOfDay = new Date(y, m, d).getTime();
+  const endOfDay = new Date(y, m, d + 1).getTime() - 1;
+  const dayOfWeek = now.getDay();
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const startOfWeek = new Date(y, m, d + diffToMonday).getTime();
+  const endOfWeek = new Date(y, m, d + diffToMonday + 7).getTime() - 1;
+  const startOfMonth = new Date(y, m, 1).getTime();
+  const endOfMonth = new Date(y, m + 1, 1).getTime() - 1;
+  return {
+    startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth,
+    dayLabel: \`\${m + 1}/\${d}\`,
+    weekLabel: \`\${fmtMD(startOfWeek)} - \${fmtMD(endOfWeek)}\`,
+    monthLabel: \`\${y}/\${m + 1}\`
+  };
+}
+
+function getDoneTimestamp(item) {
+  const raw = item && (item.finishedAt || item.completedAt || item.deliveredAt || item.endAt || item.doneAt || item.createdAt);
+  if (raw == null || raw === "") return 0;
+  const numeric = Number(raw);
+  if (Number.isFinite(numeric) && numeric > 0) return numeric;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function calcRecordLawDiff(r) {
+  if (r && r.lawDiff != null && Number.isFinite(Number(r.lawDiff))) return Number(r.lawDiff);
+  const sec = Math.max(0, Number(r.durationSec || r.totalSec || 0));
+  const minutes = Math.max(0, Number(r.minutes || 0));
+  if (minutes > 0 && sec < minutes * 60) return 0;
+  const rate = Number(r.hourlyRateAtCompletion || state.settings.hourlyRate) || 245;
+  const floor = Number(r.floorPayAtCompletion || state.settings.floorPay) || 45;
+  const whole = Math.floor(sec / 60);
+  const lawMins = whole + ((sec % 60) >= 30 ? 1 : 0);
+  return Math.max(0, Math.max(floor, lawMins / 60 * rate) - Number(r.amount || r.pay || 0));
+}
+
+function calcUnionWorkSeconds(list, rangeStart = -Infinity, rangeEnd = Infinity) {
+  const intervals = [];
+  for (const r of list) {
+    const start = Number(r.start || 0);
+    const end = getDoneTimestamp(r);
+    if (!(start > 0 && end > start)) continue;
+    const a = Math.max(start, rangeStart);
+    const b = Math.min(end, rangeEnd);
+    if (b > a) intervals.push([a, b]);
+  }
+  if (!intervals.length) return 0;
+  intervals.sort((a, b) => a[0] - b[0]);
+  let totalMs = 0, currentStart = intervals[0][0], currentEnd = intervals[0][1];
+  for (let i = 1; i < intervals.length; i++) {
+    const [a, b] = intervals[i];
+    if (a <= currentEnd) currentEnd = Math.max(currentEnd, b);
+    else {
+      totalMs += currentEnd - currentStart;
+      currentStart = a;
+      currentEnd = b;
+    }
+  }
+  totalMs += currentEnd - currentStart;
+  return Math.floor(totalMs / 1000);
+}
+
+function formatWorkDuration(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return \`\${h}小時\${String(m).padStart(2, "0")}分\`;
+}
+
+function calcPeriodSummary(list, rangeStart = -Infinity, rangeEnd = Infinity) {
+  const summary = { count:list.length, income:0, bonus:0, tip:0, cash:0, net:0, lawDiff:0, workSec:0 };
+  for (const r of list) {
+    summary.income += Number(r.amount || r.pay || 0);
+    summary.bonus += Number(r.bonus || 0);
+    summary.tip += Number(r.tip || r.tips || 0);
+    summary.cash += Number(r.cash || r.cashCollected || 0);
+    summary.lawDiff += calcRecordLawDiff(r);
+  }
+  summary.net = summary.income - summary.cash;
+  summary.workSec = calcUnionWorkSeconds(list, rangeStart, rangeEnd);
+  return summary;
+}
+
+function groupByDay(list) {
+  const map = new Map();
+  for (const r of list) {
+    const ts = getDoneTimestamp(r);
+    if (!ts) continue;
+    const key = fmtYMD(ts);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(r);
+  }
+  return [...map.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([dateKey, items]) => {
+      const d = new Date(dateKey + "T00:00:00");
+      const start = d.getTime();
+      const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - 1;
+      return { dateKey, sum:calcPeriodSummary(items, start, end) };
+    });
+}
+
+function buildPeriodHtml(s, rangeLabel, dailyRows = []) {
+  const netCls = s.net < 0 ? "val-neg" : "val-pos";
+  const lawCls = s.lawDiff < 0 ? "val-neg" : "val-pos";
+  const breakdownHtml = dailyRows.length ? \`
+    <div class="stats-breakdown">
+      \${dailyRows.map(row => \`
+        <div class="stats-breakdown-row">
+          <span class="stats-breakdown-date">\${row.dateKey}</span>
+          <span class="stats-breakdown-val">\${row.sum.count}筆 · 收入 $\${row.sum.income.toFixed(2)} · 小費 $\${row.sum.tip.toFixed(2)} · 淨 $\${row.sum.net.toFixed(2)} · 差額 $\${row.sum.lawDiff.toFixed(2)}</span>
+        </div>
+      \`).join("")}
+    </div>\` : "";
+  return \`
+    <div class="stats-period-range">區間：\${rangeLabel}</div>
+    <div class="stats-period-grid">
+      <div class="stats-period-box"><small>完成單量</small><strong>\${s.count} 筆</strong></div>
+      <div class="stats-period-box"><small>完成金額（收入）</small><strong>$\${s.income.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>獎勵金</small><strong>$\${s.bonus.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>小費合計</small><strong>$\${s.tip.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>收取現金</small><strong>$\${s.cash.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>收入 - 現金（總額）</small><strong class="\${netCls}">$\${s.net.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>專法差額合計</small><strong class="\${lawCls}">+$\${s.lawDiff.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>\${formatWorkDuration(s.workSec)}</strong></div>
+    </div>
+    \${breakdownHtml}
+  \`;
+}
+
+function renderPeriodStats() {
+  const list = Array.isArray(state.completed) ? state.completed : [];
+  const b = getPeriodBounds();
+  const dayList = list.filter(r => getDoneTimestamp(r) >= b.startOfDay && getDoneTimestamp(r) <= b.endOfDay);
+  const weekList = list.filter(r => getDoneTimestamp(r) >= b.startOfWeek && getDoneTimestamp(r) <= b.endOfWeek);
+  const monthList = list.filter(r => getDoneTimestamp(r) >= b.startOfMonth && getDoneTimestamp(r) <= b.endOfMonth);
+  const daySum = calcPeriodSummary(dayList, b.startOfDay, b.endOfDay);
+  const weekSum = calcPeriodSummary(weekList, b.startOfWeek, b.endOfWeek);
+  const monthSum = calcPeriodSummary(monthList, b.startOfMonth, b.endOfMonth);
+
+  if ($("metaDay")) {
+    $("metaDay").textContent = \`\${b.dayLabel} · \${daySum.count}筆 · $\${daySum.income.toFixed(0)}\`;
+    $("panelDay").innerHTML = buildPeriodHtml(daySum, b.dayLabel);
+  }
+  if ($("metaWeek")) {
+    $("metaWeek").textContent = \`\${b.weekLabel} · \${weekSum.count}筆 · $\${weekSum.income.toFixed(0)}\`;
+    $("panelWeek").innerHTML = buildPeriodHtml(weekSum, b.weekLabel, groupByDay(weekList));
+  }
+  if ($("metaMonth")) {
+    $("metaMonth").textContent = \`\${b.monthLabel} · \${monthSum.count}筆 · $\${monthSum.income.toFixed(0)}\`;
+    $("panelMonth").innerHTML = buildPeriodHtml(monthSum, b.monthLabel, groupByDay(monthList));
+  }
+}
+
+document.addEventListener("click", e => {
+  const btn = e.target.closest("[data-toggle-stats]");
+  if (!btn) return;
+  const period = btn.getAttribute("data-toggle-stats");
+  document.querySelectorAll(".stats-acc-item").forEach(item => {
+    if (item.getAttribute("data-period") === period) item.classList.toggle("open");
+    else item.classList.remove("open");
+  });
+});
+
+function renderStats() {
+  renderPeriodStats();
+}
 function renderCompleted() {
   const done = state.completed;
   $("donePill").textContent = `${done.length} 筆`;
@@ -3324,9 +3484,9 @@ function renderCompleted() {
   $("doneList").innerHTML = done.map((x, idx) => {
     const seqNo = Number(x.seq || (done.length - idx));
     const durSec = Number(x.durationSec || 0);
-    const lawInfo = calcLawDiffBySec(x.amount, durSec, x.minutes);
-    const lawDiffStr = formatDiffText(lawInfo.diff);
-    const diffBadgeCls = !lawInfo.reached || lawInfo.diff <= 0 ? "" : "warn";
+    const lawDiff = calcRecordLawDiff(x);
+    const lawDiffStr = formatDiffText(lawDiff);
+    const diffBadgeCls = lawDiff <= 0 ? "" : "warn";
     const cashVal = Number(x.cash || 0);
     const startStr = x.start ? new Date(x.start).toLocaleTimeString() : "--:--:--";
     const pickStr = x.pickedAt ? new Date(x.pickedAt).toLocaleTimeString() : "未標記";
@@ -3345,6 +3505,7 @@ function renderCompleted() {
       <div class="muted" style="margin-top:4px;">${x.km} km${x.minutes != null ? ` · 目標 ${x.minutes} 分` : ""} · 等餐 ${fmtHMS(x.waitSec || 0)} / 配送 ${fmtHMS(x.rideSec || 0)} / 總計 ${fmtHMS(durSec)}</div>
       ${(x.shopAddr || x.custAddr) ? `<div class="muted">店家名：${x.shopAddr || "未辨識"} → 客戶住址：${x.custAddr || "未辨識"}</div>` : ""}
       <div class="muted">建單 ${startStr} → 取餐 ${pickStr} → 送達 ${doneStr}</div>
+      <label class="muted" style="display:flex;align-items:center;margin-top:7px;">小費（手動輸入）<input class="stats-tip-input" type="number" min="0" step="1" inputmode="decimal" data-tip-id="${x.id}" value="${Number(x.tip || 0)}"></label>
       <div style="margin-top:8px;">
         <button type="button" class="danger small" data-action="delete-done" data-id="${x.id}">刪除</button>
       </div>
@@ -3538,6 +3699,16 @@ document.addEventListener("click", e => {
 
 
 document.addEventListener("input", e => {
+  const tipInp = e.target.closest("input[data-tip-id]");
+  if (tipInp) {
+    const rec = state.completed.find(x => String(x.id) === tipInp.getAttribute("data-tip-id"));
+    if (rec) {
+      rec.tip = Math.max(0, Number(tipInp.value || 0));
+      saveState();
+      renderStats();
+    }
+    return;
+  }
   const cashInp = e.target.closest("input[data-cash-id]");
   if (cashInp) {
     setOrderCash(cashInp.getAttribute("data-cash-id"), cashInp.value, cashInp.getAttribute("data-stack-id") || null);
@@ -4006,8 +4177,109 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("orientationchange", lockPortraitOrientation);
 
+
+const ARCHIVE_MONTH_KEY = "deliveryAssistantLastArchiveMonth";
+
+function monthKey(year, monthIndex) {
+  return \`\${year}-\${String(monthIndex + 1).padStart(2, "0")}\`;
+}
+
+function buildMonthArchivePayload(year, month, list) {
+  const ym = \`\${year}-\${String(month).padStart(2, "0")}\`;
+  const start = new Date(year, month - 1, 1).getTime();
+  const end = new Date(year, month, 1).getTime() - 1;
+  const summary = calcPeriodSummary(list, start, end);
+  const now = new Date();
+  const crossYear = year !== now.getFullYear();
+  const fileName = \`\${ym}\${crossYear ? "_跨年度" : ""}_月統計.json\`;
+  return {
+    fileName,
+    payload: JSON.stringify({
+      month: ym,
+      crossYear,
+      archivedAt: now.toISOString(),
+      summary,
+      daily: groupByDay(list),
+      records: list
+    }, null, 2)
+  };
+}
+
+function showInAppArchiveNotice(message) {
+  const target = $("cfgStatus") || $("statusText");
+  if (target) target.textContent = message;
+}
+
+function saveOneMonthlyArchive(year, month, records) {
+  if (!records.length) return true;
+  const { fileName, payload } = buildMonthArchivePayload(year, month, records);
+  if (window.AndroidBridge && typeof window.AndroidBridge.saveMonthlyArchive === "function") {
+    const result = String(window.AndroidBridge.saveMonthlyArchive(fileName, payload) || "");
+    if (!result || result.startsWith("儲存失敗")) {
+      showInAppArchiveNotice(\`月統計歸檔失敗：\${fileName}（\${result || "未取得儲存路徑"}），下次開啟會重試\`);
+      return false;
+    }
+    showInAppArchiveNotice(\`已自動儲存 \${fileName}（位置：\${result}）\`);
+    return true;
+  }
+  try {
+    const blob = new Blob([payload], { type:"application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showInAppArchiveNotice(\`已產生月統計檔案：\${fileName}\`);
+    return true;
+  } catch (err) {
+    showInAppArchiveNotice(\`月統計歸檔失敗：\${fileName}（\${err.message || err}）\`);
+    return false;
+  }
+}
+
+function checkAndArchivePreviousMonth() {
+  const list = Array.isArray(state.completed) ? state.completed : [];
+  const now = new Date();
+  const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const curYM = monthKey(now.getFullYear(), now.getMonth());
+  let lastYM = localStorage.getItem(ARCHIVE_MONTH_KEY);
+  if (!lastYM) {
+    localStorage.setItem(ARCHIVE_MONTH_KEY, curYM);
+    return;
+  }
+  if (lastYM === curYM) return;
+
+  const parts = /^(\d{4})-(\d{2})$/.exec(lastYM);
+  if (!parts) {
+    localStorage.setItem(ARCHIVE_MONTH_KEY, curYM);
+    return;
+  }
+  let cursor = new Date(Number(parts[1]), Number(parts[2]) - 1, 1);
+  while (cursor < currentMonthStart) {
+    const year = cursor.getFullYear();
+    const month = cursor.getMonth() + 1;
+    const start = cursor.getTime();
+    const end = new Date(year, month, 1).getTime();
+    const monthRecords = list.filter(r => {
+      const ts = getDoneTimestamp(r);
+      return ts >= start && ts < end;
+    });
+    if (!saveOneMonthlyArchive(year, month, monthRecords)) {
+      localStorage.setItem(ARCHIVE_MONTH_KEY, monthKey(year, month - 1));
+      return;
+    }
+    cursor = new Date(year, month, 1);
+    localStorage.setItem(ARCHIVE_MONTH_KEY, monthKey(cursor.getFullYear(), cursor.getMonth()));
+  }
+  localStorage.setItem(ARCHIVE_MONTH_KEY, curYM);
+}
+
 loadState();
 renderAll();
+checkAndArchivePreviousMonth();
 setupDraggableFloatBall();
 lockPortraitOrientation();
 
