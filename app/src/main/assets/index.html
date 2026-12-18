@@ -4209,19 +4209,25 @@ function buildMonthArchivePayload(year, month, list, allRecords = list) {
   const end = new Date(year, month, 1).getTime() - 1;
   const summary = calcPeriodSummary(list, start, end, allRecords);
   const now = new Date();
-  // 僅當該月有訂單工作區間實際跨越不同曆年，才標記跨年度。
-  const crossYear = list.some(r => {
+  // 若訂單工作區間跨年，標示實際完成年度（例如 2027），不使用「跨年度」字樣。
+  const crossYearYears = [...new Set(list.map(r => {
     const startTs = Number(r && r.start || 0);
     const doneTs = getDoneTimestamp(r);
-    return startTs > 0 && doneTs > startTs &&
-      new Date(startTs).getFullYear() !== new Date(doneTs).getFullYear();
-  });
-  const fileName = `${ym}${crossYear ? "_跨年度" : ""}_月統計.json`;
+    if (!(startTs > 0 && doneTs > startTs)) return null;
+    const startYear = new Date(startTs).getFullYear();
+    const doneYear = new Date(doneTs).getFullYear();
+    return startYear !== doneYear ? doneYear : null;
+  }).filter(Boolean))].sort((a, b) => a - b);
+  const crossYear = crossYearYears.length > 0;
+  const yearLabel = crossYearYears.join("-");
+  const fileName = `${ym}${crossYear ? "_" + yearLabel : ""}_月統計.json`;
   return {
     fileName,
     payload: JSON.stringify({
       month: ym,
       crossYear,
+      crossYearYears,
+      yearLabel,
       archivedAt: now.toISOString(),
       summary,
       daily: groupByDay(list, allRecords),
