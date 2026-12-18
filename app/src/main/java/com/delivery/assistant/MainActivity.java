@@ -332,7 +332,17 @@ public class MainActivity extends AppCompatActivity {
 
             Uri imageUri = Uri.withAppendedPath(collection, id);
             Bitmap bitmap = uriToBitmap(resolver, imageUri);
-            if (bitmap == null) return;
+            if (bitmap == null) {
+                String fallbackDataUrl = uriToDataUrl(resolver, imageUri);
+                if (fallbackDataUrl != null) {
+                    pushScreenshotToWebView(
+                            fallbackDataUrl,
+                            name != null ? name : "screenshot.png",
+                            ""
+                    );
+                }
+                return;
+            }
 
             nativeOcr.recognize(bitmap, ioExecutor, rawText -> {
                 if (!bitmap.isRecycled()) bitmap.recycle();
