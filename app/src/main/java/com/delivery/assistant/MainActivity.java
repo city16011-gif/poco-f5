@@ -50,7 +50,7 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final NativeOcr nativeOcr = new NativeOcr();
     private final Executor ocrCallbackExecutor = command -> mainHandler.post(command);
-    private final AtomicLong screenshotGeneration = new AtomicLong(0L);
+    private final AtomicLong activeOcrSessionId = new AtomicLong(0L);
     private long activityCreatedAtSec = 0L;
 
     private static final int REQUEST_OVERLAY_PERMISSION = 5502;
@@ -58,8 +58,12 @@ public class MainActivity extends AppCompatActivity {
     public static void dispatchOverlayAction(String action, String id, String stackId, String subId) {
         MainActivity host = overlayHost;
         if (host == null || host.webView == null) return;
-        if ("cancel-single".equals(action)) host.screenshotGeneration.incrementAndGet();
-        String js = "if (window.handleNativeOverlayAction) window.handleNativeOverlayAction("
+        boolean cancelAction = "cancel-single".equals(action) || "cancel-sub".equals(action);
+        long cancelledSessionId = cancelAction ? host.cancelOcrSession() : host.activeOcrSessionId.get();
+        String notifyCancel = cancelAction
+                ? "if (window.onNativeOcrCancelled) window.onNativeOcrCancelled(" + cancelledSessionId + ");"
+                : "";
+        String js = notifyCancel + "if (window.handleNativeOverlayAction) window.handleNativeOverlayAction("
                 + org.json.JSONObject.quote(action) + ","
                 + org.json.JSONObject.quote(id == null ? "" : id) + ","
                 + org.json.JSONObject.quote(stackId == null ? "" : stackId) + ","
@@ -67,6 +71,14 @@ public class MainActivity extends AppCompatActivity {
         host.mainHandler.post(() -> {
             if (host.webView != null) host.webView.evaluateJavascript(js, null);
         });
+    }
+
+    private long beginOcrSession() {
+        return activeOcrSessionId.incrementAndGet();
+    }
+
+    private long cancelOcrSession() {
+        return activeOcrSessionId.incrementAndGet();
     }
 
     public static void setOverlayActive(boolean active) {
@@ -234,7 +246,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
                 super.onChange(selfChange, uri);
-                long generation = screenshotGeneration.get();
+                long generation = beginOcrSession();
                 ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri, generation));
             }
         };
@@ -266,7 +278,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkLatestScreenshotAndPush(Uri changedUri, long generation) {
-        if (generation != screenshotGeneration.get() || !hasImageReadPermission()) return;
+        if (generation != activeOcrSessionId.get() || !hasImageReadPermission()) return;
         ContentResolver resolver = getContentResolver();
         Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
         String[] projection = new String[]{
@@ -296,7 +308,7 @@ public class MainActivity extends AppCompatActivity {
 
             Uri imageUri = Uri.withAppendedPath(collection, id);
             String dataUrl = uriToDataUrl(resolver, imageUri);
-            if (dataUrl != null && generation == screenshotGeneration.get()) {
+            if (dataUrl != null && generation == activeOcrSessionId.get()) {
                 pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", generation);
             }
         } catch (Exception ignored) {
@@ -320,7 +332,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void pushScreenshotToWebView(String dataUrl, String fileName, long generation) {
-        if (dataUrl == null || generation != screenshotGeneration.get()) return;
+        if (dataUrl == null || generation != activeOcrSessionId.get()) return;
         int comma = dataUrl.indexOf(',');
         if (comma < 0) return;
         Bitmap bitmap = null;
@@ -334,7 +346,7 @@ public class MainActivity extends AppCompatActivity {
         nativeOcr.recognize(source, ocrCallbackExecutor, rawText -> {
             if (!source.isRecycled()) source.recycle();
             // Ignore OCR results started before a single-order cancellation.
-            if (generation != screenshotGeneration.get()) return;
+            if (generation != activeOcrSessionId.get()) return;
             // Non-offer screenshots (or OCR misses) must never enter the WebView preview.
             if (rawText == null || rawText.trim().isEmpty()) return;
             deliverScreenshotToWebView(dataUrl, fileName, rawText, generation);
@@ -343,22 +355,19 @@ public class MainActivity extends AppCompatActivity {
 
     private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation) {
         mainHandler.post(() -> {
-            if (webView == null || generation != screenshotGeneration.get()) return;
+            if (webView == null || generation != activeOcrSessionId.get()) return;
             String safeName = org.json.JSONObject.quote(fileName == null ? "screenshot.png" : fileName);
             String safeData = org.json.JSONObject.quote(dataUrl);
             String safeOcr = org.json.JSONObject.quote(nativeOcrText == null ? "" : nativeOcrText);
             String js = "if (typeof window.handleAutoScreenshot === 'function') {" +
                     "window.handleAutoScreenshot(" + safeData + ", { fileName: " + safeName +
-                    ", nativeOcrText: " + safeOcr + " });}";
+                    ", nativeOcrText: " + safeOcr + ", sessionId: " + generation + " });}";
             webView.evaluateJavascript(js, null);
         });
     }
 
-    private void recognizeManualImage(String dataUrl, String requestId) {
-        if (dataUrl == null || requestId == null) {
-            deliverManualOcrResult(requestId, "");
-            return;
-        }
+    private void recognizeManualImage(String dataUrl, String requestId, long sessionId) {
+        if (dataUrl == null || requestId == null || sessionId != activeOcrSessionId.get()) return;
         ioExecutor.execute(() -> {
             Bitmap bitmap = null;
             try {
@@ -369,25 +378,31 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception ignored) {
             }
             if (bitmap == null) {
-                deliverManualOcrResult(requestId, "");
+                deliverManualOcrResult(requestId, sessionId, "");
+                return;
+            }
+            if (sessionId != activeOcrSessionId.get()) {
+                if (!bitmap.isRecycled()) bitmap.recycle();
                 return;
             }
             final Bitmap source = bitmap;
             nativeOcr.recognize(source, ocrCallbackExecutor, rawText -> {
                 if (!source.isRecycled()) source.recycle();
-                deliverManualOcrResult(requestId, rawText);
+                if (sessionId != activeOcrSessionId.get()) return;
+                deliverManualOcrResult(requestId, sessionId, rawText);
             });
         });
     }
 
-    private void deliverManualOcrResult(String requestId, String rawText) {
+    private void deliverManualOcrResult(String requestId, long sessionId, String rawText) {
         mainHandler.post(() -> {
-            if (webView == null || requestId == null) return;
+            if (webView == null || requestId == null || sessionId != activeOcrSessionId.get()) return;
             String safeId = org.json.JSONObject.quote(requestId);
+            String safeSessionId = String.valueOf(sessionId);
             String safeText = org.json.JSONObject.quote(rawText == null ? "" : rawText);
             webView.evaluateJavascript(
                     "if (typeof window.handleManualNativeOcr === 'function') {" +
-                    "window.handleManualNativeOcr(" + safeId + "," + safeText + ");}",
+                    "window.handleManualNativeOcr(" + safeId + "," + safeSessionId + "," + safeText + ");}",
                     null
             );
         });
@@ -395,8 +410,18 @@ public class MainActivity extends AppCompatActivity {
 
     public class NativeBridge {
         @JavascriptInterface
-        public void recognizeManualImage(String dataUrl, String requestId) {
-            MainActivity.this.recognizeManualImage(dataUrl, requestId);
+        public long beginOcrSession() {
+            return MainActivity.this.beginOcrSession();
+        }
+
+        @JavascriptInterface
+        public long cancelOcrSession() {
+            return MainActivity.this.cancelOcrSession();
+        }
+
+        @JavascriptInterface
+        public void recognizeManualImage(String dataUrl, String requestId, long sessionId) {
+            MainActivity.this.recognizeManualImage(dataUrl, requestId, sessionId);
         }
 
         @JavascriptInterface
