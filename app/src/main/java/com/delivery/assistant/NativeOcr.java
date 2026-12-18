@@ -31,7 +31,7 @@ public final class NativeOcr {
     );
 
     private static final Pattern KM_PATTERN = Pattern.compile(
-            "(\\d+(?:[.,·．]\\d+)?)\\s*\\n?\\s*(?:公里|公裏|公理|公厘|km|ｋｍ)",
+            "(\\d+(?:\\.\\d+)?)\\s*(?:公里|公裏|km)(?![A-Za-z])",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -158,8 +158,10 @@ public final class NativeOcr {
         if (text == null || text.trim().isEmpty()) return false;
 
         boolean hasAmount = AMOUNT_PATTERN.matcher(text).find();
+        boolean hasKm = KM_PATTERN.matcher(text).find();
         boolean hasDeliveryCue = DELIVERY_CUE_PATTERN.matcher(text).find();
-        return hasAmount || hasDeliveryCue;
+
+        return (hasAmount && hasKm) || (hasAmount && hasDeliveryCue);
     }
 
     private void runSecondRecognizer(
