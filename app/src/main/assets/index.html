@@ -3830,19 +3830,20 @@ function renderCompleted() {
   // 從本月 1 號所在週的週一開始，完整顯示到月底所在週的週日。
   // 跨月日期只補齊週曆，不納入本月訂單統計。
   const firstOfMonth = new Date(year, month, 1);
-  const lastOfMonth = new Date(year, month + 1, 0);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstMondayOffset = (firstOfMonth.getDay() + 6) % 7;
-  const lastMondayIndex = (lastOfMonth.getDay() + 6) % 7;
   const calendarStart = new Date(year, month, 1 - firstMondayOffset);
-  const calendarEnd = new Date(year, month, lastOfMonth.getDate() + (6 - lastMondayIndex));
 
+  // 固定以 7 天為一週，直接依日期序號產生，確保月底 29/30/31 日不會漏列。
+  const totalCalendarDays = Math.ceil((firstMondayOffset + daysInMonth) / 7) * 7;
   const allDays = [];
-  for (
-    let cursor = new Date(calendarStart);
-    cursor <= calendarEnd;
-    cursor.setDate(cursor.getDate() + 1)
-  ) {
-    const d = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
+
+  for (let offset = 0; offset < totalCalendarDays; offset++) {
+    const d = new Date(
+      calendarStart.getFullYear(),
+      calendarStart.getMonth(),
+      calendarStart.getDate() + offset
+    );
     const key = localYmd(d);
     const inMonth = d.getFullYear() === year && d.getMonth() === month;
     const records = inMonth ? (byDay.get(key) || []) : [];
@@ -3862,7 +3863,7 @@ function renderCompleted() {
   }
 
   const weeks = [];
-  for (let i = 0; i < allDays.length; i += 7) {
+  for (let i = 0; i < totalCalendarDays; i += 7) {
     weeks.push(allDays.slice(i, i + 7));
   }
 
