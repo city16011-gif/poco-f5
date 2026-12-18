@@ -1361,7 +1361,46 @@ let selectedIds = new Set();
 let fileObj = null;
 let previewUrl = null;
 let autoScreenshotGeneration = 0;
+let activeOcrSessionId = 0;
 let busyOCR = false;
+
+function beginNativeOcrSession() {
+  const bridge = window.AndroidBridge;
+  if (bridge && typeof bridge.beginOcrSession === "function") {
+    const nextId = Number(bridge.beginOcrSession());
+    if (Number.isSafeInteger(nextId) && nextId > 0) {
+      activeOcrSessionId = nextId;
+      return nextId;
+    }
+  }
+  activeOcrSessionId += 1;
+  return activeOcrSessionId;
+}
+
+function cancelNativeOcrSession() {
+  autoScreenshotGeneration += 1;
+  window.manualNativeOcrRequests = {};
+  const bridge = window.AndroidBridge;
+  if (bridge && typeof bridge.cancelOcrSession === "function") {
+    const nextId = Number(bridge.cancelOcrSession());
+    if (Number.isSafeInteger(nextId) && nextId > 0) {
+      activeOcrSessionId = nextId;
+      return nextId;
+    }
+  }
+  activeOcrSessionId += 1;
+  return activeOcrSessionId;
+}
+
+window.onNativeOcrCancelled = function (sessionId) {
+  const nextId = Number(sessionId);
+  if (!Number.isSafeInteger(nextId) || nextId < activeOcrSessionId) return;
+  activeOcrSessionId = nextId;
+  autoScreenshotGeneration += 1;
+  window.manualNativeOcrRequests = {};
+  busyOCR = false;
+  pendingStackAfterOCR = false;
+};
 let floatExpanded = false;
 
 const $ = id => {
@@ -2425,19 +2464,21 @@ $("fileInput").addEventListener("change", async e => {
   const targetAsStack = nextPickAsStack;
   fileObj = e.target.files[0] || null;
   if (!fileObj) return;
+  const sessionId = beginNativeOcrSession();
   lastAutoCreatedOrderId = null;
   currentCropBox = null;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = URL.createObjectURL(fileObj);
 
   currentCropBox = await renderCroppedPreview(fileObj);
+  if (sessionId !== activeOcrSessionId) return;
   lastCapturedPreviewDataUrl = getCurrentPreviewDataUrl();
   const modeHint = currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
   const targetLabel = targetAsStack ? "並加入夾疊單" : "並建獨立單";
   setStatus(`已裁剪小白卡區域（${Math.round(currentCropBox.yStart * 100)}%～${Math.round(currentCropBox.yEnd * 100)}%）${modeHint}，正在辨識${targetLabel}...`);
-  const requestId = `manual_${Date.now()}`;
+  const requestId = `manual_${sessionId}_${Date.now()}`;
   window.manualNativeOcrRequests = window.manualNativeOcrRequests || {};
-  window.manualNativeOcrRequests[requestId] = { asStack: targetAsStack };
+  window.manualNativeOcrRequests[requestId] = { asStack: targetAsStack, sessionId };
   const reader = new FileReader();
   reader.onload = () => {
     const bridge = window.AndroidBridge;
@@ -2446,7 +2487,11 @@ $("fileInput").addEventListener("change", async e => {
       setStatus("無法連接 Android 原生 OCR");
       return;
     }
-    bridge.recognizeManualImage(String(reader.result || ""), requestId);
+    if (sessionId !== activeOcrSessionId) {
+      delete window.manualNativeOcrRequests[requestId];
+      return;
+    }
+    bridge.recognizeManualImage(String(reader.result || ""), requestId, sessionId);
   };
   reader.onerror = () => {
     delete window.manualNativeOcrRequests[requestId];
@@ -2455,12 +2500,17 @@ $("fileInput").addEventListener("change", async e => {
   reader.readAsDataURL(fileObj);
 });
 
-window.handleManualNativeOcr = function (requestId, rawText) {
+window.handleManualNativeOcr = function (requestId, sessionId, rawText) {
   const requests = window.manualNativeOcrRequests || {};
   const pending = requests[requestId];
   if (!pending) return;
+  if (Number(sessionId) !== activeOcrSessionId
+      || Number(pending.sessionId) !== activeOcrSessionId) {
+    delete requests[requestId];
+    return;
+  }
   delete requests[requestId];
-  runOCR(Boolean(pending.asStack), rawText || "");
+  runOCR(Boolean(pending.asStack), rawText || "", false, Number(sessionId));
 };
 
 async function autoCropNow() {
@@ -2486,7 +2536,8 @@ function repickImageForReOCR() {
   triggerPickImage(shouldStack);
 }
 
-async function runOCR(asStack = false, nativeOcrText = null, autoMode = false) {
+async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null) {
+  if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
   const effectiveStack = Boolean(asStack || hasActiveStackOrder());
   if (busyOCR) {
     if (effectiveStack && !autoMode) {
@@ -2871,7 +2922,7 @@ function recordDone(item, now, kind, stackGroupId = null) {
 }
 
 function clearOCRPreviewOnDeliver(statusMsg = null) {
-  autoScreenshotGeneration++;
+  cancelNativeOcrSession();
   busyOCR = false;
   pendingStackAfterOCR = false;
   fileObj = null;
@@ -4886,8 +4937,18 @@ if ($("cashInput")) {
   }
 
   window.handleAutoScreenshot = async function (inputSource, opts = {}) {
+    const suppliedSessionId = Number(opts.sessionId);
+    let requestSessionId;
+    if (Number.isSafeInteger(suppliedSessionId) && suppliedSessionId > 0) {
+      if (suppliedSessionId < activeOcrSessionId) return { ok: false, reason: "cancelled" };
+      activeOcrSessionId = suppliedSessionId;
+      requestSessionId = suppliedSessionId;
+    } else {
+      requestSessionId = beginNativeOcrSession();
+    }
     const requestGeneration = autoScreenshotGeneration;
-    const isCurrentRequest = () => requestGeneration === autoScreenshotGeneration;
+    const isCurrentRequest = () => requestGeneration === autoScreenshotGeneration
+      && requestSessionId === activeOcrSessionId;
     const asStack = Boolean(
       opts.asStack !== undefined
         ? opts.asStack
@@ -4933,7 +4994,7 @@ if ($("cashInput")) {
       }
 
       const modeHint = currentCropBox && currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
-      await runOCR(asStack, opts.nativeOcrText || null, true);
+      await runOCR(asStack, opts.nativeOcrText || null, true, requestSessionId);
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       return { ok: true, asStack };
     } catch (err) {
