@@ -3437,27 +3437,126 @@ function buildPeriodHtml(s, rangeLabel, dailyRows = []) {
   `;
 }
 
+const DAILY_STATS_SNAPSHOT_KEY = "deliveryAssistantDailyStatsSnapshotsV1";
+
+function emptyStatsSummary() {
+  return { count:0, income:0, bonus:0, tip:0, actualIncome:0, cash:0, net:0, lawDiff:0, workSec:0 };
+}
+
+function addStatsSummary(target, source) {
+  for (const key of ["count","income","bonus","tip","actualIncome","cash","net","lawDiff","workSec"]) {
+    target[key] += Number(source && source[key] || 0);
+  }
+  return target;
+}
+
+function readDailyStatsSnapshots() {
+  try {
+    const raw = localStorage.getItem(DAILY_STATS_SNAPSHOT_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch (_) { return {}; }
+}
+
+function getDateRangeForKey(dateKey) {
+  const d = new Date(dateKey + "T00:00:00");
+  return { start:d.getTime(), end:new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - 1 };
+}
+
+// 每日快照以日期為唯一鍵；重算時覆寫，不會重複 append 或重複加總。
+function refreshDailyStatsSnapshots(nowMs = Date.now()) {
+  const list = Array.isArray(state.completed) ? state.completed : [];
+  const todayKey = fmtYMD(nowMs);
+  let firstTs = Infinity;
+  for (const r of list) {
+    const done = getDoneTimestamp(r);
+    const start = Number(r && r.start || 0);
+    if (done > 0) firstTs = Math.min(firstTs, done);
+    if (start > 0) firstTs = Math.min(firstTs, start);
+  }
+  const snapshots = readDailyStatsSnapshots();
+  if (!Number.isFinite(firstTs)) return snapshots;
+
+  const firstDate = new Date(firstTs);
+  const cursor = new Date(firstDate.getFullYear(), firstDate.getMonth(), firstDate.getDate());
+  const today = new Date(todayKey + "T00:00:00");
+  let changed = false;
+  while (cursor < today) {
+    const dateKey = fmtYMD(cursor.getTime());
+    const range = getDateRangeForKey(dateKey);
+    const dayList = list.filter(r => {
+      const ts = getDoneTimestamp(r);
+      return ts >= range.start && ts <= range.end;
+    });
+    const summary = calcPeriodSummary(dayList, range.start, range.end, list);
+    const previous = snapshots[dateKey];
+    if (!previous || JSON.stringify(previous.summary) !== JSON.stringify(summary)) {
+      snapshots[dateKey] = { dateKey, settledAt:new Date(nowMs).toISOString(), summary };
+      changed = true;
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  if (changed) {
+    try { localStorage.setItem(DAILY_STATS_SNAPSHOT_KEY, JSON.stringify(snapshots)); }
+    catch (err) { console.error("每日統計快照儲存失敗", err); }
+  }
+  return snapshots;
+}
+
+function getDailyStatsSummary(dateKey, snapshots, list, nowMs = Date.now()) {
+  const range = getDateRangeForKey(dateKey);
+  if (dateKey !== fmtYMD(nowMs) && snapshots[dateKey] && snapshots[dateKey].summary) {
+    return snapshots[dateKey].summary;
+  }
+  const dayList = list.filter(r => {
+    const ts = getDoneTimestamp(r);
+    return ts >= range.start && ts <= range.end;
+  });
+  return calcPeriodSummary(dayList, range.start, range.end, list);
+}
+
+function sumDailyStatsRange(startMs, endMs, snapshots, list, nowMs = Date.now()) {
+  const total = emptyStatsSummary();
+  const rows = [];
+  const start = new Date(startMs);
+  const end = new Date(endMs);
+  const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const last = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  while (cursor <= last) {
+    const dateKey = fmtYMD(cursor.getTime());
+    const sum = getDailyStatsSummary(dateKey, snapshots, list, nowMs);
+    addStatsSummary(total, sum);
+    rows.push({ dateKey, sum });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return { summary:total, rows };
+}
+
 function renderPeriodStats() {
   const list = Array.isArray(state.completed) ? state.completed : [];
-  const b = getPeriodBounds();
-  const dayList = list.filter(r => getDoneTimestamp(r) >= b.startOfDay && getDoneTimestamp(r) <= b.endOfDay);
-  const weekList = list.filter(r => getDoneTimestamp(r) >= b.startOfWeek && getDoneTimestamp(r) <= b.endOfWeek);
-  const monthList = list.filter(r => getDoneTimestamp(r) >= b.startOfMonth && getDoneTimestamp(r) <= b.endOfMonth);
-  const daySum = calcPeriodSummary(dayList, b.startOfDay, b.endOfDay, list);
-  const weekSum = calcPeriodSummary(weekList, b.startOfWeek, b.endOfWeek, list);
-  const monthSum = calcPeriodSummary(monthList, b.startOfMonth, b.endOfMonth, list);
+  const nowMs = Date.now();
+  const b = getPeriodBounds(nowMs);
+  const snapshots = refreshDailyStatsSnapshots(nowMs);
+  const todayRange = getDateRangeForKey(fmtYMD(nowMs));
+  const dayList = list.filter(r => {
+    const ts = getDoneTimestamp(r);
+    return ts >= todayRange.start && ts <= todayRange.end;
+  });
+  const daySum = calcPeriodSummary(dayList, todayRange.start, todayRange.end, list);
+  const week = sumDailyStatsRange(b.startOfWeek, nowMs, snapshots, list, nowMs);
+  const month = sumDailyStatsRange(b.startOfMonth, nowMs, snapshots, list, nowMs);
 
   if ($("metaDay")) {
     $("metaDay").textContent = `${b.dayLabel} · ${daySum.count}筆 · $${daySum.income.toFixed(0)}`;
     $("panelDay").innerHTML = buildPeriodHtml(daySum, b.dayLabel);
   }
   if ($("metaWeek")) {
-    $("metaWeek").textContent = `${b.weekLabel} · ${weekSum.count}筆 · $${weekSum.income.toFixed(0)}`;
-    $("panelWeek").innerHTML = buildPeriodHtml(weekSum, b.weekLabel, groupByDay(weekList, list));
+    $("metaWeek").textContent = `${b.weekLabel} · ${week.summary.count}筆 · $${week.summary.income.toFixed(0)}`;
+    $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel, week.rows.reverse());
   }
   if ($("metaMonth")) {
-    $("metaMonth").textContent = `${b.monthLabel} · ${monthSum.count}筆 · $${monthSum.income.toFixed(0)}`;
-    $("panelMonth").innerHTML = buildPeriodHtml(monthSum, b.monthLabel, groupByDay(monthList, list));
+    $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 · $${month.summary.income.toFixed(0)}`;
+    $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel, month.rows.reverse());
   }
 }
 
@@ -3488,8 +3587,8 @@ function renderStats() {
   renderPeriodStats();
 }
 
-// 統計採累進制：不搬移或刪除訂單資料，依完成時間從原始紀錄計算日、週、月。
-// 每日自然累計進本週、每週自然累計進本月；各週期切換只更新統計區間，避免重複加總。
+// 累進統計以每日結算快照為底層：週＝本週每日快照加總，月＝本月每日快照加總。
+// 原始訂單不搬移、不刪除；每日快照以 YYYY-MM-DD upsert，避免重複累計。
 let statsBoundaryTimer = null;
 let lastStatsPeriodKeys = null;
 
@@ -3503,6 +3602,8 @@ function getStatsPeriodKeys(nowMs = Date.now()) {
 }
 
 function refreshStatsForPeriodBoundary() {
+  // 跨午夜或從背景回前景時，先補齊所有已結束日期的每日快照。
+  refreshDailyStatsSnapshots();
   const nextKeys = getStatsPeriodKeys();
   const previousKeys = lastStatsPeriodKeys;
   if (!previousKeys) {
@@ -4273,7 +4374,11 @@ function buildMonthArchivePayload(year, month, list, allRecords = list) {
   const ym = `${year}-${String(month).padStart(2, "0")}`;
   const start = new Date(year, month - 1, 1).getTime();
   const end = new Date(year, month, 1).getTime() - 1;
-  const summary = calcPeriodSummary(list, start, end, allRecords);
+  // 月歸檔摘要與日明細使用同一批每日快照，確保月累進數字一致。
+  const snapshots = refreshDailyStatsSnapshots(end + 1);
+  const archiveRange = sumDailyStatsRange(start, end, snapshots, allRecords, end + 1);
+  const summary = archiveRange.summary;
+  const daily = archiveRange.rows.filter(row => row.sum.count > 0 || row.sum.workSec > 0);
   const now = new Date();
   // 月歸檔一律使用完整年月，跨年度時自然由 YYYY-MM 區分。
   const crossYearYears = [...new Set(list.map(r => {
@@ -4295,7 +4400,7 @@ function buildMonthArchivePayload(year, month, list, allRecords = list) {
       yearLabel: ym,
       archivedAt: now.toISOString(),
       summary,
-      daily: groupByDay(list, allRecords),
+      daily,
       records: list
     }, null, 2)
   };
