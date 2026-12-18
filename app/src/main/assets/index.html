@@ -4209,7 +4209,13 @@ function buildMonthArchivePayload(year, month, list, allRecords = list) {
   const end = new Date(year, month, 1).getTime() - 1;
   const summary = calcPeriodSummary(list, start, end, allRecords);
   const now = new Date();
-  const crossYear = year !== now.getFullYear();
+  // 僅當該月有訂單工作區間實際跨越不同曆年，才標記跨年度。
+  const crossYear = list.some(r => {
+    const startTs = Number(r && r.start || 0);
+    const doneTs = getDoneTimestamp(r);
+    return startTs > 0 && doneTs > startTs &&
+      new Date(startTs).getFullYear() !== new Date(doneTs).getFullYear();
+  });
   const fileName = `${ym}${crossYear ? "_跨年度" : ""}_月統計.json`;
   return {
     fileName,
@@ -4265,17 +4271,28 @@ function checkAndArchivePreviousMonth() {
   const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const curYM = monthKey(now.getFullYear(), now.getMonth());
   let lastYM = localStorage.getItem(ARCHIVE_MONTH_KEY);
-  if (!lastYM) {
-    localStorage.setItem(ARCHIVE_MONTH_KEY, curYM);
-    return;
+
+  // 首次安裝或舊標記無效時，從最早一筆完成訂單所在月份開始補存。
+  if (!lastYM || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(lastYM)) {
+    const doneMonths = list.map(r => getDoneTimestamp(r)).filter(ts => ts > 0).sort((a, b) => a - b);
+    if (!doneMonths.length) {
+      localStorage.setItem(ARCHIVE_MONTH_KEY, curYM);
+      return;
+    }
+    const earliest = new Date(doneMonths[0]);
+    const firstMonth = new Date(earliest.getFullYear(), earliest.getMonth(), 1);
+    if (firstMonth >= currentMonthStart) {
+      localStorage.setItem(ARCHIVE_MONTH_KEY, curYM);
+      return;
+    }
+    const previous = new Date(firstMonth.getFullYear(), firstMonth.getMonth() - 1, 1);
+    lastYM = monthKey(previous.getFullYear(), previous.getMonth());
+    localStorage.setItem(ARCHIVE_MONTH_KEY, lastYM);
   }
   if (lastYM === curYM) return;
 
-  const parts = /^(\d{4})-(\d{2})$/.exec(lastYM);
-  if (!parts) {
-    localStorage.setItem(ARCHIVE_MONTH_KEY, curYM);
-    return;
-  }
+  const parts = /^(\\d{4})-(\\d{2})$/.exec(lastYM);
+  if (!parts) return;
   let cursor = new Date(Number(parts[1]), Number(parts[2]) - 1, 1);
   while (cursor < currentMonthStart) {
     const year = cursor.getFullYear();
@@ -4286,7 +4303,8 @@ function checkAndArchivePreviousMonth() {
       const ts = getDoneTimestamp(r);
       return ts >= start && ts < end;
     });
-    if (!saveOneMonthlyArchive(year, month, monthRecords, list)) {
+    // 沒有訂單的月份略過，不建立空白檔案。
+    if (monthRecords.length && !saveOneMonthlyArchive(year, month, monthRecords, list)) {
       localStorage.setItem(ARCHIVE_MONTH_KEY, monthKey(year, month - 1));
       return;
     }
