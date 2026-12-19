@@ -2760,6 +2760,13 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       if (!autoMode) setStatus("未辨識到有效的 $ 金額，未建立訂單");
       return;
     }
+    // Android 自動截圖入口已先篩選 Uber Eats 訂單卡片；有效金額辨識成功後，
+    // 若目前停在優物流模式，立即切回外送，再沿用原本的自動建單流程。
+    if (autoMode && state.settings.platform === "youl") {
+      state.settings.platform = "uber";
+      applyPlatformMode();
+      saveState();
+    }
     if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('ok');
     if (imageKey && Array.isArray(state.deliveredOcrImageKeys) && state.deliveredOcrImageKeys.includes(imageKey)) {
       setStatus("此張訂單截圖已送達鎖定，略過重複開單");
