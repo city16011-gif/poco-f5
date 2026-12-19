@@ -173,8 +173,7 @@ button.small {
 }
 
 .order-card .row > button.btn-cancel,
-.sub-card .row > button.btn-cancel,
-.float-panel .row > button.btn-cancel {
+.sub-card .row > button.btn-cancel {
   flex: 0.5 1 0;
   width: 0;
   min-width: 0;
@@ -186,9 +185,7 @@ button.small {
 .order-card .row > button.btn-pick,
 .order-card .row > button.btn-deliver,
 .sub-card .row > button.btn-pick,
-.sub-card .row > button.btn-deliver,
-.float-panel .row > button.btn-pick,
-.float-panel .row > button.btn-deliver {
+.sub-card .row > button.btn-deliver {
   flex: 1 1 0;
   width: 0;
   min-width: 0;
@@ -199,7 +196,6 @@ button.small {
 
 .order-card .row > button.btn-pick.is-picked,
 .sub-card .row > button.btn-pick.is-picked,
-.float-panel .row > button.btn-pick.is-picked,
 button.btn-pick.is-picked {
   background: #dc2626;
   color: #ffffff;
@@ -547,114 +543,6 @@ nav.bottom-nav svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-
-.float-dock.native-overlay-active {
-  display: none !important;
-}
-
-.float-dock {
-  position: fixed;
-  left: auto;
-  top: auto;
-  right: 14px;
-  bottom: 76px;
-  z-index: 40;
-  max-width: min(320px, calc(100vw - 28px));
-}
-
-.float-dock.is-positioned {
-  right: auto;
-  bottom: auto;
-}
-
-.float-ball {
-  min-width: 66px;
-  width: auto;
-  height: 64px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #ffffff;
-  border: 2px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
-  font-size: 14px;
-  font-weight: 700;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  line-height: 1.2;
-  margin-left: auto;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: grab;
-  white-space: nowrap;
-}
-.float-ball.has-stack {
-  background: #92400e;
-  border: 2px solid #fbbf24;
-  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.45);
-}
-
-.float-ball.dragging {
-  cursor: grabbing;
-  transform: scale(1.05);
-}
-
-.float-panel {
-  width: 328px;
-  max-width: calc(100vw - 24px);
-  max-height: 64vh;
-  overflow-y: auto;
-  background: rgba(19, 27, 41, 0.98);
-  border: 1px solid #3b5275;
-  border-radius: 12px;
-  padding: 10px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px);
-  font-size: 12px;
-}
-
-.float-panel strong {
-  font-size: 12px;
-}
-
-.float-panel .badge {
-  font-size: 12px;
-  padding: 2px 7px;
-}
-
-.float-panel button.small {
-  font-size: 12px;
-  padding: 6px 9px;
-}
-
-.float-panel .row > button.btn-cancel {
-  padding: 6px 5px;
-}
-
-.float-panel .row > button.btn-pick,
-.float-panel .row > button.btn-deliver {
-  padding: 6px 8px;
-}
-
-.float-mini-item {
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 8px 9px;
-  margin-top: 6px;
-}
-
-.float-mini-timer {
-  font-size: 18px;
-  font-weight: 750;
-  color: #60a5fa;
-  font-variant-numeric: tabular-nums;
-  margin-top: 4px;
-}
-
 
 .stat-box strong.val-neg {
   color: #f87171;
@@ -1456,26 +1344,6 @@ header h1 {
 </div>
 
 
-<div id="floatDock" class="float-dock" aria-label="迷你懸浮卡片預覽">
-  <button type="button" id="floatBall" class="float-ball" data-action="toggle-float-panel" title="展開迷你懸浮卡片">
-    <span id="floatBallTag">懸浮</span>
-    <span id="floatBallCount">0單</span>
-  </button>
-  <div id="floatPanel" class="float-panel hidden">
-    <div class="between" style="margin-bottom:4px;">
-      <div id="floatPanelDragHandle" class="row" style="gap:6px;cursor:grab;touch-action:none;user-select:none;">
-        <strong style="font-size:14px;">迷你懸浮卡片</strong>
-        <span id="floatPanelStackBadge" class="badge warn hidden">夾疊</span>
-      </div>
-      <div class="row" style="gap:4px;">
-        <button type="button" class="ghost small" data-action="seed-single">+單</button>
-        <button type="button" class="ghost small" data-action="toggle-float-panel">收合</button>
-      </div>
-    </div>
-    <div id="floatPanelBody" class="muted">目前沒有進行中訂單</div>
-  </div>
-</div>
-
 <nav class="bottom-nav" aria-label="底部導覽列">
   <button type="button" id="tab-home" class="active" data-page="home">
     <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
@@ -1558,7 +1426,6 @@ window.onNativeOcrCancelled = function (sessionId) {
   busyOCR = false;
   pendingStackAfterOCR = false;
 };
-let floatExpanded = false;
 
 const $ = id => {
   const el = document.getElementById(id);
@@ -4606,7 +4473,6 @@ function handleAction(el) {
   else if (act === "sort-amount-desc") setSortMode("amount-desc");
   else if (act === "sort-km-asc") setSortMode("km-asc");
   else if (act === "delete-done") deleteDone(el.getAttribute("data-id"));
-  else if (act === "toggle-float-panel" && el.id !== "floatBall") toggleFloatPanel();
 }
 
 document.addEventListener("click", e => {
@@ -4672,14 +4538,8 @@ let nativeOverlayActive = false;
 let nativeSnapshotVersion = Math.max(0, Number(localStorage.getItem("deliveryAssistantOverlaySnapshotVersion")) || 0);
 
 window.setNativeOverlayActive = function(active) {
+  // WebView 內的懸浮球已移除；保留此相容入口供 Android 原生層呼叫。
   nativeOverlayActive = Boolean(active);
-  const dock = $("floatDock");
-  if (dock) {
-    dock.classList.toggle("native-overlay-active", nativeOverlayActive);
-    // 原生跨 APP 懸浮視窗接手時，直接隱藏 WebView 內的原球，避免兩顆同時出現。
-    dock.style.display = nativeOverlayActive ? "none" : "";
-    dock.setAttribute("aria-hidden", nativeOverlayActive ? "true" : "false");
-  }
 };
 
 let lastNativeOverlaySignature = "";
@@ -4846,279 +4706,9 @@ function notifyNativeOverlayImmediately() {
 }
 
 function renderFloatPreview() {
-  const now = Date.now();
-  let pendingCount = 0;
-  const rows = [];
-
-  getSortedActiveList(state.active).forEach(x => {
-    if (x.type === "single") {
-      pendingCount += 1;
-      rows.push(`
-        <div class="float-mini-item">
-          <div class="between">
-            <div class="row" style="gap:6px;align-items:center;">
-              <strong>$${x.amount} · ${x.km}km</strong>
-              ${formatBonusTag(x.bonus, x.hasBonusKeyword)}
-            </div>
-            <div class="row" style="gap:4px;">
-              ${cashTagHtml(x)}
-              ${pickedBadge(x.pickedAt)}
-            </div>
-          </div>
-          <div class="float-mini-timer-row">
-            <div class="float-mini-timer" id="f-main-${x.id}">${fmtHMS(secDiff(x.start, now))}</div>
-            ${lawDiffBySecBadge(x.amount, secDiff(x.start, now), x.minutes, "f-lawdiff-" + x.id)}
-          </div>
-          <div class="row" style="margin-top:6px;gap:6px;">
-            <button type="button" class="warn btn-pick ${x.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-single" data-id="${x.id}">${x.pickedAt ? "取消取餐" : "標記已取餐"}</button>
-            <button type="button" class="ok btn-deliver" data-action="deliver-single" data-id="${x.id}">送達</button>
-          </div>
-        </div>
-      `);
-    } else if (x.type === "stack") {
-      const orderedSubs = [...x.items].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
-      const pending = orderedSubs.filter(i => !i.delivered);
-      pendingCount += pending.length;
-      const sumAmt = pending.reduce((a, b) => a + b.amount, 0);
-      const sumKm = pending.reduce((a, b) => a + b.km, 0);
-      const sumCash = pending.reduce((a, b) => a + Number(b.cash || 0), 0);
-      const anyCashKw = pending.some(i => Boolean(i.hasCashKeyword));
-      const stkCashTag = sumCash > 0 ? `<span class="cash-badge">現金 $${sumCash.toFixed(0)}</span>` : (anyCashKw ? `<span class="cash-badge">現金</span>` : "");
-      const subBtns = pending.map((sub) => {
-        const origIdx = orderedSubs.findIndex(i => i.id === sub.id);
-        const stackTag = getSubStackTagHtml(sub, origIdx);
-        return `
-        <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);">
-          <div class="between" style="gap:6px;">
-            <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;">
-              <span style="font-size:12px;">子單 #${origIdx + 1} ${sub.amount} · ${sub.km}km</span>
-              ${formatBonusTag(sub.bonus, sub.hasBonusKeyword)}
-            </div>
-            <div class="row" style="gap:4px;">
-              ${cashTagHtml(sub)}
-              ${pickedBadge(sub.pickedAt)}
-            </div>
-          </div>
-          ${stackTag ? `<div style="margin-top:6px;display:flex;justify-content:flex-end;">${stackTag}</div>` : ""}
-          <div class="row" style="margin-top:4px;gap:6px;">
-            <button type="button" class="warn btn-pick ${sub.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-sub" data-stack="${x.id}" data-sub="${sub.id}">${sub.pickedAt ? "取消取餐" : "標記已取餐"}</button>
-            <button type="button" class="ok btn-deliver" data-action="deliver-sub" data-stack="${x.id}" data-sub="${sub.id}">送達</button>
-          </div>
-        </div>
-      `;
-      }).join("");
-      rows.push(`
-        <div class="float-mini-item" style="border-left:3px solid var(--warn);">
-          <div class="between" style="gap:6px;">
-            <div class="row" style="gap:6px;">
-              <span class="badge warn" style="font-size:12px;padding:3px 9px;">夾疊</span>
-              ${stkCashTag}
-              <strong style="font-size:12px;">${pending.length}單 · <span class="float-stack-total-amt">$${sumAmt}</span> · ${sumKm.toFixed(1)}km</strong>
-            </div>
-          </div>
-          <div class="float-mini-timer-row">
-            <div class="float-mini-timer" id="f-stk-${x.id}">${fmtHMS(secDiff(x.start, now))}</div>
-            ${stackLawDiffBadge(x, "f-stk-lawdiff-" + x.id, now)}
-          </div>
-          ${subBtns}
-
-        </div>
-      `);
-    }
-  });
-
-  const hasStack = state.active.some(x => x.type === "stack" && x.items.some(i => !i.delivered));
-  const hasCash = state.active.some(x => {
-    if (x.type === "single") return Number(x.cash || 0) > 0 || Boolean(x.hasCashKeyword);
-    if (x.type === "stack") return x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword)));
-    return false;
-  });
-  if ($("floatBallTag")) $("floatBallTag").textContent = hasStack ? (hasCash ? "夾疊·現金" : "夾疊") : (hasCash ? "現金" : "懸浮");
-  if ($("floatBallCount")) $("floatBallCount").textContent = `${pendingCount}單`;
-  if ($("floatBall")) $("floatBall").classList.toggle("has-stack", hasStack);
-  if ($("floatPanelStackBadge")) $("floatPanelStackBadge").classList.toggle("hidden", !hasStack);
-  if ($("floatBall")) $("floatBall").classList.toggle("hidden", floatExpanded);
-  if ($("floatPanel")) $("floatPanel").classList.toggle("hidden", !floatExpanded);
-  if ($("floatPanelBody")) {
-    $("floatPanelBody").innerHTML = rows.length ? rows.join("") : `<div class="muted" style="margin-top:6px;">目前沒有進行中訂單</div>`;
-  }
-  // 新訂單建立時已先推送，這裡只消耗標記，避免同一輪重複傳送。
+  // 不再建立或讀取網頁懸浮卡片；僅保留原生懸浮球所需的資料同步。
   if (nativeOverlayPushedBeforeRender) nativeOverlayPushedBeforeRender = false;
   else syncNativeOverlay();
-}
-
-let floatPos = null; // { left, top }
-let dragState = null;
-const DRAG_THRESHOLD = 6;
-
-function getDockBounds(dockEl) {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const margin = 10;
-  const bottomReserve = 74;
-  const rect = dockEl.getBoundingClientRect();
-  const w = Math.max(52, rect.width || 52);
-  const h = Math.max(52, rect.height || 52);
-  const minLeft = margin;
-  const maxLeft = Math.max(minLeft, vw - w - margin);
-  const minTop = margin;
-  const maxTop = Math.max(minTop, vh - h - bottomReserve);
-  return { minLeft, maxLeft, minTop, maxTop };
-}
-
-function clampDockPosition(left, top) {
-  const dock = $("floatDock");
-  if (!dock) return { left, top };
-  const { minLeft, maxLeft, minTop, maxTop } = getDockBounds(dock);
-  return {
-    left: Math.max(minLeft, Math.min(maxLeft, left)),
-    top: Math.max(minTop, Math.min(maxTop, top))
-  };
-}
-
-function applyDockPosition() {
-  const dock = $("floatDock");
-  if (!dock) return;
-  if (!floatPos) {
-    const rect = dock.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      floatPos = clampDockPosition(rect.left, rect.top);
-    }
-  }
-  if (floatPos) {
-    floatPos = clampDockPosition(floatPos.left, floatPos.top);
-    dock.classList.add("is-positioned");
-    dock.style.left = `${Math.round(floatPos.left)}px`;
-    dock.style.top = `${Math.round(floatPos.top)}px`;
-  }
-}
-
-function setupDraggableFloatBall() {
-  const ball = $("floatBall");
-  const dock = $("floatDock");
-  if (!ball || !dock) return;
-
-  ball.addEventListener("pointerdown", e => {
-    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-    applyDockPosition();
-    const startLeft = floatPos ? floatPos.left : dock.getBoundingClientRect().left;
-    const startTop = floatPos ? floatPos.top : dock.getBoundingClientRect().top;
-    dragState = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      origLeft: startLeft,
-      origTop: startTop,
-      moved: false
-    };
-    try {
-      ball.setPointerCapture(e.pointerId);
-    } catch (_) {}
-  });
-
-  ball.addEventListener("pointermove", e => {
-    if (!dragState || e.pointerId !== dragState.pointerId) return;
-    const dx = e.clientX - dragState.startX;
-    const dy = e.clientY - dragState.startY;
-    if (!dragState.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
-      dragState.moved = true;
-      ball.classList.add("dragging");
-    }
-    if (dragState.moved) {
-      e.preventDefault();
-      floatPos = clampDockPosition(dragState.origLeft + dx, dragState.origTop + dy);
-      dock.classList.add("is-positioned");
-      dock.style.left = `${Math.round(floatPos.left)}px`;
-      dock.style.top = `${Math.round(floatPos.top)}px`;
-    }
-  });
-
-  const finishDrag = e => {
-    if (!dragState || (e && e.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
-    const wasMoved = dragState.moved;
-    const pid = dragState.pointerId;
-    dragState = null;
-    ball.classList.remove("dragging");
-    try {
-      if (pid !== undefined && ball.hasPointerCapture(pid)) {
-        ball.releasePointerCapture(pid);
-      }
-    } catch (_) {}
-    if (!wasMoved) {
-      toggleFloatPanel();
-    } else if (floatPos) {
-      floatPos = clampDockPosition(floatPos.left, floatPos.top);
-      dock.style.left = `${Math.round(floatPos.left)}px`;
-      dock.style.top = `${Math.round(floatPos.top)}px`;
-    }
-  };
-
-  ball.addEventListener("pointerup", finishDrag);
-  ball.addEventListener("pointercancel", finishDrag);
-
-  // 展開原本 WebView 小卡後，按住標題區可拖曳整張小卡。
-  const panelHandle = $("floatPanelDragHandle")?.parentElement;
-  if (panelHandle) { panelHandle.style.touchAction = "none"; panelHandle.style.cursor = "grab"; }
-  if (panelHandle) {
-    panelHandle.addEventListener("pointerdown", e => {
-      if (!floatExpanded || e.target.closest("button, a, input")) return;
-      if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-      applyDockPosition();
-      const rect = dock.getBoundingClientRect();
-      dragState = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
-        origLeft: floatPos ? floatPos.left : rect.left, origTop: floatPos ? floatPos.top : rect.top,
-        moved: false, panel: true };
-      try { panelHandle.setPointerCapture(e.pointerId); } catch (_) {}
-      e.preventDefault();
-    });
-    panelHandle.addEventListener("pointermove", e => {
-      if (!dragState || !dragState.panel || e.pointerId !== dragState.pointerId) return;
-      const dx = e.clientX - dragState.startX;
-      const dy = e.clientY - dragState.startY;
-      if (!dragState.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) dragState.moved = true;
-      if (dragState.moved) {
-        e.preventDefault();
-        floatPos = clampDockPosition(dragState.origLeft + dx, dragState.origTop + dy);
-        dock.classList.add("is-positioned");
-        dock.style.left = String(Math.round(floatPos.left)) + "px";
-        dock.style.top = String(Math.round(floatPos.top)) + "px";
-      }
-    });
-    const finishPanelDrag = e => {
-      if (!dragState || !dragState.panel || (e.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
-      dragState = null;
-    };
-    panelHandle.addEventListener("pointerup", finishPanelDrag);
-    panelHandle.addEventListener("pointercancel", finishPanelDrag);
-  }
-
-  ball.addEventListener("click", e => {
-    if (dragState && dragState.moved) return;
-    e.preventDefault();
-    toggleFloatPanel();
-  });
-
-  window.addEventListener("resize", () => {
-    if (floatPos) {
-      applyDockPosition();
-    }
-  });
-}
-
-function toggleFloatPanel() {
-  floatExpanded = !floatExpanded;
-  renderFloatPreview();
-  requestAnimationFrame(() => applyDockPosition());
-}
-
-function renderAll() {
-  renderActive();
-  renderStackTab();
-  renderStats();
-  renderCompleted();
-  renderFloatPreview();
-  if (typeof syncStackPreviewControls === "function") syncStackPreviewControls();
-  // 完整資料已由 renderFloatPreview() 在資料變更時立即推送。
 }
 
 function refreshLawDiffEl(refElId, diffElId, amount, sec, minutes = 0) {
@@ -5331,7 +4921,6 @@ loadPreviewImagesAsync()
   .catch(err => console.warn("訂單截圖載入失敗", err));
 checkAndArchivePreviousMonth();
 startStatsBoundaryWatcher();
-setupDraggableFloatBall();
 lockPortraitOrientation();
 
 if ($("cashInput")) {
