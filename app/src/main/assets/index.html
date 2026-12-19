@@ -2037,7 +2037,7 @@ function extractBonusFromTextBlock(block, mainAmt = null) {
 function hasBonusCharKeyword(text) {
   const s = cleanOCR(text).replace(/\s+/g, "");
   if (!s) return false;
-  return /(?:包含|已含|內含|報酬|報酎|加成|加碼)/.test(s) || /(?:包|含|報|酬|加|成)/.test(s);
+  return /(?:包含|加成)/.test(s);
 }
 
 function parseBaseBonus(text, mainAmt = null) {
@@ -2072,7 +2072,7 @@ function formatBonusTag(bonus, hasBonusKw = false) {
 }
 
 function parseKM(text) {
-  const s = cleanOCR(text).replace(/,/g, ".");
+  const s = cleanOCR(text).replace(/,/g, ".").replace(/[()（）]/g, " ");
   const patterns = [
     /(?:里程|距離|路線|全程|共|取餐|送達)?[^\d]{0,14}(\d{1,2}(?:\s*\.\s*\d{1,2}|\s+\d{1,2})?)\s*(?:公里|km|k)(?![a-z])/i,
     /(\d{1,2}(?:\s*\.\s*\d{1,2}|\s+\d{1,2})?)\s*(?:公里|km)(?![a-z])/i,
