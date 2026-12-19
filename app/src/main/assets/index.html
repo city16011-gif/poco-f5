@@ -2774,6 +2774,8 @@ function applyPlatformMode() {
     button.setAttribute("aria-pressed", active ? "true" : "false");
   });
   // 平台切換只改輸入欄位是否可編輯，留在同一個主畫面，不隱藏或切換其他區塊。
+  const confirmRow = $("kmConfirmRow");
+  if (confirmRow) confirmRow.classList.toggle("hidden", platform !== "youl");
   const amountField = $("amountInput");
   const kmField = $("kmInput");
   const minutesField = $("minInput");
