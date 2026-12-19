@@ -4559,10 +4559,14 @@ function syncNativeOverlay() {
   }
 }
 
+let lastOverlayDynamicJson = "";
+
 function syncNativeOverlayDynamic() {
   if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlayDynamic !== "function") return;
   const now = Date.now();
-  const lawDiffs = getSortedActiveList(state.active).map(x => {
+  const activeList = Array.isArray(state.active) ? state.active : [];
+
+  const lawDiffs = getSortedActiveList(activeList).map(x => {
     if (x.type === "single") {
       const elapsed = secDiff(x.start, now);
       return {
@@ -4570,14 +4574,26 @@ function syncNativeOverlayDynamic() {
         value: formatDiffText(calcLawDiffBySec(x.amount, elapsed, x.minutes).diff)
       };
     }
-    const law = calcStackLawInfo(x, now);
+
+    const items = Array.isArray(x.items) ? x.items : [];
+    const hasPending = items.some(i => !i.delivered);
+    const law = hasPending ? calcStackLawInfo(x, now) : { diff: 0 };
     return {
       key: "stack:" + String(x.id),
       value: formatDiffText(law.diff)
     };
   });
+
+  const payload = {
+    sessionId: Number(activeOcrSessionId || 0),
+    lawDiffs
+  };
+  const serialized = JSON.stringify(payload);
+  if (serialized === lastOverlayDynamicJson) return;
+
   try {
-    window.AndroidBridge.updateOverlayDynamic(JSON.stringify({lawDiffs}));
+    window.AndroidBridge.updateOverlayDynamic(serialized);
+    lastOverlayDynamicJson = serialized;
   } catch (err) {
     console.warn("原生懸浮差額同步失敗", err);
   }
