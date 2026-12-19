@@ -731,6 +731,20 @@ public class FloatingOverlayService extends Service {
                     subTitle.setTextSize(12);
                     subTitle.setPadding(0, dp(6), 0, 0);
                     card.addView(subTitle);
+
+                    String subId = sub.optString("id", "").trim();
+
+                    TextView subLaw = new TextView(this);
+                    subLaw.setText("專法差額 待計算");
+                    subLaw.setTextColor(Color.rgb(96, 165, 250));
+                    subLaw.setTextSize(13);
+                    card.addView(subLaw);
+
+                    if (!subId.isEmpty()) {
+                        String key = "stackItem:" + subId;
+                        lawDiffViews.put(key, subLaw);
+                    }
+
                     int subNumber = sub.optInt("number", i + 1);
                     if (subNumber == 2 && sub.optBoolean("fromPlus", false)) {
                         card.addView(makeBadge("夾/疊", Color.rgb(146, 64, 14)));
