@@ -762,7 +762,8 @@ public class FloatingOverlayService extends Service {
                     subCard.addView(subHeadingRow);
 
                     // 每筆子單在自己的子卡內顯示自己的計時，使用該子單接單時間。
-                    addTimer(subCard, sub.optLong("start", order.optLong("start", 0L)));
+                    // 子單計時只使用自己的接單時間，不得退回外層夾疊單時間。
+                    addTimer(subCard, sub.optLong("start", 0L));
 
                     String subId = sub.optString("id", "").trim();
                     TextView subLaw = new TextView(this);
