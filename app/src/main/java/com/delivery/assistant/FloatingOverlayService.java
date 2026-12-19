@@ -781,7 +781,7 @@ public class FloatingOverlayService extends Service {
                     addInfoBadges(subCard, sub);
                     addActionRow(subCard,
                             "取消單", "cancel-sub", "", id, subId,
-                            sub.optBoolean("picked", false) ? "取消取餐" : "標記已取餐",
+                            sub.optBoolean("picked", false) ? "取消取餐" : "待取餐",
                             "toggle-picked-sub", "", id, subId,
                             "送達", "deliver-sub", "", id, subId);
 
