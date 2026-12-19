@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -42,6 +43,20 @@ import java.util.concurrent.atomic.AtomicLong;
 public class MainActivity extends AppCompatActivity {
 
     private static volatile MainActivity overlayHost;
+    private static final Object overlayActionLock = new Object();
+    private static final ArrayDeque<OverlayAction> pendingOverlayActions = new ArrayDeque<>();
+    private volatile boolean webPageReady = false;
+
+    private static final class OverlayAction {
+        final String action, id, stackId, subId;
+        OverlayAction(String action, String id, String stackId, String subId) {
+            this.action = action;
+            this.id = id;
+            this.stackId = stackId;
+            this.subId = subId;
+        }
+    }
+
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private ContentObserver screenshotObserver;
@@ -55,22 +70,62 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int REQUEST_OVERLAY_PERMISSION = 5502;
 
-    public static void dispatchOverlayAction(String action, String id, String stackId, String subId) {
+    public static void dispatchOverlayAction(android.content.Context context, String action, String id, String stackId, String subId) {
         MainActivity host = overlayHost;
-        if (host == null || host.webView == null) return;
+        if (host == null || host.webView == null || !host.webPageReady) {
+            synchronized (overlayActionLock) {
+                pendingOverlayActions.addLast(new OverlayAction(action, id, stackId, subId));
+            }
+            try {
+                Intent intent = new Intent(context, MainActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                context.startActivity(intent);
+            } catch (Exception ignored) {
+            }
+            return;
+        }
+        host.mainHandler.post(() -> host.executeOverlayAction(action, id, stackId, subId));
+    }
+
+    private void executeOverlayAction(String action, String id, String stackId, String subId) {
+        if (webView == null || !webPageReady) {
+            synchronized (overlayActionLock) {
+                pendingOverlayActions.addLast(new OverlayAction(action, id, stackId, subId));
+            }
+            return;
+        }
         boolean cancelAction = "cancel-single".equals(action) || "cancel-sub".equals(action);
-        long cancelledSessionId = cancelAction ? host.cancelOcrSession() : host.activeOcrSessionId.get();
+        long cancelledSessionId = cancelAction ? cancelOcrSession() : activeOcrSessionId.get();
         String notifyCancel = cancelAction
                 ? "if (window.onNativeOcrCancelled) window.onNativeOcrCancelled(" + cancelledSessionId + ");"
                 : "";
-        String js = notifyCancel + "if (window.handleNativeOverlayAction) window.handleNativeOverlayAction("
+        String js = "(function(){if(typeof window.handleNativeOverlayAction!=='function')return false;"
+                + notifyCancel + "window.handleNativeOverlayAction("
                 + org.json.JSONObject.quote(action) + ","
                 + org.json.JSONObject.quote(id == null ? "" : id) + ","
                 + org.json.JSONObject.quote(stackId == null ? "" : stackId) + ","
-                + org.json.JSONObject.quote(subId == null ? "" : subId) + ");";
-        host.mainHandler.post(() -> {
-            if (host.webView != null) host.webView.evaluateJavascript(js, null);
+                + org.json.JSONObject.quote(subId == null ? "" : subId) + ");return true;})()";
+        webView.evaluateJavascript(js, value -> {
+            if (!"true".equals(value)) {
+                webPageReady = false;
+                synchronized (overlayActionLock) {
+                    pendingOverlayActions.addFirst(new OverlayAction(action, id, stackId, subId));
+                }
+            }
         });
+    }
+
+    private void flushPendingOverlayActions() {
+        if (!webPageReady || webView == null) return;
+        while (true) {
+            OverlayAction next;
+            synchronized (overlayActionLock) {
+                next = pendingOverlayActions.pollFirst();
+            }
+            if (next == null) return;
+            executeOverlayAction(next.action, next.id, next.stackId, next.subId);
+            if (!webPageReady) return;
+        }
     }
 
     private long beginOcrSession() {
@@ -194,8 +249,10 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                webPageReady = true;
                 registerScreenshotObserverIfPermitted();
                 view.evaluateJavascript("if (window.syncNativeOverlay) window.syncNativeOverlay();", null);
+                flushPendingOverlayActions();
             }
         });
 
@@ -509,6 +566,7 @@ public class MainActivity extends AppCompatActivity {
         }
         ioExecutor.shutdownNow();
         nativeOcr.close();
+        webPageReady = false;
         if (overlayHost == this) overlayHost = null;
         super.onDestroy();
     }
