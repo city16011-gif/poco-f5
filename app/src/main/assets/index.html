@@ -4718,15 +4718,22 @@ function syncNativeOverlay() {
       start: Number(x.start || now), lawDiff: formatDiffText(law.diff),
       cash: Number(pending.reduce((sum, i) => sum + Number(i.cash || 0), 0)),
       hasCashKeyword: pending.some(i => Boolean(i.hasCashKeyword)),
-      items: pending.map(sub => ({
+      items: pending.map(sub => {
+        // 子單計時只讀自己的接單時間；舊資料缺值時以當下補值，不借用外層夾疊單時間。
+        const ownStart = Number(sub.start);
+        if (!Number.isFinite(ownStart) || ownStart <= 0) {
+          sub.start = now;
+        }
+        return {
         id: String(sub.id), number: orderIndexMap.get(sub.id) || 1,
         amount: String(sub.amount), km: String(sub.km),
-        start: Number(sub.start || x.start || now), picked: Boolean(sub.pickedAt),
+        start: Number(sub.start), picked: Boolean(sub.pickedAt),
         bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
         cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
         fromPlus: Boolean(sub.fromPlus),
         ocrCropDataUrl: String(sub.ocrCropDataUrl || "")
-      }))
+        };
+      })
     };
   });
 
