@@ -2817,7 +2817,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     } else {
       setStatus(`已建立訂單：${amt}；${km === null ? "公里數未辨識，橘燈欄位可手動補填" : km + " km"}`);
     }
-    if (autoMode && state.settings.platform === "youl") {
+    if (state.settings.platform === "youl") {
       state.settings.platform = "uber";
       applyPlatformMode();
       saveState();
