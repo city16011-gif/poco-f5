@@ -1721,7 +1721,7 @@ function rateBadge(amount, km) {
   if (!(km > 0)) return `<span class="badge">無公里</span>`;
   const rate = amount / km;
   const target = state.settings.kmRateTarget || 18;
-  const cls = rate >= target ? "ok" : "warn";
+  const cls = rate < target ? "rate-low" : rate > target ? "rate-high" : "";
   return `<span class="badge ${cls}">$${rate.toFixed(1)}/km</span>`;
 }
 
