@@ -4711,6 +4711,15 @@ function renderFloatPreview() {
   else syncNativeOverlay();
 }
 
+function renderAll() {
+  renderActive();
+  renderStackTab();
+  renderStats();
+  renderCompleted();
+  renderFloatPreview();
+  if (typeof syncStackPreviewControls === "function") syncStackPreviewControls();
+}
+
 function refreshLawDiffEl(refElId, diffElId, amount, sec, minutes = 0) {
   const info = calcLawDiffBySec(amount, sec, minutes);
   const refEl = $(refElId);
