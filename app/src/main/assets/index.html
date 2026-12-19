@@ -1177,6 +1177,73 @@ header h1 {
   margin: 0 0 5px;
 }
 #youlConfirmBtn { width: 100%; }
+
+/* 外送／優物流平台膠囊與公里確認鍵 */
+.fields { align-items: end; }
+
+#platformSwitch.platform-slider {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  padding: 3px;
+  margin: 0 0 4px;
+  border-radius: 999px;
+  background: #202a3a;
+  border: 1px solid #465267;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+#platformSwitch.platform-slider::-webkit-scrollbar { display: none; }
+
+#platformSwitch.platform-slider .platform-pill {
+  flex: 0 0 50%;
+  min-width: 50%;
+  height: 100%;
+  padding: 0;
+  border-radius: 999px;
+  scroll-snap-align: start;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#platformSwitch.platform-slider .platform-pill[data-platform="uber"].active {
+  background: #2563eb;
+  color: #ffffff;
+}
+#platformSwitch.platform-slider .platform-pill[data-platform="youl"].active {
+  background: #f59e0b;
+  color: #111827;
+}
+
+/* 外送辨識成功：翡翠綠高亮（只動邊框與外送 pill，不蓋掉公里門檻色） */
+#platformSwitch.platform-slider[data-ocr-status="ok"] {
+  border-color: #10b981;
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45);
+}
+#platformSwitch.platform-slider[data-ocr-status="ok"] .platform-pill[data-platform="uber"].active {
+  background: #10b981;
+  color: #06281e;
+}
+#amountInput.ocr-ok {
+  border-color: #10b981;
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35);
+}
+
+#kmConfirmRow { width: 50%; margin: 0 0 4px; }
+#kmConfirmRow.hidden { display: none !important; }
+#youlConfirmBtn {
+  width: 100%;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1;
+}
+
 </style>
 </head>
 <body>
@@ -1215,20 +1282,22 @@ header h1 {
 
       <div class="fields">
         <label class="input-box">
-          金額 ($)
-          <div class="platform-switch" id="platformSwitch">
-            <button type="button" class="platform-pill" data-platform="uber">外送</button>
+          <div id="platformSwitch" class="platform-slider" data-ocr-status="idle">
+            <button type="button" class="platform-pill active" data-platform="uber">外送</button>
             <button type="button" class="platform-pill" data-platform="youl">優物流</button>
           </div>
+          金額 ($)
           <input id="amountInput" type="number" step="1" placeholder="輸入金額">
         </label>
+
         <label class="input-box">
-          公里 (km)
           <div id="kmConfirmRow" class="hidden">
             <button type="button" id="youlConfirmBtn" class="danger">確認</button>
           </div>
+          公里 (km)
           <input id="kmInput" type="number" step="0.1" min="0.1" max="100" placeholder="輸入公里或由外送辨識">
         </label>
+
         <label class="input-box">
           分鐘
           <input id="minInput" type="number" step="1" placeholder="輸入分鐘">
@@ -2572,6 +2641,7 @@ function syncStackPreviewControls() {
 
 function applyOrderSnapshotToForm(item, idxLabel = "") {
   if (!item) return;
+  if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('idle');
   if ($("amountInput")) $("amountInput").value = item.amount ?? "";
   if ($("kmInput")) $("kmInput").value = item.km ?? "";
   if ($("minInput")) $("minInput").value = item.minutes != null ? item.minutes : "";
@@ -2810,6 +2880,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       if (!autoMode) setStatus("未辨識到有效的 $ 金額，未建立訂單");
       return;
     }
+    if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('ok');
     if (imageKey && Array.isArray(state.deliveredOcrImageKeys) && state.deliveredOcrImageKeys.includes(imageKey)) {
       setStatus("此張訂單截圖已送達鎖定，略過重複開單");
       return;
@@ -3191,6 +3262,7 @@ function recordDone(item, now, kind, stackGroupId = null) {
 }
 
 function clearOCRPreviewOnDeliver(statusMsg = null) {
+  if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('idle');
   cancelNativeOcrSession();
   busyOCR = false;
   pendingStackAfterOCR = false;
@@ -4439,6 +4511,7 @@ function importJSON(e) {
 }
 
 function resetAll() {
+  if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('idle');
   state.active = [];
   state.completed = [];
   selectedIds.clear();
@@ -5385,6 +5458,32 @@ if ($("cashInput")) {
     const src = detail.image || detail.dataUrl || detail.file || detail.blob || null;
     window.handleAutoScreenshot(src, detail);
   });
+})();
+
+
+/* 平台切換膠囊與 OCR 成功狀態 */
+(() => {
+  const wrap = document.getElementById('platformSwitch');
+  const row = document.getElementById('kmConfirmRow');
+  const amountInput = document.getElementById('amountInput');
+  if (!wrap || !row) return;
+  const pills = [...wrap.querySelectorAll('.platform-pill')];
+
+  const setPlatform = (p) => {
+    const isYoul = p === 'youl';
+    wrap.dataset.platform = isYoul ? 'youl' : 'uber';
+    pills.forEach((b) => b.classList.toggle('active', b.dataset.platform === (isYoul ? 'youl' : 'uber')));
+    row.classList.toggle('hidden', !isYoul);
+  };
+
+  window.setUberOcrStatus = (status) => {
+    const s = status === 'ok' ? 'ok' : 'idle';
+    wrap.dataset.ocrStatus = s;
+    if (amountInput) amountInput.classList.toggle('ocr-ok', s === 'ok');
+  };
+
+  pills.forEach((b) => b.addEventListener('click', () => setPlatform(b.dataset.platform)));
+  setPlatform(state.settings.platform === 'youl' ? 'youl' : 'uber');
 })();
 
 </script>
