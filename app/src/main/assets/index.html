@@ -1450,9 +1450,90 @@ window.addEventListener("error", e => {
   setStatus("錯誤：" + (e.message || e.filename || "未知錯誤"));
 });
 
+const PREVIEW_DB_NAME = "deliveryAssistantPreviewImages";
+const PREVIEW_DB_STORE = "orderImages";
+const previewImageWriteCache = new Map();
+
+function openPreviewImageDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error("IndexedDB unavailable"));
+    const request = indexedDB.open(PREVIEW_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(PREVIEW_DB_STORE)) {
+        db.createObjectStore(PREVIEW_DB_STORE, { keyPath: "id" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("圖片資料庫開啟失敗"));
+  });
+}
+
+function collectPreviewImageItems() {
+  const items = [];
+  const add = item => {
+    if (item && item.id != null && item.previewDataUrl) {
+      items.push({ id: String(item.id), dataUrl: item.previewDataUrl });
+    }
+  };
+  (state.active || []).forEach(order => {
+    if (order.type === "stack") (order.items || []).forEach(add);
+    else add(order);
+  });
+  (state.completed || []).forEach(add);
+  return items;
+}
+
+function savePreviewImagesAsync() {
+  const images = collectPreviewImageItems().filter(item =>
+    previewImageWriteCache.get(item.id) !== item.dataUrl
+  );
+  if (!images.length) return;
+  openPreviewImageDb().then(db => {
+    const tx = db.transaction(PREVIEW_DB_STORE, "readwrite");
+    const store = tx.objectStore(PREVIEW_DB_STORE);
+    images.forEach(item => {
+      store.put(item);
+      previewImageWriteCache.set(item.id, item.dataUrl);
+    });
+    tx.oncomplete = () => db.close();
+    tx.onerror = () => db.close();
+  }).catch(err => console.warn("訂單截圖背景存檔失敗", err));
+}
+
+function loadPreviewImagesAsync() {
+  return openPreviewImageDb().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(PREVIEW_DB_STORE, "readonly");
+    const request = tx.objectStore(PREVIEW_DB_STORE).getAll();
+    request.onsuccess = () => {
+      const byId = new Map((request.result || []).map(item => [String(item.id), item.dataUrl]));
+      const apply = item => {
+        if (item && !item.previewDataUrl && byId.has(String(item.id))) {
+          item.previewDataUrl = byId.get(String(item.id));
+        }
+      };
+      (state.active || []).forEach(order => {
+        if (order.type === "stack") (order.items || []).forEach(apply);
+        else apply(order);
+      });
+      (state.completed || []).forEach(apply);
+      db.close();
+      resolve();
+    };
+    request.onerror = () => {
+      db.close();
+      reject(request.error || new Error("訂單截圖讀取失敗"));
+    };
+  }));
+}
+
 function saveState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // 圖片不再參與每次訂單狀態的同步序列化。
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state, (key, value) =>
+      key === "previewDataUrl" ? undefined : value
+    ));
+    setTimeout(savePreviewImagesAsync, 0);
   } catch (err) {
     setStatus("儲存失敗：" + err.message);
   }
@@ -4347,6 +4428,7 @@ document.addEventListener("change", e => {
 });
 
 let nativeOverlayActive = false;
+let nativeSnapshotVersion = 0;
 
 window.setNativeOverlayActive = function(active) {
   nativeOverlayActive = Boolean(active);
@@ -4363,11 +4445,17 @@ function syncNativeOverlay() {
   if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlay !== "function") return;
   const now = Date.now();
   let count = 0;
+  let grossAmount = 0;
+  let cashAmount = 0;
+  let lawDiffTotal = 0;
   const orders = getSortedActiveList(state.active).map(x => {
     if (x.type === "single") {
       count += 1;
+      grossAmount += Math.max(0, Number(x.amount || 0));
+      cashAmount += Math.max(0, Number(x.cash || 0));
       const elapsed = secDiff(x.start, now);
       const law = calcLawDiffBySec(x.amount, elapsed, x.minutes);
+      lawDiffTotal += Math.max(0, Number(law.diff || 0));
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
         start: Number(x.start || now), picked: Boolean(x.pickedAt),
@@ -4380,7 +4468,10 @@ function syncNativeOverlay() {
     const orderedSubs = [...(x.items || [])].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
     const pending = orderedSubs.filter(i => !i.delivered);
     count += pending.length;
+    grossAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.amount || 0)), 0);
+    cashAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.cash || 0)), 0);
     const law = calcStackLawInfo(x, now);
+    lawDiffTotal += Math.max(0, Number(law.diff || 0));
     return {
       type: "stack", id: String(x.id), pending: pending.length,
       amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
@@ -4403,7 +4494,17 @@ function syncNativeOverlay() {
     ? Number(x.cash || 0) > 0 || Boolean(x.hasCashKeyword)
     : x.type === "stack" && x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword))));
   try {
-    window.AndroidBridge.updateOverlay(JSON.stringify({count, hasStack, hasCash, orders}));
+    window.AndroidBridge.updateOverlay(JSON.stringify({
+      version: ++nativeSnapshotVersion,
+      sessionId: Number(activeOcrSessionId || 0),
+      count,
+      hasStack,
+      hasCash,
+      grossAmount: Number(grossAmount.toFixed(2)),
+      cashDiff: Number(cashAmount.toFixed(2)),
+      lawDiff: Number(lawDiffTotal.toFixed(2)),
+      orders
+    }));
   } catch (err) {
     console.warn("原生懸浮同步失敗", err);
   }
@@ -4930,6 +5031,9 @@ function checkAndArchivePreviousMonth() {
 
 loadState();
 renderAll();
+loadPreviewImagesAsync()
+  .then(() => renderAll())
+  .catch(err => console.warn("訂單截圖載入失敗", err));
 checkAndArchivePreviousMonth();
 startStatsBoundaryWatcher();
 setupDraggableFloatBall();
