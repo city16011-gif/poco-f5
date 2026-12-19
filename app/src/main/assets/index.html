@@ -4428,7 +4428,7 @@ document.addEventListener("change", e => {
 });
 
 let nativeOverlayActive = false;
-let nativeSnapshotVersion = 0;
+let nativeSnapshotVersion = Math.max(0, Number(localStorage.getItem("deliveryAssistantOverlaySnapshotVersion")) || 0);
 
 window.setNativeOverlayActive = function(active) {
   nativeOverlayActive = Boolean(active);
@@ -4494,8 +4494,10 @@ function syncNativeOverlay() {
     ? Number(x.cash || 0) > 0 || Boolean(x.hasCashKeyword)
     : x.type === "stack" && x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword))));
   try {
+    nativeSnapshotVersion += 1;
+    localStorage.setItem("deliveryAssistantOverlaySnapshotVersion", String(nativeSnapshotVersion));
     window.AndroidBridge.updateOverlay(JSON.stringify({
-      version: ++nativeSnapshotVersion,
+      version: nativeSnapshotVersion,
       sessionId: Number(activeOcrSessionId || 0),
       count,
       hasStack,
