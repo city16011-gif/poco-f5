@@ -552,6 +552,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         FloatingOverlayService.setAppVisible(false);
         setOverlayActive(true);
+        startFloatingOverlay("{}");
         super.onPause();
     }
 
