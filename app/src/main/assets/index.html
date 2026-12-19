@@ -2713,7 +2713,7 @@ function hasActiveStackOrder() {
 
 function isUberEatsOfferText(text) {
   const raw = String(text || "");
-  const normalized = cleanOCR(raw).replace(/\\s+/g, "").toLowerCase();
+  const normalized = cleanOCR(raw).replace(/\s+/g, "").toLowerCase();
   const hasUberBrand = /ubereats/.test(normalized);
   const hasUberFareLabel = /預估報酬|預估收入|行程費用|基本報酬/.test(normalized);
   return parseDollarAmount(raw) !== null && (hasUberBrand || hasUberFareLabel);
