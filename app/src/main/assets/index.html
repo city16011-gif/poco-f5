@@ -1177,11 +1177,6 @@ header h1 {
         <span id="activePill" class="badge">0 筆</span>
       </div>
 
-      <div class="row" style="margin-bottom:8px;">
-        <button type="button" id="mergeBtn" class="warn small" data-action="merge-selected" disabled>合併勾選 (0)</button>
-        <button type="button" class="ghost small" data-action="clear-selection">取消勾選</button>
-      </div>
-
       <div id="activeList">尚無進行中訂單</div>
     </div>
 
@@ -3371,10 +3366,7 @@ function renderActive() {
       return `
         <div class="order-card ${x.pickedAt ? "is-picked" : ""}">
           <div class="between">
-            <label class="select-wrap">
-              <input type="checkbox" data-select-id="${x.id}" ${selectedIds.has(x.id) ? "checked" : ""}>
-              <strong style="font-size:${x.pickedAt ? "22px" : "17px"};">$${x.amount}</strong>
-            </label>
+            <strong style="font-size:${x.pickedAt ? "22px" : "17px"};">${x.amount}</strong>
             <div class="row">
               <span class="badge">獨立單</span>
               ${cashTagHtml(x)}
