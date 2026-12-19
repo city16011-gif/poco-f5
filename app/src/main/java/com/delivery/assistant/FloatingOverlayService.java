@@ -705,7 +705,7 @@ public class FloatingOverlayService extends Service {
         headingRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading = new TextView(this);
         heading.setText(type.equals("stack")
-                ? "夾疊單 · " + order.optInt("pending", 0) + "單 · $" + order.optString("amount", "0") + " · " + order.optString("km", "0") + "km"
+                ? "夾疊單 · " + order.optInt("pending", 0) + "單 · $" + order.optString("amount", "0")
                 : "$" + order.optString("amount", "0") + " · " + order.optString("km", "0") + "km");
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(13);
@@ -714,16 +714,16 @@ public class FloatingOverlayService extends Service {
         addCropThumbnail(headingRow, order.optString("ocrCropDataUrl", ""));
         card.addView(headingRow);
 
-        addTimer(card, order.optLong("start", 0L));
-        TextView law = new TextView(this);
-        law.setText("專法差額 " + order.optString("lawDiff", "待計算"));
-        law.setTextColor(Color.rgb(96, 165, 250));
-        law.setTextSize(15);
-        card.addView(law);
-        lawDiffViews.put(type + ":" + id, law);
-
-        addInfoBadges(card, order);
         if (type.equals("single")) {
+            addTimer(card, order.optLong("start", 0L));
+            TextView law = new TextView(this);
+            law.setText("專法差額 " + order.optString("lawDiff", "待計算"));
+            law.setTextColor(Color.rgb(96, 165, 250));
+            law.setTextSize(15);
+            card.addView(law);
+            lawDiffViews.put(type + ":" + id, law);
+            addInfoBadges(card, order);
+
             addActionRow(card,
                     "取消單", "cancel-single", id, "", "",
                     order.optBoolean("picked", false) ? "取消取餐" : "標記已取餐",
