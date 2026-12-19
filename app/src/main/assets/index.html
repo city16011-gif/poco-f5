@@ -1178,7 +1178,7 @@ header h1 {
     </div>
 
     <div class="card">
-      <h2>截圖辨識與訂單建立</h2>
+      <h2 id="entryTitle">截圖辨識與訂單建立</h2>
       <div class="ocr-action-row" id="ocrTools">
         <input id="fileInput" type="file" accept="image/*" hidden>
         <button type="button" id="pickSingleBtn" data-action="pick-image" data-as-stack="0">選圖建獨立單</button>
@@ -2673,10 +2673,25 @@ function applyPlatformMode() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
   });
-  ["ocrTools", "previewBox", "stackImgCaption", "statusText", "ocrRawBox", "bonusBox", "cashFieldBox"].forEach(id => {
+  ["ocrTools", "previewBox", "stackImgCaption", "statusText", "ocrRawBox"].forEach(id => {
     const el = $(id);
     if (el && el.classList) el.classList.toggle("hidden", platform === "youl");
   });
+  ["bonusBox", "cashFieldBox"].forEach(id => {
+    const el = $(id);
+    if (!el || !el.classList) return;
+    if (platform === "youl") {
+      if (el.dataset.platformPreviousHidden === undefined) {
+        el.dataset.platformPreviousHidden = el.classList.contains("hidden") ? "1" : "0";
+      }
+      el.classList.add("hidden");
+    } else if (el.dataset.platformPreviousHidden !== undefined) {
+      el.classList.toggle("hidden", el.dataset.platformPreviousHidden === "1");
+      delete el.dataset.platformPreviousHidden;
+    }
+  });
+  const entryTitle = $("entryTitle");
+  if (entryTitle) entryTitle.textContent = platform === "youl" ? "優物流手動輸入與訂單建立" : "截圖辨識與訂單建立";
 }
 
 document.addEventListener("click", event => {
