@@ -35,8 +35,23 @@ public final class NativeOcr {
             Pattern.CASE_INSENSITIVE
     );
 
+    private static final Pattern CASH_PAYMENT_PATTERN = Pattern.compile(
+            "(現金付款|現金收取|收現金額|收取現金|應收現金|代收現金|現金訂單|現金單|付現|收現|代收|現金)",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern ADD_ORDER_PATTERN = Pattern.compile(
+            "(新增訂單|\\+|＋)",
+            Pattern.CASE_INSENSITIVE
+    );
+
     private static final Pattern DELIVERY_CUE_PATTERN = Pattern.compile(
-            "(\\+|＋|收取現金|現金)",
+            "外送",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern MONEY_MARKER_PATTERN = Pattern.compile(
+            "\\$|預估報酬|預估收入|行程費用|基本報酬|總計|報酬|金額|費用",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -157,11 +172,15 @@ public final class NativeOcr {
     private boolean hasRequiredFields(String text) {
         if (text == null || text.trim().isEmpty()) return false;
 
-        boolean hasAmount = AMOUNT_PATTERN.matcher(text).find();
         boolean hasKm = KM_PATTERN.matcher(text).find();
+        boolean hasCashPayment = CASH_PAYMENT_PATTERN.matcher(text).find();
+        boolean hasAddOrder = ADD_ORDER_PATTERN.matcher(text).find();
         boolean hasDeliveryCue = DELIVERY_CUE_PATTERN.matcher(text).find();
+        boolean hasMoneyMarker = MONEY_MARKER_PATTERN.matcher(text).find();
+        boolean hasAmount = AMOUNT_PATTERN.matcher(text).find();
 
-        return (hasAmount && hasKm) || (hasAmount && hasDeliveryCue);
+        return hasKm && hasCashPayment && hasAddOrder
+                && hasDeliveryCue && hasMoneyMarker && hasAmount;
     }
 
     private void runSecondRecognizer(
