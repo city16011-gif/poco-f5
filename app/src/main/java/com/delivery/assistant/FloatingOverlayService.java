@@ -210,8 +210,10 @@ public class FloatingOverlayService extends Service {
         long incomingVersion = incoming.optLong("version", -1L);
         long incomingSessionId = incoming.optLong("sessionId", -1L);
         // 接受更新版次，或同一 OCR session 的狀態更新；丟棄跨 session 的舊快照。
-        if (incomingVersion <= latestSnapshotVersion
-                && incomingSessionId != latestSnapshotSessionId) {
+        if (incomingVersion < latestSnapshotVersion
+                || incomingSessionId < latestSnapshotSessionId
+                || (incomingVersion == latestSnapshotVersion
+                    && incomingSessionId != latestSnapshotSessionId)) {
             return;
         }
         if (incomingVersion > latestSnapshotVersion) {
