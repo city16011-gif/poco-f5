@@ -787,7 +787,6 @@ public class FloatingOverlayService extends Service {
                     LinearLayout.LayoutParams subKmLp = new LinearLayout.LayoutParams(-2, -2);
                     subKmLp.leftMargin = dp(3);
                     subHeadingRow.addView(subKmLabel, subKmLp);
-                    addRateBadge(subHeadingRow, sub);
                     addCropThumbnail(subHeadingRow, sub.optString("ocrCropDataUrl", ""));
                     subCard.addView(subHeadingRow);
 
