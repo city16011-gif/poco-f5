@@ -482,8 +482,6 @@ public class FloatingOverlayService extends Service {
         content.setPadding(dp(10), dp(2), dp(10), dp(10));
         scroll.setFillViewport(true);
         scroll.addView(content);
-        scroll.setOnTouchListener(dragListener);
-        content.setOnTouchListener(dragListener);
         root.addView(scroll, new LinearLayout.LayoutParams(dp(328), 1));
         scroll.setVisibility(View.GONE);
 
@@ -695,7 +693,6 @@ public class FloatingOverlayService extends Service {
         cardBg.setCornerRadius(dp(9));
         cardBg.setStroke(dp(1), Color.rgb(59, 82, 117));
         card.setBackground(cardBg);
-        card.setOnTouchListener(cardDrag);
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
         cardLp.topMargin = dp(5);
         content.addView(card, cardLp);
@@ -744,7 +741,6 @@ public class FloatingOverlayService extends Service {
                     subBg.setCornerRadius(dp(8));
                     subBg.setStroke(dp(1), Color.rgb(59, 82, 117));
                     subCard.setBackground(subBg);
-                    subCard.setOnTouchListener(cardDrag);
                     LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
                     subLp.topMargin = dp(6);
 
