@@ -946,7 +946,7 @@ public class FloatingOverlayService extends Service {
     }
 
     private void sendAction(String action, String id, String stack, String sub) {
-        MainActivity.dispatchOverlayAction(action, id, stack, sub);
+        MainActivity.dispatchOverlayAction(this, action, id, stack, sub);
     }
 
     private final Runnable timerTicker = new Runnable() {
