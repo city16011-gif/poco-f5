@@ -2,6 +2,8 @@ package com.delivery.assistant;
 
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
 
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.TextRecognition;
@@ -14,7 +16,7 @@ import java.util.regex.Pattern;
 
 public final class NativeOcr {
     public interface Callback {
-        void onComplete(String rawText);
+        void onComplete(String rawText, String croppedDataUrl);
     }
 
     private static final float CROP_BOTTOM_RATIO = 0.52f;
@@ -56,7 +58,7 @@ public final class NativeOcr {
 
     public void recognize(Bitmap source, Executor callbackExecutor, Callback callback) {
         if (source == null || source.isRecycled()) {
-            callback.onComplete("");
+            callback.onComplete("", null);
             return;
         }
 
@@ -68,7 +70,7 @@ public final class NativeOcr {
             int height = source.getHeight();
 
             if (width <= 0 || height <= 0) {
-                callback.onComplete("");
+                callback.onComplete("", null);
                 return;
             }
 
@@ -82,7 +84,7 @@ public final class NativeOcr {
 
             if (!isOrderCardRegion(cropped)) {
                 if (!cropped.isRecycled()) cropped.recycle();
-                callback.onComplete("");
+                callback.onComplete("", null);
                 return;
             }
 
@@ -99,7 +101,7 @@ public final class NativeOcr {
                 target = cropped;
             }
         } catch (Exception error) {
-            callback.onComplete("");
+            callback.onComplete("", null);
             return;
         }
 
@@ -199,9 +201,19 @@ public final class NativeOcr {
     }
 
     private void finish(Bitmap cropped, Bitmap target, Callback callback, String text) {
-        if (target != cropped && !target.isRecycled()) target.recycle();
-        if (!cropped.isRecycled()) cropped.recycle();
-        callback.onComplete(text == null ? "" : text);
+        String croppedDataUrl = null;
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            // target 就是 ML Kit 實際辨識的 Bitmap（必要時已縮放至 MAX_SIDE）。
+            if (target != null && !target.isRecycled()
+                    && target.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                croppedDataUrl = "data:image/png;base64,"
+                        + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP);
+            }
+        } catch (Exception ignored) {
+        }
+        if (target != null && target != cropped && !target.isRecycled()) target.recycle();
+        if (cropped != null && !cropped.isRecycled()) cropped.recycle();
+        callback.onComplete(text == null ? "" : text, croppedDataUrl);
     }
 
     public synchronized void close() {

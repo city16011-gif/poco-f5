@@ -1,5 +1,6 @@
 package com.delivery.assistant;
 
+import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -8,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -17,12 +20,14 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -695,6 +700,9 @@ public class FloatingOverlayService extends Service {
         cardLp.topMargin = dp(5);
         content.addView(card, cardLp);
 
+        LinearLayout headingRow = new LinearLayout(this);
+        headingRow.setOrientation(LinearLayout.HORIZONTAL);
+        headingRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading = new TextView(this);
         heading.setText(type.equals("stack")
                 ? "夾疊單 · " + order.optInt("pending", 0) + "單 · $" + order.optString("amount", "0") + " · " + order.optString("km", "0") + "km"
@@ -702,7 +710,9 @@ public class FloatingOverlayService extends Service {
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(13);
         heading.setTypeface(null, Typeface.BOLD);
-        card.addView(heading);
+        headingRow.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        addCropThumbnail(headingRow, order.optString("ocrCropDataUrl", ""));
+        card.addView(headingRow);
 
         addTimer(card, order.optLong("start", 0L));
         TextView law = new TextView(this);
@@ -725,12 +735,17 @@ public class FloatingOverlayService extends Service {
                 for (int i = 0; i < items.length(); i++) {
                     JSONObject sub = items.optJSONObject(i);
                     if (sub == null) continue;
+                    LinearLayout subHeadingRow = new LinearLayout(this);
+                    subHeadingRow.setOrientation(LinearLayout.HORIZONTAL);
+                    subHeadingRow.setGravity(Gravity.CENTER_VERTICAL);
                     TextView subTitle = new TextView(this);
                     subTitle.setText("子單 #" + sub.optInt("number", i + 1) + "  $" + sub.optString("amount", "0") + " · " + sub.optString("km", "0") + "km");
                     subTitle.setTextColor(Color.LTGRAY);
                     subTitle.setTextSize(12);
                     subTitle.setPadding(0, dp(6), 0, 0);
-                    card.addView(subTitle);
+                    subHeadingRow.addView(subTitle, new LinearLayout.LayoutParams(0, -2, 1));
+                    addCropThumbnail(subHeadingRow, sub.optString("ocrCropDataUrl", ""));
+                    card.addView(subHeadingRow);
 
                     String subId = sub.optString("id", "").trim();
 
@@ -761,6 +776,47 @@ public class FloatingOverlayService extends Service {
             }
             addActionRow(card, "整組送達", "deliver-stack-all", "", id, "",
                     "", "", "", "", "");
+        }
+    }
+
+    private void addCropThumbnail(LinearLayout parent, String dataUrl) {
+        if (dataUrl == null || dataUrl.isEmpty()) return;
+        try {
+            int comma = dataUrl.indexOf(',');
+            if (comma < 0) return;
+            byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+            Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (bitmap == null) return;
+
+            ImageView thumbnail = new ImageView(this);
+            thumbnail.setImageBitmap(bitmap);
+            thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumbnail.setBackgroundColor(Color.rgb(12, 18, 28));
+            thumbnail.setPadding(dp(2), dp(2), dp(2), dp(2));
+            LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(58), dp(58));
+            thumbLp.leftMargin = dp(6);
+            parent.addView(thumbnail, thumbLp);
+            thumbnail.setOnClickListener(v -> {
+                ImageView enlarged = new ImageView(this);
+                enlarged.setImageBitmap(bitmap);
+                enlarged.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                int maxWidth = Math.min(dp(340), Math.max(dp(220), cachedScreenW - dp(40)));
+                int maxHeight = Math.min(dp(560), Math.max(dp(280), cachedScreenH - dp(180)));
+                enlarged.setAdjustViewBounds(true);
+                enlarged.setMaxWidth(maxWidth);
+                enlarged.setMaxHeight(maxHeight);
+                AlertDialog dialog = new AlertDialog.Builder(this)
+                        .setView(enlarged)
+                        .setPositiveButton("關閉", null)
+                        .create();
+                if (dialog.getWindow() != null) {
+                    dialog.getWindow().setType(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                            : WindowManager.LayoutParams.TYPE_PHONE);
+                }
+                dialog.show();
+            });
+        } catch (Exception ignored) {
         }
     }
 

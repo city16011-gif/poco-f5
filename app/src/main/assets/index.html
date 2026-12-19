@@ -208,6 +208,9 @@ button.btn-pick.is-picked {
 .hidden {
   display: none !important;
 }
+.platform-switch { display:flex; gap:8px; margin:8px 0 10px; }
+.platform-pill { flex:1; border-radius:999px; padding:8px 14px; background:#303846; color:#cbd5e1; border:1px solid #465267; font-size:14px; }
+.platform-pill.active { background:#2563eb; color:#fff; border-color:#60a5fa; }
 
 .ocr-action-row {
   display: grid;
@@ -878,6 +881,9 @@ input.km-missing-field {
 .ocr-bonus-box.hidden {
   display: none !important;
 }
+.platform-switch { display:flex; gap:8px; margin:8px 0 10px; }
+.platform-pill { flex:1; border-radius:999px; padding:8px 14px; background:#303846; color:#cbd5e1; border:1px solid #465267; font-size:14px; }
+.platform-pill.active { background:#2563eb; color:#fff; border-color:#60a5fa; }
 .ocr-bonus-pill-box {
   width: 100%;
   min-height: 42px;
@@ -1173,7 +1179,7 @@ header h1 {
 
     <div class="card">
       <h2>截圖辨識與訂單建立</h2>
-      <div class="ocr-action-row">
+      <div class="ocr-action-row" id="ocrTools">
         <input id="fileInput" type="file" accept="image/*" hidden>
         <button type="button" id="pickSingleBtn" data-action="pick-image" data-as-stack="0">選圖建獨立單</button>
         <button type="button" id="pickStackBtn" class="ok" data-action="pick-image" data-as-stack="1">選圖＋夾疊單</button>
@@ -1184,18 +1190,22 @@ header h1 {
       <div id="statusText" class="status-text">等待截圖或手動輸入</div>
       <pre id="ocrRawBox" class="ocr-raw hidden"></pre>
 
+      <div class="platform-switch" id="platformSwitch">
+        <button type="button" class="platform-pill" data-platform="uber">外送</button>
+        <button type="button" class="platform-pill" data-platform="youl">優物流</button>
+      </div>
       <div class="fields">
         <label class="input-box">
-          金額 ($)（自動辨識）
-          <input id="amountInput" type="number" step="1" placeholder="自動辨識" readonly class="locked-ocr-field">
+          金額 ($)
+          <input id="amountInput" type="number" step="1" placeholder="輸入金額">
         </label>
         <label class="input-box">
-          公里 (km)（自動辨識）
-          <input id="kmInput" type="number" step="0.1" min="0.1" max="100" placeholder="自動辨識或手動補填">
+          公里 (km)
+          <input id="kmInput" type="number" step="0.1" min="0.1" max="100" placeholder="輸入公里或由外送辨識">
         </label>
         <label class="input-box">
-          分鐘（自動讀取）
-          <input id="minInput" type="number" step="1" placeholder="自動讀取" readonly class="locked-ocr-field">
+          分鐘
+          <input id="minInput" type="number" step="1" placeholder="輸入分鐘">
         </label>
         <div id="bonusBox" class="ocr-bonus-box hidden" aria-readonly="true">
           <span>加成（自動辨識）</span>
@@ -1371,7 +1381,8 @@ let state = {
   active: [],
   completed: [],
   lawSettlementPayments: {},
-  settings: { hourlyRate: 245, floorPay: 45, kmRateTarget: 18 }
+  settings: { hourlyRate: 245, floorPay: 45, kmRateTarget: 18, platform: "uber" },
+  deliveredOcrImageKeys: []
 };
 
 let currentPage = "home";
@@ -1473,9 +1484,9 @@ function openPreviewImageDb() {
 function collectPreviewImageItems() {
   const items = [];
   const add = item => {
-    if (item && item.id != null && item.previewDataUrl) {
-      items.push({ id: String(item.id), dataUrl: item.previewDataUrl });
-    }
+    if (!item || item.id == null) return;
+    if (item.previewDataUrl) items.push({ id: String(item.id), dataUrl: item.previewDataUrl });
+    if (item.ocrCropDataUrl) items.push({ id: String(item.id) + "::ocr", dataUrl: item.ocrCropDataUrl });
   };
   (state.active || []).forEach(order => {
     if (order.type === "stack") (order.items || []).forEach(add);
@@ -1529,9 +1540,10 @@ function loadPreviewImagesAsync() {
     request.onsuccess = () => {
       const byId = new Map((request.result || []).map(item => [String(item.id), item.dataUrl]));
       const apply = item => {
-        if (item && !item.previewDataUrl && byId.has(String(item.id))) {
-          item.previewDataUrl = byId.get(String(item.id));
-        }
+        if (!item || item.id == null) return;
+        if (!item.previewDataUrl && byId.has(String(item.id))) item.previewDataUrl = byId.get(String(item.id));
+        const cropKey = String(item.id) + "::ocr";
+        if (!item.ocrCropDataUrl && byId.has(cropKey)) item.ocrCropDataUrl = byId.get(cropKey);
       };
       (state.active || []).forEach(order => {
         if (order.type === "stack") (order.items || []).forEach(apply);
@@ -1552,7 +1564,7 @@ function saveState() {
   try {
     // 圖片不再參與每次訂單狀態的同步序列化。
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state, (key, value) =>
-      key === "previewDataUrl" ? undefined : value
+      (key === "previewDataUrl" || key === "ocrCropDataUrl") ? undefined : value
     ));
     setTimeout(savePreviewImagesAsync, 0);
   } catch (err) {
@@ -1567,6 +1579,7 @@ function loadState() {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed.active)) state.active = parsed.active;
     if (Array.isArray(parsed.completed)) state.completed = parsed.completed;
+    if (Array.isArray(parsed.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = parsed.deliveredOcrImageKeys;
     if (parsed.lawSettlementPayments && typeof parsed.lawSettlementPayments === "object" && !Array.isArray(parsed.lawSettlementPayments)) {
       state.lawSettlementPayments = parsed.lawSettlementPayments;
     }
@@ -1574,7 +1587,8 @@ function loadState() {
       state.settings = {
         hourlyRate: Number(parsed.settings.hourlyRate) || 245,
         floorPay: Number(parsed.settings.floorPay) || 45,
-        kmRateTarget: Number(parsed.settings.kmRateTarget) > 0 ? Number(parsed.settings.kmRateTarget) : 18
+        kmRateTarget: Number(parsed.settings.kmRateTarget) > 0 ? Number(parsed.settings.kmRateTarget) : 18,
+        platform: parsed.settings.platform === "youl" ? "youl" : "uber"
       };
     }
   } catch (err) {
@@ -2616,7 +2630,7 @@ $("fileInput").addEventListener("change", async e => {
   reader.readAsDataURL(fileObj);
 });
 
-window.handleManualNativeOcr = function (requestId, sessionId, rawText) {
+window.handleManualNativeOcr = function (requestId, sessionId, rawText, nativeCropDataUrl) {
   const requests = window.manualNativeOcrRequests || {};
   const pending = requests[requestId];
   if (!pending) return;
@@ -2626,7 +2640,7 @@ window.handleManualNativeOcr = function (requestId, sessionId, rawText) {
     return;
   }
   delete requests[requestId];
-  runOCR(Boolean(pending.asStack), rawText || "", false, Number(sessionId));
+  runOCR(Boolean(pending.asStack), rawText || "", false, Number(sessionId), nativeCropDataUrl || null, quickImageKey(nativeCropDataUrl || lastCapturedPreviewDataUrl));
 };
 
 async function autoCropNow() {
@@ -2642,12 +2656,42 @@ async function autoCropNow() {
 let pendingStackAfterOCR = false;
 let lastAutoCreatedOrderId = null;
 let lastAutoCreatedStackItemId = null;
+let lastNativeOcrCropDataUrl = null;
+let lastCurrentOcrImageKey = "";
+
+function lockDeliveredOcrImage(item) {
+  const key = String(item && item.ocrImageKey || "");
+  if (!key) return;
+  if (!Array.isArray(state.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = [];
+  if (!state.deliveredOcrImageKeys.includes(key)) state.deliveredOcrImageKeys.push(key);
+}
+
+function applyPlatformMode() {
+  const platform = state.settings.platform === "youl" ? "youl" : "uber";
+  document.querySelectorAll("[data-platform]").forEach(button => {
+    const active = button.getAttribute("data-platform") === platform;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  ["ocrTools", "previewBox", "stackImgCaption", "statusText", "ocrRawBox", "bonusBox", "cashFieldBox"].forEach(id => {
+    const el = $(id);
+    if (el && el.classList) el.classList.toggle("hidden", platform === "youl");
+  });
+}
+
+document.addEventListener("click", event => {
+  const pill = event.target.closest("[data-platform]");
+  if (!pill) return;
+  state.settings.platform = pill.getAttribute("data-platform") === "youl" ? "youl" : "uber";
+  applyPlatformMode();
+  saveState();
+});
 
 function setKmInputState(missing) {
   const field = $("kmInput");
   if (!field) return;
   field.classList.toggle("km-missing-field", Boolean(missing));
-  field.placeholder = missing ? "未辨識，請有空補填" : "自動辨識";
+  field.placeholder = missing ? "未辨識，請有空補填" : "輸入公里或由外送辨識";
 }
 
 function hasActiveStackOrder() {
@@ -2660,7 +2704,8 @@ function repickImageForReOCR() {
   triggerPickImage(shouldStack);
 }
 
-async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null) {
+async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "") {
+  if (state.settings.platform === "youl") return;
   if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
   const effectiveStack = Boolean(asStack || hasActiveStackOrder());
   if (busyOCR) {
@@ -2703,8 +2748,14 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       if (!autoMode) setStatus("未辨識到有效的 $ 金額，未建立訂單");
       return;
     }
+    if (imageKey && Array.isArray(state.deliveredOcrImageKeys) && state.deliveredOcrImageKeys.includes(imageKey)) {
+      setStatus("此張訂單截圖已送達鎖定，略過重複開單");
+      return;
+    }
     // 最後再次確認本次辨識仍屬於目前 session，才允許建立訂單。
     if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
+    if (nativeCropDataUrl) lastNativeOcrCropDataUrl = nativeCropDataUrl;
+    if (imageKey) lastCurrentOcrImageKey = imageKey;
     const bonusAmt = parseBaseBonus(raw, amt);
     const hasBonusKw = hasBonusCharKeyword(raw);
 
@@ -2798,6 +2849,8 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
   const cAddr = String(custAddr || "").trim();
   if ($("minInput") && autoMins != null && !$("minInput").value) $("minInput").value = autoMins;
   const snapImg = getCurrentPreviewDataUrl();
+  const ocrCropDataUrl = lastNativeOcrCropDataUrl || null;
+  const ocrImageKey = lastCurrentOcrImageKey || "";
   const orderId = uid("ord");
   state.active.unshift({
     id: orderId,
@@ -2810,6 +2863,8 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
     cash: cashVal,
     hasCashKeyword: Boolean(hasCashKeyword || cashVal > 0),
     previewDataUrl: snapImg,
+    ocrCropDataUrl,
+    ocrImageKey,
     shopAddr: sAddr,
     custAddr: cAddr,
     start: Date.now(),
@@ -2817,6 +2872,8 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
   });
   // 訂單資料一成立就先推送原生懸浮球，不等儲存與主畫面重繪。
   notifyNativeOverlayImmediately();
+  lastNativeOcrCropDataUrl = null;
+  lastCurrentOcrImageKey = "";
   saveState();
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
@@ -2832,6 +2889,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
   const sAddr = String(shopAddr || "").trim();
   const cAddr = String(custAddr || "").trim();
   const snapImg = getCurrentPreviewDataUrl();
+  const ocrCropDataUrl = lastNativeOcrCropDataUrl || null;
+  const ocrImageKey = lastCurrentOcrImageKey || "";
   const sub = {
     id: uid("sub"),
     amount,
@@ -2842,6 +2901,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
     cash: cashVal,
     hasCashKeyword: Boolean(hasCashKeyword || cashVal > 0),
     previewDataUrl: snapImg,
+    ocrCropDataUrl,
+    ocrImageKey,
     shopAddr: sAddr,
     custAddr: cAddr,
     fromPlus: Boolean(fromPlus),
@@ -2873,6 +2934,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
             cash: Number(base.cash || 0),
             hasCashKeyword: Boolean(base.hasCashKeyword),
             previewDataUrl: base.previewDataUrl || snapImg,
+            ocrCropDataUrl: base.ocrCropDataUrl || lastNativeOcrCropDataUrl || null,
+            ocrImageKey: base.ocrImageKey || lastCurrentOcrImageKey || "",
             shopAddr: String(base.shopAddr || ""),
             custAddr: String(base.custAddr || ""),
             start: base.start,
@@ -2890,6 +2953,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
   }
   // 新子單加入或新夾疊單成立後，立即推送原生懸浮球。
   notifyNativeOverlayImmediately();
+  lastNativeOcrCropDataUrl = null;
+  lastCurrentOcrImageKey = "";
   saveState();
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
@@ -3103,6 +3168,7 @@ function deliverSingle(id) {
   const ord = state.active[idx];
   const now = Date.now();
   selectedIds.delete(id);
+  lockDeliveredOcrImage(ord);
   recordDone(ord, now, "single");
   const rec = state.completed[0];
   state.active.splice(idx, 1);
@@ -3118,6 +3184,7 @@ function deliverSub(stackId, subId) {
   if (!sub) return;
   const now = Date.now();
   sub.delivered = true;
+  lockDeliveredOcrImage(sub);
   recordDone(sub, now, "stack", stackId);
   const rec = state.completed[0];
   const allDone = stk.items.every(i => i.delivered);
@@ -3194,7 +3261,7 @@ function deliverStackAll(stackId) {
   const now = Date.now();
   const pending = stk.items.filter(i => !i.delivered);
   const firstSeq = getNextCompletedSeq();
-  pending.forEach(i => recordDone(i, now, "stack", stackId));
+  pending.forEach(i => { lockDeliveredOcrImage(i); recordDone(i, now, "stack", stackId); });
   finalizeStackLawRecords(stk, now);
   const lastSeq = state.completed[0]?.seq ?? firstSeq;
   state.active = state.active.filter(x => x.id !== stackId);
@@ -4481,6 +4548,7 @@ function syncNativeOverlay() {
 
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
+        ocrCropDataUrl: String(x.ocrCropDataUrl || ""),
         start: Number(x.start || now), picked: Boolean(x.pickedAt),
         minutes: Number(x.minutes || 0), bonus: Number(x.bonus || 0),
         hasBonusKeyword: Boolean(x.hasBonusKeyword), cash: Number(x.cash || 0),
@@ -4514,7 +4582,8 @@ function syncNativeOverlay() {
         start: Number(sub.start || x.start || now), picked: Boolean(sub.pickedAt),
         bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
         cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
-        fromPlus: Boolean(sub.fromPlus)
+        fromPlus: Boolean(sub.fromPlus),
+        ocrCropDataUrl: String(sub.ocrCropDataUrl || "")
       }))
     };
   });
@@ -5092,6 +5161,7 @@ function checkAndArchivePreviousMonth() {
 }
 
 loadState();
+applyPlatformMode();
 renderAll();
 loadPreviewImagesAsync()
   .then(() => renderAll())
@@ -5163,6 +5233,7 @@ if ($("cashInput")) {
   }
 
   window.handleAutoScreenshot = async function (inputSource, opts = {}) {
+    if (state.settings.platform === "youl") return { ok: false, reason: "manual_platform" };
     const suppliedSessionId = Number(opts.sessionId);
     let requestSessionId;
     if (Number.isSafeInteger(suppliedSessionId) && suppliedSessionId > 0) {
@@ -5206,7 +5277,11 @@ if ($("cashInput")) {
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       lastCapturedPreviewDataUrl = getCurrentPreviewDataUrl();
 
-      const imgKey = quickImageKey(lastCapturedPreviewDataUrl);
+      const imgKey = quickImageKey(opts.nativeOcrCropDataUrl || lastCapturedPreviewDataUrl);
+      if (imgKey && Array.isArray(state.deliveredOcrImageKeys) && state.deliveredOcrImageKeys.includes(imgKey)) {
+        setStatus("此張訂單截圖已送達鎖定，略過重複開單");
+        return { ok: false, reason: "delivered_order_locked" };
+      }
       if (dedup && imgKey && autoSeenKeys.has(imgKey)) {
         setStatus("偵測到重複截圖，已略過重複建單（仍可手動選圖或調整）");
         return { ok: false, reason: "duplicate_image" };
@@ -5220,7 +5295,7 @@ if ($("cashInput")) {
       }
 
       const modeHint = currentCropBox && currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
-      await runOCR(asStack, opts.nativeOcrText || null, true, requestSessionId);
+      await runOCR(asStack, opts.nativeOcrText || null, true, requestSessionId, opts.nativeOcrCropDataUrl || null, imgKey);
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       return { ok: true, asStack };
     } catch (err) {

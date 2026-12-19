@@ -345,25 +345,25 @@ public class MainActivity extends AppCompatActivity {
         }
         if (bitmap == null) return;
         final Bitmap source = bitmap;
-        nativeOcr.recognize(source, ocrCallbackExecutor, rawText -> {
+        nativeOcr.recognize(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
             if (!source.isRecycled()) source.recycle();
-            // Ignore OCR results started before a single-order cancellation.
             if (generation != activeOcrSessionId.get()) return;
-            // Non-offer screenshots (or OCR misses) must never enter the WebView preview.
             if (rawText == null || rawText.trim().isEmpty()) return;
-            deliverScreenshotToWebView(dataUrl, fileName, rawText, generation);
+            deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl);
         });
     }
 
-    private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation) {
+    private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation, String croppedDataUrl) {
         mainHandler.post(() -> {
             if (webView == null || generation != activeOcrSessionId.get()) return;
             String safeName = org.json.JSONObject.quote(fileName == null ? "screenshot.png" : fileName);
             String safeData = org.json.JSONObject.quote(dataUrl);
             String safeOcr = org.json.JSONObject.quote(nativeOcrText == null ? "" : nativeOcrText);
+            String safeCrop = org.json.JSONObject.quote(croppedDataUrl == null ? "" : croppedDataUrl);
             String js = "if (typeof window.handleAutoScreenshot === 'function') {" +
                     "window.handleAutoScreenshot(" + safeData + ", { fileName: " + safeName +
-                    ", nativeOcrText: " + safeOcr + ", sessionId: " + generation + " });}";
+                    ", nativeOcrText: " + safeOcr + ", nativeOcrCropDataUrl: " + safeCrop +
+                    ", sessionId: " + generation + " });}";
             webView.evaluateJavascript(js, null);
         });
     }
@@ -380,7 +380,7 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception ignored) {
             }
             if (bitmap == null) {
-                deliverManualOcrResult(requestId, sessionId, "");
+                deliverManualOcrResult(requestId, sessionId, "", null);
                 return;
             }
             if (sessionId != activeOcrSessionId.get()) {
@@ -388,23 +388,24 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             final Bitmap source = bitmap;
-            nativeOcr.recognize(source, ocrCallbackExecutor, rawText -> {
+            nativeOcr.recognize(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
                 if (!source.isRecycled()) source.recycle();
                 if (sessionId != activeOcrSessionId.get()) return;
-                deliverManualOcrResult(requestId, sessionId, rawText);
+                deliverManualOcrResult(requestId, sessionId, rawText, croppedDataUrl);
             });
         });
     }
 
-    private void deliverManualOcrResult(String requestId, long sessionId, String rawText) {
+    private void deliverManualOcrResult(String requestId, long sessionId, String rawText, String croppedDataUrl) {
         mainHandler.post(() -> {
             if (webView == null || requestId == null || sessionId != activeOcrSessionId.get()) return;
             String safeId = org.json.JSONObject.quote(requestId);
             String safeSessionId = String.valueOf(sessionId);
             String safeText = org.json.JSONObject.quote(rawText == null ? "" : rawText);
+            String safeCrop = org.json.JSONObject.quote(croppedDataUrl == null ? "" : croppedDataUrl);
             webView.evaluateJavascript(
                     "if (typeof window.handleManualNativeOcr === 'function') {" +
-                    "window.handleManualNativeOcr(" + safeId + "," + safeSessionId + "," + safeText + ");}",
+                    "window.handleManualNativeOcr(" + safeId + "," + safeSessionId + "," + safeText + "," + safeCrop + ");}",
                     null
             );
         });
