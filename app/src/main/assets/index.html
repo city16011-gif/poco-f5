@@ -2156,13 +2156,19 @@ function hasCashPaymentKeyword(text) {
   return false;
 }
 
-function hasAddOrderCue(text) {
+function hasStackCue(text) {
   const s = cleanOCR(text).normalize("NFKC").replace(/\s+/g, "");
-  return /新增訂單|\+/.test(s);
+  return /\+|新增外送訂單|新增訂單|新增|訂單/.test(s);
 }
 
-function hasDeliveryCue(text) {
-  return /外送/.test(cleanOCR(text).replace(/\s+/g, ""));
+function parseDollarAmount(text) {
+  const s = cleanOCR(text).replace(/[oO]/g, "0").replace(/[lI|](?=\d)/g, "1");
+  const matches = [...s.matchAll(/\$\s*(\d{2,4}(?:\.\d{1,2})?)/g)];
+  for (const m of matches) {
+    const value = Number(m[1]);
+    if (Number.isFinite(value) && value >= 25 && value <= 1500) return value;
+  }
+  return null;
 }
 
 function hasMoneyMarker(text) {
@@ -2585,34 +2591,17 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       if (!autoMode) setStatus("尚未取得原生 OCR 辨識結果");
       return;
     }
-    // 依指定順序逐項確認：公里 → 現金付款 → 新增訂單／＋號 → 外送 → 金額標示。
+    // 公里與 $ 金額是開單必填；現金及夾疊單標記獨立辨識，不阻擋開單。
     const km = parseKM(raw);
     if (km === null) {
       if (!autoMode) setStatus("公里未辨識，未建立訂單");
       return;
     }
     const detectedCashPay = hasCashPaymentKeyword(raw);
-    if (!detectedCashPay) {
-      if (!autoMode) setStatus("未辨識到現金付款，未建立訂單");
-      return;
-    }
-    const detectedAddOrder = hasAddOrderCue(raw);
-    if (!detectedAddOrder) {
-      if (!autoMode) setStatus("未辨識到新增訂單／＋號，未建立訂單");
-      return;
-    }
-    const detectedDelivery = hasDeliveryCue(raw);
-    if (!detectedDelivery) {
-      if (!autoMode) setStatus("未辨識到外送，未建立訂單");
-      return;
-    }
-    if (!hasMoneyMarker(raw)) {
-      if (!autoMode) setStatus("未辨識到 $ 或金額標示，未建立訂單");
-      return;
-    }
-    const amt = parseAmount(raw);
+    const detectedStackCue = hasStackCue(raw);
+    const amt = parseDollarAmount(raw);
     if (amt === null) {
-      if (!autoMode) setStatus("金額數字未辨識，未建立訂單");
+      if (!autoMode) setStatus("未辨識到有效的 $ 金額，未建立訂單");
       return;
     }
     // 最後再次確認本次辨識仍屬於目前 session，才允許建立訂單。
@@ -2640,8 +2629,8 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
 
 
     const explicitStackIntent = Boolean(asStack || pendingStackAfterOCR);
-    const detectedPlus = hasStackPlusSign(raw) || detectedAddOrder;
-    const useStack = true;
+    const detectedPlus = hasStackPlusSign(raw);
+    const useStack = Boolean(explicitStackIntent || detectedStackCue);
 
     if (amt !== null) {
       if (useStack) {
