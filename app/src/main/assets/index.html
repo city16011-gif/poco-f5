@@ -1245,7 +1245,7 @@ header h1 {
   <section id="page-stack" class="page hidden">
     <div class="card">
       <h2>夾疊單總覽</h2>
-      <div class="muted">每筆子單可獨立待取餐與單筆送達，也可整組送達或拆單還原。</div>
+      <div class="muted">每筆子單可獨立待取餐與單筆送達，也可整組送達。</div>
       <div id="stackPageList"></div>
     </div>
   </section>
@@ -3459,7 +3459,6 @@ function renderActive() {
         ${subsHtml}
         <div class="row" style="margin-top:10px;">
           <button type="button" class="ok small btn-deliver" data-action="deliver-stack-all" data-stack="${x.id}">整組送達</button>
-          <button type="button" class="ghost small" data-action="unstack" data-stack="${x.id}">拆單還原</button>
         </div>
       </div>
     `;
@@ -3560,7 +3559,6 @@ function renderStackTab() {
       ${subCardHtml}
       <div class="row" style="margin-top:10px;">
         <button type="button" class="ok small btn-deliver" data-action="deliver-stack-all" data-stack="${s.id}">整組送達</button>
-        <button type="button" class="ghost small" data-action="unstack" data-stack="${s.id}">拆單還原</button>
         <button type="button" class="small" data-page="home">回主頁操作</button>
       </div>
     </div>
