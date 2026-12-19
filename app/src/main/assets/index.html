@@ -1208,7 +1208,7 @@ header h1 {
           <input id="minInput" type="number" step="1" placeholder="輸入分鐘">
         </label>
         <div id="bonusBox" class="ocr-bonus-box hidden" aria-readonly="true">
-          <span>加成（自動辨識）</span>
+          <span>加成</span>
           <div id="bonusDisplay" class="ocr-bonus-pill-box"></div>
         </div>
 </div>
@@ -3010,6 +3010,9 @@ function mergeSelected() {
     km: x.km,
     minutes: x.minutes,
     cash: Number(x.cash || 0),
+    previewDataUrl: x.previewDataUrl || null,
+    ocrCropDataUrl: x.ocrCropDataUrl || null,
+    ocrImageKey: x.ocrImageKey || "",
     start: x.start,
     pickedAt: x.pickedAt || null,
     delivered: false
@@ -3037,6 +3040,9 @@ function unstack(stackId) {
     km: i.km,
     minutes: i.minutes,
     cash: Number(i.cash || 0),
+    previewDataUrl: i.previewDataUrl || null,
+    ocrCropDataUrl: i.ocrCropDataUrl || null,
+    ocrImageKey: i.ocrImageKey || "",
     start: i.start,
     pickedAt: i.pickedAt || null
   }));
@@ -4330,7 +4336,7 @@ function saveSettings() {
     $("cfgStatus").textContent = "請輸入有效數值";
     return;
   }
-  state.settings = { hourlyRate, floorPay, kmRateTarget };
+  state.settings = { ...state.settings, hourlyRate, floorPay, kmRateTarget };
   saveState();
   renderAll();
   $("cfgStatus").textContent = "設定已保存";
@@ -4356,6 +4362,7 @@ function importJSON(e) {
       if (!Array.isArray(d.active) || !Array.isArray(d.completed)) throw new Error("格式不正確");
       state.active = d.active;
       state.completed = d.completed;
+      if (Array.isArray(d.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = d.deliveredOcrImageKeys;
       if (d.settings) state.settings = { ...state.settings, ...d.settings };
       saveState();
       renderAll();
