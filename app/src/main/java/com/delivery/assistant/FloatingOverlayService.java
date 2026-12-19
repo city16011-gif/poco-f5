@@ -718,6 +718,22 @@ public class FloatingOverlayService extends Service {
             kmLp.leftMargin = dp(3);
             headingRow.addView(kmLabel, kmLp);
             addRateBadge(headingRow, order);
+        } else if (type.equals("stack")) {
+            JSONArray stackItems = order.optJSONArray("items");
+            double totalKm = 0;
+            if (stackItems != null) {
+                for (int i = 0; i < stackItems.length(); i++) {
+                    JSONObject stackItem = stackItems.optJSONObject(i);
+                    if (stackItem != null) totalKm += stackItem.optDouble("km", 0);
+                }
+            }
+            JSONObject stackRateData = new JSONObject();
+            try {
+                stackRateData.put("amount", order.optDouble("amount", 0));
+                stackRateData.put("km", totalKm);
+            } catch (Exception ignored) {
+            }
+            addRateBadge(headingRow, stackRateData);
         }
         addCropThumbnail(headingRow, order.optString("ocrCropDataUrl", ""));
         card.addView(headingRow);
