@@ -1159,6 +1159,24 @@ header h1 {
 .done-calendar-income { font-size:10px; font-weight:700; color:var(--text); line-height:1.2; }
 .done-calendar-detail { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
 .done-calendar-detail-title { font-size:14px; font-weight:700; margin-bottom:8px; }
+
+/* 平台切換與確認鍵固定在原輸入欄位，以輸入框欄寬為基準 */
+#platformSwitch {
+  display: flex;
+  gap: 0;
+  width: 100%;
+  max-width: none;
+  margin: 8px 0 10px;
+}
+#platformSwitch .platform-pill { flex: 1 1 50%; min-width: 0; }
+#kmConfirmRow {
+  display: flex;
+  justify-content: flex-start;
+  width: 50%;
+  max-width: 50%;
+  margin: 0 0 5px;
+}
+#youlConfirmBtn { width: 100%; }
 </style>
 </head>
 <body>
@@ -1195,13 +1213,13 @@ header h1 {
       <div id="statusText" class="status-text">等待截圖或手動輸入</div>
       <pre id="ocrRawBox" class="ocr-raw hidden"></pre>
 
-      <div class="platform-switch" id="platformSwitch">
-        <button type="button" class="platform-pill" data-platform="uber">外送</button>
-        <button type="button" class="platform-pill" data-platform="youl">優物流</button>
-      </div>
       <div class="fields">
         <label class="input-box">
           金額 ($)
+          <div class="platform-switch" id="platformSwitch">
+            <button type="button" class="platform-pill" data-platform="uber">外送</button>
+            <button type="button" class="platform-pill" data-platform="youl">優物流</button>
+          </div>
           <input id="amountInput" type="number" step="1" placeholder="輸入金額">
         </label>
         <label class="input-box">
