@@ -829,8 +829,7 @@ public class FloatingOverlayService extends Service {
         TextView badge = new TextView(this);
         badge.setText(text);
         badge.setTextColor(Color.WHITE);
-        badge.setTextSize(18);
-        badge.setTypeface(null, Typeface.BOLD);
+        badge.setTextSize(13);
         badge.setPadding(dp(5), dp(2), dp(5), dp(2));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(background);
