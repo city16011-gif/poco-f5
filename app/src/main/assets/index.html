@@ -2711,16 +2711,6 @@ function hasActiveStackOrder() {
   return Array.isArray(state.active) && state.active.some(x => x.type === "stack");
 }
 
-function isUberEatsOfferText(text) {
-  const raw = String(text || "").trim();
-  if (!raw || parseDollarAmount(raw) === null) return false;
-
-  // Android 原生 OCR 已先過濾：必須辨識到 $25～$1500 的金額，
-  // 且截圖區域已通過外送訂單卡片亮／暗底判斷。
-  // Uber Eats 小白卡常漏辨識品牌與「預估報酬」標籤，不可再要求這些文字。
-  return true;
-}
-
 function repickImageForReOCR() {
   const shouldStack = hasActiveStackOrder();
   setStatus(shouldStack ? "請選擇新的截圖以更新夾疊單資料..." : "請選擇新的截圖以更換圖卡與辨識資料...");
@@ -4998,14 +4988,6 @@ if ($("cashInput")) {
   }
 
   window.handleAutoScreenshot = async function (inputSource, opts = {}) {
-    if (state.settings.platform === "youl") {
-      if (!isUberEatsOfferText(opts.nativeOcrText)) {
-        return { ok: false, reason: "manual_platform" };
-      }
-      state.settings.platform = "uber";
-      applyPlatformMode();
-      saveState();
-    }
     const suppliedSessionId = Number(opts.sessionId);
     let requestSessionId;
     if (Number.isSafeInteger(suppliedSessionId) && suppliedSessionId > 0) {
