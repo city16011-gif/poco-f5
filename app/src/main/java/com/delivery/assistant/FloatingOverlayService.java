@@ -735,43 +735,57 @@ public class FloatingOverlayService extends Service {
                 for (int i = 0; i < items.length(); i++) {
                     JSONObject sub = items.optJSONObject(i);
                     if (sub == null) continue;
+
+                    LinearLayout subCard = new LinearLayout(this);
+                    subCard.setOrientation(LinearLayout.VERTICAL);
+                    subCard.setPadding(dp(8), dp(7), dp(8), dp(7));
+                    GradientDrawable subBg = new GradientDrawable();
+                    subBg.setColor(Color.rgb(20, 34, 52));
+                    subBg.setCornerRadius(dp(8));
+                    subBg.setStroke(dp(1), Color.rgb(59, 82, 117));
+                    subCard.setBackground(subBg);
+                    subCard.setOnTouchListener(cardDrag);
+                    LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
+                    subLp.topMargin = dp(6);
+
                     LinearLayout subHeadingRow = new LinearLayout(this);
                     subHeadingRow.setOrientation(LinearLayout.HORIZONTAL);
                     subHeadingRow.setGravity(Gravity.CENTER_VERTICAL);
                     TextView subTitle = new TextView(this);
-                    subTitle.setText("子單 #" + sub.optInt("number", i + 1) + "  $" + sub.optString("amount", "0") + " · " + sub.optString("km", "0") + "km");
+                    subTitle.setText("子單 #" + sub.optInt("number", i + 1)
+                            + "  $" + sub.optString("amount", "0")
+                            + " · " + sub.optString("km", "0") + "km");
                     subTitle.setTextColor(Color.LTGRAY);
                     subTitle.setTextSize(12);
-                    subTitle.setPadding(0, dp(6), 0, 0);
                     subHeadingRow.addView(subTitle, new LinearLayout.LayoutParams(0, -2, 1));
                     addCropThumbnail(subHeadingRow, sub.optString("ocrCropDataUrl", ""));
-                    card.addView(subHeadingRow);
+                    subCard.addView(subHeadingRow);
 
                     String subId = sub.optString("id", "").trim();
-
                     TextView subLaw = new TextView(this);
-                    subLaw.setText("專法差額 待計算");
+                    subLaw.setText("專法差額 " + sub.optString("lawDiff", "待計算"));
                     subLaw.setTextColor(Color.rgb(96, 165, 250));
                     subLaw.setTextSize(13);
-                    card.addView(subLaw);
-
+                    subCard.addView(subLaw);
                     if (!subId.isEmpty()) {
-                        String key = "stackItem:" + subId;
-                        lawDiffViews.put(key, subLaw);
+                        lawDiffViews.put("stackItem:" + subId, subLaw);
                     }
 
                     int subNumber = sub.optInt("number", i + 1);
                     if (subNumber == 2 && sub.optBoolean("fromPlus", false)) {
-                        card.addView(makeBadge("夾/疊", Color.rgb(146, 64, 14)));
+                        subCard.addView(makeBadge("夾/疊", Color.rgb(146, 64, 14)));
                     } else if (subNumber >= 3) {
-                        card.addView(makeBadge("夾", Color.rgb(146, 64, 14)));
+                        subCard.addView(makeBadge("夾", Color.rgb(146, 64, 14)));
                     }
-                    addInfoBadges(card, sub);
-                    addActionRow(card,
-                            "取消單", "cancel-sub", "", id, sub.optString("id", ""),
+
+                    addInfoBadges(subCard, sub);
+                    addActionRow(subCard,
+                            "取消單", "cancel-sub", "", id, subId,
                             sub.optBoolean("picked", false) ? "取消取餐" : "標記已取餐",
-                            "toggle-picked-sub", "", id, sub.optString("id", ""),
-                            "送達", "deliver-sub", "", id, sub.optString("id", ""));
+                            "toggle-picked-sub", "", id, subId,
+                            "送達", "deliver-sub", "", id, subId);
+
+                    card.addView(subCard, subLp);
                 }
             }
             addActionRow(card, "整組送達", "deliver-stack-all", "", id, "",
