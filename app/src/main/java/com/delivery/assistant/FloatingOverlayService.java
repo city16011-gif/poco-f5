@@ -30,6 +30,8 @@ import android.widget.LinearLayout;
 import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -701,10 +703,21 @@ public class FloatingOverlayService extends Service {
         headingRow.setOrientation(LinearLayout.HORIZONTAL);
         headingRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading = new TextView(this);
-        heading.setText(type.equals("stack")
-                ? "夾疊單 · " + order.optInt("pending", 0) + "單 · $" + order.optString("amount", "0")
-                : "$" + order.optString("amount", "0") + " ·");
-        heading.setTextColor(Color.WHITE);
+        if (type.equals("stack")) {
+            String stackHeading = "夾疊單 · " + order.optInt("pending", 0) + "單 · $" + order.optString("amount", "0");
+            SpannableString coloredHeading = new SpannableString(stackHeading);
+            int typeEnd = "夾疊單".length();
+            int countStart = stackHeading.indexOf("· ") + 2;
+            int countEnd = stackHeading.indexOf("單", countStart) + 1;
+            int amountStart = stackHeading.lastIndexOf("$");
+            coloredHeading.setSpan(new ForegroundColorSpan(Color.rgb(192, 132, 252)), 0, typeEnd, SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE);
+            coloredHeading.setSpan(new ForegroundColorSpan(Color.WHITE), countStart, countEnd, SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE);
+            coloredHeading.setSpan(new ForegroundColorSpan(Color.rgb(253, 224, 71)), amountStart, stackHeading.length(), SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE);
+            heading.setText(coloredHeading);
+        } else {
+            heading.setText("$" + order.optString("amount", "0") + " ·");
+            heading.setTextColor(Color.WHITE);
+        }
         heading.setTextSize(13);
         heading.setTypeface(null, Typeface.BOLD);
         headingRow.addView(heading, new LinearLayout.LayoutParams(-2, -2));
