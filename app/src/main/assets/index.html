@@ -208,9 +208,12 @@ button.btn-pick.is-picked {
 .hidden {
   display: none !important;
 }
-.platform-switch { display:flex; gap:8px; margin:8px 0 10px; }
-.platform-pill { flex:1; border-radius:999px; padding:8px 14px; background:#303846; color:#cbd5e1; border:1px solid #465267; font-size:14px; }
+.platform-switch { display:flex; gap:0; width:min(100%, 340px); margin:8px auto 10px; padding:3px; border-radius:999px; background:#202a3a; border:1px solid #465267; }
+.platform-pill { flex:1 1 50%; min-width:0; border-radius:999px; padding:8px 14px; background:transparent; color:#cbd5e1; border:0; font-size:14px; }
 .platform-pill.active { background:#2563eb; color:#fff; border-color:#60a5fa; }
+#kmConfirmRow { display:flex; justify-content:flex-end; margin:0 0 5px; }
+#youlConfirmBtn { width: min(50%, 170px); min-width:0; border-radius:999px; background:#dc2626; color:#fff; padding:8px 12px; }
+#amountInput:disabled, #minInput:disabled, #kmInput:disabled { opacity:.62; cursor:not-allowed; }
 
 .ocr-action-row {
   display: grid;
@@ -1201,6 +1204,9 @@ header h1 {
         </label>
         <label class="input-box">
           公里 (km)
+          <div id="kmConfirmRow" class="hidden">
+            <button type="button" id="youlConfirmBtn" class="danger">確認</button>
+          </div>
           <input id="kmInput" type="number" step="0.1" min="0.1" max="100" placeholder="輸入公里或由外送辨識">
         </label>
         <label class="input-box">
@@ -2690,6 +2696,14 @@ function applyPlatformMode() {
       delete el.dataset.platformPreviousHidden;
     }
   });
+  const amountField = $("amountInput");
+  const kmField = $("kmInput");
+  const minutesField = $("minInput");
+  const confirmRow = $("kmConfirmRow");
+  if (amountField) amountField.disabled = platform !== "youl";
+  if (minutesField) minutesField.disabled = platform !== "youl";
+  if (kmField) kmField.disabled = platform !== "youl" && !kmField.classList.contains("km-missing-field");
+  if (confirmRow) confirmRow.classList.toggle("hidden", platform !== "youl");
   const entryTitle = $("entryTitle");
   if (entryTitle) entryTitle.textContent = platform === "youl" ? "優物流手動輸入與訂單建立" : "截圖辨識與訂單建立";
 }
@@ -2702,11 +2716,19 @@ document.addEventListener("click", event => {
   saveState();
 });
 
+document.addEventListener("click", event => {
+  const confirmButton = event.target.closest("#youlConfirmBtn");
+  if (!confirmButton) return;
+  if (state.settings.platform !== "youl") return;
+  addFromForm(false);
+});
+
 function setKmInputState(missing) {
   const field = $("kmInput");
   if (!field) return;
   field.classList.toggle("km-missing-field", Boolean(missing));
   field.placeholder = missing ? "未辨識，請有空補填" : "輸入公里或由外送辨識";
+  field.disabled = state.settings.platform !== "youl" && !missing;
 }
 
 function hasActiveStackOrder() {
