@@ -2712,11 +2712,13 @@ function hasActiveStackOrder() {
 }
 
 function isUberEatsOfferText(text) {
-  const raw = String(text || "");
-  const normalized = cleanOCR(raw).replace(/\s+/g, "").toLowerCase();
-  const hasUberBrand = /ubereats/.test(normalized);
-  const hasUberFareLabel = /預估報酬|預估收入|行程費用|基本報酬/.test(normalized);
-  return parseDollarAmount(raw) !== null && (hasUberBrand || hasUberFareLabel);
+  const raw = String(text || "").trim();
+  if (!raw || parseDollarAmount(raw) === null) return false;
+
+  // Android 原生 OCR 已先過濾：必須辨識到 $25～$1500 的金額，
+  // 且截圖區域已通過外送訂單卡片亮／暗底判斷。
+  // Uber Eats 小白卡常漏辨識品牌與「預估報酬」標籤，不可再要求這些文字。
+  return true;
 }
 
 function repickImageForReOCR() {
