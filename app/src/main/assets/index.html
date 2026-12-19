@@ -1232,12 +1232,29 @@ header h1 {
   box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35);
 }
 
-#kmConfirmRow { width: 50%; margin: 0 0 4px; }
+/* 確認鍵固定與平台切換按鈕同列，不再隨欄位排版移動 */
+#platformSwitch.platform-slider {
+  overflow: hidden;
+  scroll-snap-type: none;
+}
+#platformSwitch.platform-slider .platform-pill {
+  flex: 1 1 0;
+  min-width: 0;
+}
+#kmConfirmRow {
+  display: flex;
+  flex: 0 0 64px;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  max-width: 64px;
+  margin: 0 0 0 4px;
+}
 #kmConfirmRow.hidden { display: none !important; }
 #youlConfirmBtn {
   width: 100%;
-  height: 18px;
-  min-height: 18px;
+  height: 28px;
+  min-height: 28px;
   padding: 0;
   border-radius: 999px;
   font-size: 11px;
@@ -1285,12 +1302,11 @@ header h1 {
           <div id="platformSwitch" class="platform-slider" data-ocr-status="idle">
             <button type="button" class="platform-pill active" data-platform="uber">外送</button>
             <button type="button" class="platform-pill" data-platform="youl">優物流</button>
+            <div id="kmConfirmRow" class="hidden"><button type="button" id="youlConfirmBtn">確認</button></div>
           </div>
           金額 ($)
           <input id="amountInput" type="number" step="1" placeholder="輸入金額">
         </label>
-
-        <div id="kmConfirmRow"><button type="button" id="youlConfirmBtn">確認</button></div>
 
         <label class="input-box">
           公里 (km)
