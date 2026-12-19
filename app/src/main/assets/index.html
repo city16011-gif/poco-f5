@@ -2656,6 +2656,11 @@ $("fileInput").addEventListener("change", async e => {
   reader.readAsDataURL(fileObj);
 });
 
+function quickImageKey(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== "string") return "";
+  return `${dataUrl.length}:${dataUrl.slice(0, 240)}:${dataUrl.slice(-240)}`;
+}
+
 window.handleManualNativeOcr = function (requestId, sessionId, rawText, nativeCropDataUrl) {
   const requests = window.manualNativeOcrRequests || {};
   const pending = requests[requestId];
@@ -5262,11 +5267,6 @@ if ($("cashInput")) {
 // === 自動截圖偵測／裁切／OCR 整合橋接（保留原有手動選圖與手動輸入退路） ===
 (function () {
   const autoSeenKeys = new Set();
-
-  function quickImageKey(dataUrl) {
-    if (!dataUrl || typeof dataUrl !== "string") return "";
-    return `${dataUrl.length}:${dataUrl.slice(0, 240)}:${dataUrl.slice(-240)}`;
-  }
 
   async function sourceToFile(inputSource, fallbackName = "auto_screenshot.png") {
     if (!inputSource) return null;
