@@ -17,10 +17,6 @@ public final class NativeOcr {
         void onComplete(String rawText);
     }
 
-    public interface CropCallback {
-        void onComplete(String rawText, Bitmap recognizedCrop);
-    }
-
     private static final float CROP_BOTTOM_RATIO = 0.52f;
     private static final float CARD_TOP_SHIFT_RATIO = 0.32f;
     private static final int MAX_SIDE = 960;
@@ -59,15 +55,8 @@ public final class NativeOcr {
     }
 
     public void recognize(Bitmap source, Executor callbackExecutor, Callback callback) {
-        recognizeWithCrop(source, callbackExecutor, (rawText, recognizedCrop) -> {
-            if (recognizedCrop != null && !recognizedCrop.isRecycled()) recognizedCrop.recycle();
-            callback.onComplete(rawText);
-        });
-    }
-
-    public void recognizeWithCrop(Bitmap source, Executor callbackExecutor, CropCallback callback) {
         if (source == null || source.isRecycled()) {
-            callback.onComplete("", null);
+            callback.onComplete("");
             return;
         }
 
@@ -79,7 +68,7 @@ public final class NativeOcr {
             int height = source.getHeight();
 
             if (width <= 0 || height <= 0) {
-                callback.onComplete("", null);
+                callback.onComplete("");
                 return;
             }
 
@@ -93,7 +82,7 @@ public final class NativeOcr {
 
             if (!isOrderCardRegion(cropped)) {
                 if (!cropped.isRecycled()) cropped.recycle();
-                callback.onComplete("", null);
+                callback.onComplete("");
                 return;
             }
 
@@ -110,7 +99,7 @@ public final class NativeOcr {
                 target = cropped;
             }
         } catch (Exception error) {
-            callback.onComplete("", null);
+            callback.onComplete("");
             return;
         }
 
@@ -184,7 +173,7 @@ public final class NativeOcr {
     private void runSecondRecognizer(
             InputImage image,
             Executor callbackExecutor,
-            CropCallback callback,
+            Callback callback,
             Bitmap cropped,
             Bitmap target,
             String firstText
@@ -212,19 +201,10 @@ public final class NativeOcr {
         return secondRecognizer;
     }
 
-    private void finish(Bitmap cropped, Bitmap target, CropCallback callback, String text) {
-        Bitmap preview = null;
-        String resultText = text == null ? "" : text;
-        if (!resultText.isEmpty() && target != null && !target.isRecycled()) {
-            try {
-                preview = target.copy(Bitmap.Config.ARGB_8888, false);
-            } catch (Exception ignored) {
-                preview = null;
-            }
-        }
+    private void finish(Bitmap cropped, Bitmap target, Callback callback, String text) {
         if (target != cropped && !target.isRecycled()) target.recycle();
         if (!cropped.isRecycled()) cropped.recycle();
-        callback.onComplete(resultText, preview);
+        callback.onComplete(text == null ? "" : text);
     }
 
     public synchronized void close() {
