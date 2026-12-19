@@ -124,6 +124,8 @@ public class FloatingOverlayService extends Service {
         }
     };
     private JSONObject latestPayload = new JSONObject();
+    private long latestSnapshotVersion = -1L;
+    private long latestSnapshotSessionId = -1L;
 
     private static class TimerLabel {
         final TextView view;
@@ -201,8 +203,22 @@ public class FloatingOverlayService extends Service {
     }
 
     private void applyPayload(String raw) {
-        try { latestPayload = new JSONObject(raw == null ? "{}" : raw); }
-        catch (Exception ignored) { latestPayload = new JSONObject(); }
+        final JSONObject incoming;
+        try { incoming = new JSONObject(raw == null ? "{}" : raw); }
+        catch (Exception ignored) { return; }
+
+        long incomingVersion = incoming.optLong("version", -1L);
+        long incomingSessionId = incoming.optLong("sessionId", -1L);
+        // 接受更新版次，或同一 OCR session 的狀態更新；丟棄跨 session 的舊快照。
+        if (incomingVersion <= latestSnapshotVersion
+                && incomingSessionId != latestSnapshotSessionId) {
+            return;
+        }
+        if (incomingVersion > latestSnapshotVersion) {
+            latestSnapshotVersion = incomingVersion;
+        }
+        latestSnapshotSessionId = incomingSessionId;
+        latestPayload = incoming;
         payloadDirty = true;
         ordersDirty = true;
 
@@ -285,6 +301,11 @@ public class FloatingOverlayService extends Service {
         if (!expanded && root.getVisibility() != View.VISIBLE) {
             root.setVisibility(View.VISIBLE);
         }
+        // 快照已在主執行緒套用，主動要求原生視圖重繪與重新量測。
+        header.invalidate();
+        root.invalidate();
+        root.requestLayout();
+        root.postInvalidateOnAnimation();
         syncWindowLayoutIfNeeded();
     }
 
