@@ -3427,7 +3427,8 @@ function renderActive() {
       <div class="sub-card ${sub.delivered ? "done" : ""} ${(!sub.delivered && sub.pickedAt) ? "is-picked" : ""}">
         <div class="between">
           <div class="row" style="gap:6px;">
-            <strong>#${i + 1} $${sub.amount}</strong>
+            <strong>#${i + 1} ${sub.amount}</strong>
+            ${rateBadge(sub.amount, sub.km)}
           </div>
           <div class="row">
             ${sub.delivered ? `<span class="badge">已送達</span>` : `${cashTagHtml(sub)} ${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || x.start, now), 0, "t-sub-lawdiff-" + x.id + "-" + sub.id)}`}
