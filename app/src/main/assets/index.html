@@ -1492,12 +1492,13 @@ function savePreviewImagesAsync() {
   openPreviewImageDb().then(db => {
     const tx = db.transaction(PREVIEW_DB_STORE, "readwrite");
     const store = tx.objectStore(PREVIEW_DB_STORE);
-    images.forEach(item => {
-      store.put(item);
-      previewImageWriteCache.set(item.id, item.dataUrl);
-    });
-    tx.oncomplete = () => db.close();
+    images.forEach(item => store.put(item));
+    tx.oncomplete = () => {
+      images.forEach(item => previewImageWriteCache.set(item.id, item.dataUrl));
+      db.close();
+    };
     tx.onerror = () => db.close();
+    tx.onabort = () => db.close();
   }).catch(err => console.warn("訂單截圖背景存檔失敗", err));
 }
 
