@@ -3462,9 +3462,6 @@ function renderActive() {
             <strong class="stack-total-amt" style="margin-left:6px;">$${sumAmt}</strong>
             <span class="muted">（${sumKm.toFixed(1)} km）</span>
           </div>
-          <div class="row" style="gap:4px;">
-            ${rateBadge(sumAmt, sumKm)}
-          </div>
         </div>
         <div class="timer-inline-row">
           <div class="timer-main" id="t-stk-${x.id}">${fmtHMS(secDiff(x.start, now))}</div>
@@ -3534,7 +3531,10 @@ function renderStackTab() {
     </div>
     <div class="sub-card ${sub.delivered ? "done" : ""}">
       <div class="between">
-        <strong>#${subIdx + 1} $${sub.amount}</strong>
+        <div class="row" style="gap:6px;">
+          <strong>#${subIdx + 1} ${sub.amount}</strong>
+          ${rateBadge(sub.amount, sub.km)}
+        </div>
         <div class="row">
           ${sub.delivered ? `<span class="badge">已送達</span>` : `${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || s.start, now), 0, "t-sub-sp-lawdiff-" + s.id + "-" + sub.id)}`}
         </div>
@@ -3563,7 +3563,7 @@ function renderStackTab() {
     <div class="stack-card">
       <div class="between">
         <strong>待送 <span class="stack-total-amt">$${sumAmt}</span> · ${sumKm.toFixed(1)} km</strong>
-        ${rateBadge(sumAmt, sumKm)}
+        
       </div>
       <div class="timer-inline-row">
         <div class="timer-main" id="t-sp-${s.id}">${fmtHMS(secDiff(s.start, now))}</div>
