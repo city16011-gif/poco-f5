@@ -41,7 +41,7 @@ public final class NativeOcr {
     );
 
     private static final Pattern ADD_ORDER_PATTERN = Pattern.compile(
-            "(新增訂單|\\+|＋)",
+            "新增\\s*(?:外送\\s*)?訂單|\\+|＋",
             Pattern.CASE_INSENSITIVE
     );
 
