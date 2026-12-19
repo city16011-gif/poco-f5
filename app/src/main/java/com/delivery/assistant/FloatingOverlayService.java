@@ -707,7 +707,8 @@ public class FloatingOverlayService extends Service {
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(13);
         heading.setTypeface(null, Typeface.BOLD);
-        headingRow.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        headingRow.addView(heading, new LinearLayout.LayoutParams(-2, -2));
+        addRateBadge(headingRow, order);
         addCropThumbnail(headingRow, order.optString("ocrCropDataUrl", ""));
         card.addView(headingRow);
 
@@ -753,7 +754,8 @@ public class FloatingOverlayService extends Service {
                             + " · " + sub.optString("km", "0") + "km");
                     subTitle.setTextColor(Color.LTGRAY);
                     subTitle.setTextSize(12);
-                    subHeadingRow.addView(subTitle, new LinearLayout.LayoutParams(0, -2, 1));
+                    subHeadingRow.addView(subTitle, new LinearLayout.LayoutParams(-2, -2));
+                    addRateBadge(subHeadingRow, sub);
                     addCropThumbnail(subHeadingRow, sub.optString("ocrCropDataUrl", ""));
                     subCard.addView(subHeadingRow);
 
@@ -791,6 +793,37 @@ public class FloatingOverlayService extends Service {
             addActionRow(card, "整組送達", "deliver-stack-all", "", id, "",
                     "", "", "", "", "");
         }
+    }
+
+    private void addRateBadge(LinearLayout parent, JSONObject item) {
+        double amount = item.optDouble("amount", 0);
+        double km = item.optDouble("km", 0);
+        double target = latestPayload.optDouble("kmRateTarget", 18);
+        double rate = km > 0 ? amount / km : 0;
+
+        String text = km > 0
+                ? String.format(Locale.getDefault(), "$%.1f/km", rate)
+                : "無公里";
+        int background = km > 0 && rate < target
+                ? Color.rgb(220, 38, 38)
+                : (km > 0 && rate > target
+                    ? Color.rgb(37, 99, 235)
+                    : Color.rgb(35, 50, 75));
+
+        TextView badge = new TextView(this);
+        badge.setText(text);
+        badge.setTextColor(Color.WHITE);
+        badge.setTextSize(10);
+        badge.setTypeface(null, Typeface.BOLD);
+        badge.setPadding(dp(5), dp(2), dp(5), dp(2));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(background);
+        bg.setCornerRadius(dp(10));
+        badge.setBackground(bg);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(5);
+        parent.addView(badge, lp);
     }
 
     private void addCropThumbnail(LinearLayout parent, String dataUrl) {
