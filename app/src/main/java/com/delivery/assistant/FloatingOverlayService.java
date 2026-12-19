@@ -1022,8 +1022,8 @@ public class FloatingOverlayService extends Service {
         for (int i = 0; i < labels.length; i++) {
             if (labels[i] == null || labels[i].isEmpty()) continue;
             final int index = i;
-            int color = "cancel-sub".equals(actions[i]) ? Color.rgb(220, 38, 38)
-                    : ("toggle-picked-sub".equals(actions[i]) && "已取餐".equals(labels[i]) ? Color.rgb(251, 146, 60)
+            int color = ("cancel-sub".equals(actions[i]) || "cancel-single".equals(actions[i])) ? Color.rgb(220, 38, 38)
+                    : (("toggle-picked-sub".equals(actions[i]) || "toggle-picked-single".equals(actions[i])) && "已取餐".equals(labels[i]) ? Color.rgb(251, 146, 60)
                     : (i == 0 ? Color.rgb(180, 83, 9)
                     : (i == 1 ? Color.rgb(22, 163, 74) : Color.rgb(37, 99, 235))));
             Button button = makeButton(labels[i], color);
