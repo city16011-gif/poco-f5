@@ -3413,7 +3413,7 @@ function renderActive() {
           <div class="timer-sub" id="t-stage-${x.id}">${stageText(x.start, x.pickedAt, now)}</div>
           <div class="row" style="margin-top:8px;">
             <button type="button" class="danger btn-cancel" data-action="cancel-single" data-id="${x.id}">取消</button>
-            <button type="button" class="warn btn-pick ${x.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-single" data-id="${x.id}">${x.pickedAt ? "取消取餐" : "待取餐"}</button>
+            <button type="button" class="warn btn-pick ${x.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-single" data-id="${x.id}">${x.pickedAt ? "已取餐" : "待取餐"}</button>
             <button type="button" class="ok btn-deliver" data-action="deliver-single" data-id="${x.id}">送達</button>
           </div>
         </div>
@@ -3450,7 +3450,7 @@ function renderActive() {
         ${sub.delivered ? "" : `
           <div class="row" style="margin-top:6px;">
             <button type="button" class="danger btn-cancel" data-action="cancel-sub" data-stack="${x.id}" data-sub="${sub.id}">取消</button>
-            <button type="button" class="warn btn-pick ${sub.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-sub" data-stack="${x.id}" data-sub="${sub.id}">${sub.pickedAt ? "取消取餐" : "待取餐"}</button>
+            <button type="button" class="warn btn-pick ${sub.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-sub" data-stack="${x.id}" data-sub="${sub.id}">${sub.pickedAt ? "已取餐" : "待取餐"}</button>
             <button type="button" class="ok btn-deliver" data-action="deliver-sub" data-stack="${x.id}" data-sub="${sub.id}">送達</button>
           </div>
         `}
@@ -3551,7 +3551,7 @@ function renderStackTab() {
       ${sub.delivered ? "" : `
         <div class="row" style="margin-top:6px;">
           <button type="button" class="danger btn-cancel" data-action="cancel-sub" data-stack="${s.id}" data-sub="${sub.id}">取消</button>
-          <button type="button" class="warn btn-pick ${sub.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-sub" data-stack="${s.id}" data-sub="${sub.id}">${sub.pickedAt ? "取消取餐" : "待取餐"}</button>
+          <button type="button" class="warn btn-pick ${sub.pickedAt ? "is-picked" : ""}" data-action="toggle-picked-sub" data-stack="${s.id}" data-sub="${sub.id}">${sub.pickedAt ? "已取餐" : "待取餐"}</button>
           <button type="button" class="ok btn-deliver" data-action="deliver-sub" data-stack="${s.id}" data-sub="${sub.id}">送達</button>
         </div>
       `}
