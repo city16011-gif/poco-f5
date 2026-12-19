@@ -1290,6 +1290,8 @@ header h1 {
           <input id="amountInput" type="number" step="1" placeholder="輸入金額">
         </label>
 
+        <div id="kmConfirmRow"><button type="button" id="youlConfirmBtn">確認</button></div>
+
         <label class="input-box">
           公里 (km)
           <input id="kmInput" type="number" step="0.1" min="0.1" max="100" placeholder="輸入公里或由外送辨識">
@@ -2779,6 +2781,13 @@ function applyPlatformMode() {
   if (minutesField) minutesField.disabled = platform !== "youl";
   if (kmField) kmField.disabled = platform !== "youl" && !kmField.classList.contains("km-missing-field");
 }
+
+document.addEventListener("click", event => {
+  const confirmButton = event.target.closest("#youlConfirmBtn");
+  if (!confirmButton) return;
+  if (state.settings.platform !== "youl") return;
+  addFromForm(false);
+});
 
 document.addEventListener("click", event => {
   const pill = event.target.closest("[data-platform]");
