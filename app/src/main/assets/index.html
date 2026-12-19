@@ -3428,7 +3428,6 @@ function renderActive() {
         <div class="between">
           <div class="row" style="gap:6px;">
             <strong>#${i + 1} ${sub.amount}</strong>
-            ${rateBadge(sub.amount, sub.km)}
           </div>
           <div class="row">
             ${sub.delivered ? `<span class="badge">已送達</span>` : `${cashTagHtml(sub)} ${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || x.start, now), 0, "t-sub-lawdiff-" + x.id + "-" + sub.id)}`}
@@ -3534,7 +3533,6 @@ function renderStackTab() {
       <div class="between">
         <div class="row" style="gap:6px;">
           <strong>#${subIdx + 1} ${sub.amount}</strong>
-          ${rateBadge(sub.amount, sub.km)}
         </div>
         <div class="row">
           ${sub.delivered ? `<span class="badge">已送達</span>` : `${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || s.start, now), 0, "t-sub-sp-lawdiff-" + s.id + "-" + sub.id)}`}
