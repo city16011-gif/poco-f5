@@ -245,6 +245,58 @@ button.btn-pick.is-picked {
   object-fit: contain;
 }
 
+.platform-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-height: 32px;
+  margin: 8px auto 0;
+  padding: 2px;
+  border-radius: 999px;
+  background: #374151;
+  border: 1px solid #4b5563;
+  overflow: hidden;
+}
+.platform-switch button {
+  min-width: 78px;
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.platform-switch button.is-active.delivery {
+  background: #2563eb;
+  color: #ffffff;
+}
+.platform-switch button.is-active.logistics {
+  background: #f59e0b;
+  color: #111827;
+}
+.platform-switch.is-readonly {
+  width: fit-content;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.platform-switch.is-readonly button.delivery {
+  min-width: 78px;
+  min-height: 32px;
+  padding: 5px 14px;
+  background: #1d4ed8;
+  color: #ffffff;
+  cursor: default;
+}
+.platform-switch.is-readonly button.logistics {
+  display: none !important;
+}
+
 .status-text {
   margin-top: 8px;
   font-size: 14px;
@@ -1177,6 +1229,10 @@ header h1 {
       <div id="stackImgCaption" class="muted" style="margin-top:6px;text-align:center;"></div>
       <div id="statusText" class="status-text">等待截圖或手動輸入</div>
       <pre id="ocrRawBox" class="ocr-raw hidden"></pre>
+      <div id="platformSwitch" class="platform-switch" role="group" aria-label="外送平台">
+        <button type="button" id="platformDeliveryBtn" class="delivery is-active" data-platform-mode="delivery" aria-pressed="true">外送</button>
+        <button type="button" id="platformLogisticsBtn" class="logistics" data-platform-mode="logistics" aria-pressed="false">優物流</button>
+      </div>
 
       <div class="fields">
         <label class="input-box">
@@ -2407,10 +2463,44 @@ function swapStackPreviewCard(stackId = null) {
   setStatus(`已切換至夾疊第 #${realIdx >= 0 ? realIdx + 1 : activeStackPreviewIdx + 1} 筆圖卡與資料（$${target.amount} / ${target.km} km）`);
 }
 
+let orderPlatformMode = "delivery";
+let orderPlatformReadOnly = false;
+
+function renderPlatformSwitch() {
+  const wrap = $("platformSwitch");
+  const delivery = $("platformDeliveryBtn");
+  const logistics = $("platformLogisticsBtn");
+  if (!wrap || !delivery || !logistics) return;
+
+  wrap.classList.toggle("is-readonly", orderPlatformReadOnly);
+  delivery.classList.toggle("is-active", orderPlatformMode === "delivery");
+  logistics.classList.toggle("is-active", orderPlatformMode === "logistics");
+  delivery.setAttribute("aria-pressed", String(orderPlatformMode === "delivery"));
+  logistics.setAttribute("aria-pressed", String(orderPlatformMode === "logistics"));
+  delivery.disabled = orderPlatformReadOnly;
+  logistics.disabled = orderPlatformReadOnly;
+}
+
+function setOrderPlatform(mode, readOnly = false) {
+  orderPlatformMode = mode === "logistics" ? "logistics" : "delivery";
+  orderPlatformReadOnly = Boolean(readOnly);
+  renderPlatformSwitch();
+}
+
+document.addEventListener("click", e => {
+  const btn = e.target.closest("[data-platform-mode]");
+  if (!btn || orderPlatformReadOnly) return;
+  setOrderPlatform(btn.getAttribute("data-platform-mode"), false);
+});
+
+renderPlatformSwitch();
+
 $("fileInput").addEventListener("change", async e => {
   const targetAsStack = nextPickAsStack;
   fileObj = e.target.files[0] || null;
   if (!fileObj) return;
+  orderPlatformReadOnly = false;
+  renderPlatformSwitch();
   lastAutoCreatedOrderId = null;
   currentCropBox = null;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -2500,6 +2590,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false) {
   try {
     // 僅使用 Android 原生端傳入的 OCR 結果；網頁端 Tesseract 已停用。
     const raw = String(nativeOcrText || "").trim();
+    if (/外送/.test(raw)) setOrderPlatform("delivery", true);
     if (!raw) {
       if (!autoMode) setStatus("尚未取得原生 OCR 辨識結果");
       return;
@@ -4865,6 +4956,8 @@ if ($("cashInput")) {
   }
 
   window.handleAutoScreenshot = async function (inputSource, opts = {}) {
+    orderPlatformReadOnly = false;
+    renderPlatformSwitch();
     const asStack = Boolean(
       opts.asStack !== undefined
         ? opts.asStack
