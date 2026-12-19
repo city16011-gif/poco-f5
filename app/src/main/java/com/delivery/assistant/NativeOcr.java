@@ -150,24 +150,21 @@ public final class NativeOcr {
                 || darkRatio >= DARK_CARD_DARK_RATIO;
     }
 
-    private boolean hasRequiredFields(String text) {
+    private boolean hasValidDollarAmount(String text) {
         if (text == null || text.trim().isEmpty()) return false;
 
-        boolean hasKm = KM_PATTERN.matcher(text).find();
         java.util.regex.Matcher matcher = DOLLAR_AMOUNT_PATTERN.matcher(text);
-        boolean hasValidDollarAmount = false;
         while (matcher.find()) {
             try {
                 double amount = Double.parseDouble(matcher.group(1));
                 if (amount >= 25.0 && amount <= 1500.0) {
-                    hasValidDollarAmount = true;
-                    break;
+                    return true;
                 }
             } catch (NumberFormatException ignored) {
                 // Ignore malformed OCR amount tokens.
             }
         }
-        return hasKm && hasValidDollarAmount;
+        return false;
     }
 
     private void runSecondRecognizer(
@@ -186,7 +183,7 @@ public final class NativeOcr {
                             ? secondTask.getResult().getText() : "";
 
                     String candidate = (firstText + "\n" + secondText).trim();
-                    String filtered = hasRequiredFields(candidate) ? candidate : "";
+                    String filtered = hasValidDollarAmount(candidate) ? candidate : "";
 
                     finish(cropped, target, callback, filtered);
                 });

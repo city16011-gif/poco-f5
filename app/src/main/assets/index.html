@@ -2693,12 +2693,9 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       if (!autoMode) setStatus("尚未取得原生 OCR 辨識結果");
       return;
     }
-    // 公里與 $ 金額是開單必填；現金及夾疊單標記獨立辨識，不阻擋開單。
+    // 先辨識公里與其他訂單標記，最後辨識 $ 金額；只有有效金額是自動開單必要條件。
+    // 公里辨識不到仍照常開單，欄位亮橘燈並可在之後手動補填。
     const km = parseKM(raw);
-    if (km === null) {
-      if (!autoMode) setStatus("公里未辨識，未建立訂單");
-      return;
-    }
     const detectedCashPay = hasCashPaymentKeyword(raw);
     const detectedStackCue = hasStackCue(raw);
     const amt = parseDollarAmount(raw);
@@ -2747,7 +2744,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
         }
         lastAutoCreatedStackItemId = appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw);
         if (detectedPlus && !asStack && !pendingStackAfterOCR) {
-          setStatus(`偵測到圖卡有「+」號，已自動歸類加入夾疊單：$${amt}${bonusAmt ? `（報酬含加成${Number(bonusAmt).toFixed(2)}）` : ""} / ${km} km`);
+          setStatus(`偵測到圖卡有「+」號，已自動歸類加入夾疊單：${amt}${bonusAmt ? `（報酬含加成${Number(bonusAmt).toFixed(2)}）` : ""} / ${km === null ? "公里待補填" : km + " km"}`);
         }
       } else {
         lastAutoCreatedOrderId = createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw);
