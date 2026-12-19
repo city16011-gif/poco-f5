@@ -761,6 +761,9 @@ public class FloatingOverlayService extends Service {
                     addCropThumbnail(subHeadingRow, sub.optString("ocrCropDataUrl", ""));
                     subCard.addView(subHeadingRow);
 
+                    // 每筆子單在自己的子卡內顯示自己的計時，使用該子單接單時間。
+                    addTimer(subCard, sub.optLong("start", order.optLong("start", 0L)));
+
                     String subId = sub.optString("id", "").trim();
                     TextView subLaw = new TextView(this);
                     subLaw.setText("專法差額 " + sub.optString("lawDiff", "待計算"));
