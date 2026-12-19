@@ -459,6 +459,16 @@ pre.ocr-raw {
   color: #93c5fd;
 }
 
+#activePill.count-2 {
+  background: #f59e0b;
+  color: #111827;
+}
+
+#activePill.count-3 {
+  background: #dc2626;
+  color: #ffffff;
+}
+
 .timer-main {
   margin-top: 6px;
   font-size: 22px;
@@ -3354,6 +3364,8 @@ function renderActive() {
   const totalPending = state.active.reduce((sum, x) =>
     sum + (x.type === "stack" ? x.items.filter(i => !i.delivered).length : 1), 0);
   $("activePill").textContent = `${totalPending} 筆`;
+  $("activePill").classList.toggle("count-2", totalPending === 2);
+  $("activePill").classList.toggle("count-3", totalPending >= 3);
 
   if (!list.length) {
     $("activeList").innerHTML = `<div class="muted">目前沒有符合條件的訂單</div>`;
