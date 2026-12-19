@@ -1453,6 +1453,7 @@ window.addEventListener("error", e => {
 const PREVIEW_DB_NAME = "deliveryAssistantPreviewImages";
 const PREVIEW_DB_STORE = "orderImages";
 const previewImageWriteCache = new Map();
+const previewImageInFlight = new Set();
 
 function openPreviewImageDb() {
   return new Promise((resolve, reject) => {
@@ -1486,20 +1487,39 @@ function collectPreviewImageItems() {
 
 function savePreviewImagesAsync() {
   const images = collectPreviewImageItems().filter(item =>
+    !previewImageInFlight.has(item.id) &&
     previewImageWriteCache.get(item.id) !== item.dataUrl
   );
-  if (!images.length) return;
-  openPreviewImageDb().then(db => {
+  if (!images.length) return Promise.resolve();
+
+  images.forEach(item => previewImageInFlight.add(item.id));
+
+  return openPreviewImageDb().then(db => new Promise((resolve, reject) => {
     const tx = db.transaction(PREVIEW_DB_STORE, "readwrite");
     const store = tx.objectStore(PREVIEW_DB_STORE);
+
     images.forEach(item => store.put(item));
+
     tx.oncomplete = () => {
-      images.forEach(item => previewImageWriteCache.set(item.id, item.dataUrl));
+      images.forEach(item => {
+        previewImageInFlight.delete(item.id);
+        previewImageWriteCache.set(item.id, item.dataUrl);
+      });
       db.close();
+      resolve();
     };
-    tx.onerror = () => db.close();
-    tx.onabort = () => db.close();
-  }).catch(err => console.warn("訂單截圖背景存檔失敗", err));
+
+    const fail = (reason) => {
+      images.forEach(item => previewImageInFlight.delete(item.id));
+      db.close();
+      reject(reason || tx.error || new Error("IndexedDB transaction aborted"));
+    };
+
+    tx.onerror = () => fail(tx.error);
+    tx.onabort = () => fail(tx.error);
+  })).catch(err => {
+    console.warn("訂單截圖背景存檔失敗", err);
+  });
 }
 
 function loadPreviewImagesAsync() {
