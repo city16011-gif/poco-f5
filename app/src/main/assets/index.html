@@ -2156,6 +2156,20 @@ function hasCashPaymentKeyword(text) {
   return false;
 }
 
+function hasAddOrderCue(text) {
+  const s = cleanOCR(text).normalize("NFKC").replace(/\s+/g, "");
+  return /新增訂單|[+＋]/.test(s);
+}
+
+function hasDeliveryCue(text) {
+  return /外送/.test(cleanOCR(text).replace(/\s+/g, ""));
+}
+
+function hasMoneyMarker(text) {
+  const s = cleanOCR(text);
+  return /\$|(?:預估報酬|預估收入|行程費用|基本報酬|總計|報酬|金額|費用)/i.test(s);
+}
+
 function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
   const box = $("bonusBox");
   const disp = $("bonusDisplay");
@@ -2571,13 +2585,38 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       if (!autoMode) setStatus("尚未取得原生 OCR 辨識結果");
       return;
     }
-    // 先辨識公里數，再辨識金額；兩項辨識完成後才判斷是否建立訂單。
+    // 依指定順序逐項確認：公里 → 現金付款 → 新增訂單／＋號 → 外送 → 金額標示。
     const km = parseKM(raw);
-    const amt = parseAmount(raw);
-    if (amt === null) {
-      if (!autoMode) setStatus("金額未辨識，未建立訂單");
+    if (km === null) {
+      if (!autoMode) setStatus("公里未辨識，未建立訂單");
       return;
     }
+    const detectedCashPay = hasCashPaymentKeyword(raw);
+    if (!detectedCashPay) {
+      if (!autoMode) setStatus("未辨識到現金付款，未建立訂單");
+      return;
+    }
+    const detectedAddOrder = hasAddOrderCue(raw);
+    if (!detectedAddOrder) {
+      if (!autoMode) setStatus("未辨識到新增訂單／＋號，未建立訂單");
+      return;
+    }
+    const detectedDelivery = hasDeliveryCue(raw);
+    if (!detectedDelivery) {
+      if (!autoMode) setStatus("未辨識到外送，未建立訂單");
+      return;
+    }
+    if (!hasMoneyMarker(raw)) {
+      if (!autoMode) setStatus("未辨識到 $ 或金額標示，未建立訂單");
+      return;
+    }
+    const amt = parseAmount(raw);
+    if (amt === null) {
+      if (!autoMode) setStatus("金額數字未辨識，未建立訂單");
+      return;
+    }
+    // 最後再次確認本次辨識仍屬於目前 session，才允許建立訂單。
+    if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
     const bonusAmt = parseBaseBonus(raw, amt);
     const hasBonusKw = hasBonusCharKeyword(raw);
 
@@ -2585,7 +2624,6 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     const mins = parsedMins ?? null;
     const shopAddrVal = $("shopAddrInput") ? $("shopAddrInput").value.trim() : "";
     const custAddrVal = $("custAddrInput") ? $("custAddrInput").value.trim() : "";
-    const detectedCashPay = hasCashPaymentKeyword(raw);
     const cashVal = 0;
     const prevCashNum = Number($("cashInput") ? $("cashInput").value : 0) || 0;
     if (detectedCashPay) {
@@ -2602,8 +2640,8 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
 
 
     const explicitStackIntent = Boolean(asStack || pendingStackAfterOCR);
-    const detectedPlus = explicitStackIntent ? (hasStackPlusSign(raw) || (typeof cvs !== "undefined" && detectCanvasPlusSign(cvs))) : false;
-    const useStack = explicitStackIntent;
+    const detectedPlus = hasStackPlusSign(raw) || detectedAddOrder;
+    const useStack = true;
 
     if (amt !== null) {
       if (useStack) {
