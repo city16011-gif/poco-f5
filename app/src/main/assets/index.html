@@ -2711,6 +2711,14 @@ function hasActiveStackOrder() {
   return Array.isArray(state.active) && state.active.some(x => x.type === "stack");
 }
 
+function isUberEatsOfferText(text) {
+  const raw = String(text || "");
+  const normalized = cleanOCR(raw).replace(/\\s+/g, "").toLowerCase();
+  const hasUberBrand = /ubereats/.test(normalized);
+  const hasUberFareLabel = /預估報酬|預估收入|行程費用|基本報酬/.test(normalized);
+  return parseDollarAmount(raw) !== null && (hasUberBrand || hasUberFareLabel);
+}
+
 function repickImageForReOCR() {
   const shouldStack = hasActiveStackOrder();
   setStatus(shouldStack ? "請選擇新的截圖以更新夾疊單資料..." : "請選擇新的截圖以更換圖卡與辨識資料...");
@@ -4989,7 +4997,14 @@ if ($("cashInput")) {
   }
 
   window.handleAutoScreenshot = async function (inputSource, opts = {}) {
-    if (state.settings.platform === "youl") return { ok: false, reason: "manual_platform" };
+    if (state.settings.platform === "youl") {
+      if (!isUberEatsOfferText(opts.nativeOcrText)) {
+        return { ok: false, reason: "manual_platform" };
+      }
+      state.settings.platform = "uber";
+      applyPlatformMode();
+      saveState();
+    }
     const suppliedSessionId = Number(opts.sessionId);
     let requestSessionId;
     if (Number.isSafeInteger(suppliedSessionId) && suppliedSessionId > 0) {
