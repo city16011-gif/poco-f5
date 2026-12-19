@@ -4462,14 +4462,18 @@ window.setNativeOverlayActive = function(active) {
   }
 };
 
+let lastNativeOverlaySignature = "";
+
 function syncNativeOverlay() {
   if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlay !== "function") return;
   const now = Date.now();
+  const activeList = Array.isArray(state.active) ? state.active : [];
   let count = 0;
   let grossAmount = 0;
   let cashAmount = 0;
   let lawDiffTotal = 0;
-  const orders = getSortedActiveList(state.active).map(x => {
+
+  const orders = getSortedActiveList(activeList).map(x => {
     if (x.type === "single") {
       count += 1;
       grossAmount += Math.max(0, Number(x.amount || 0));
@@ -4477,6 +4481,7 @@ function syncNativeOverlay() {
       const elapsed = secDiff(x.start, now);
       const law = calcLawDiffBySec(x.amount, elapsed, x.minutes);
       lawDiffTotal += Math.max(0, Number(law.diff || 0));
+
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
         start: Number(x.start || now), picked: Boolean(x.pickedAt),
@@ -4486,13 +4491,19 @@ function syncNativeOverlay() {
         lawDiff: formatDiffText(law.diff)
       };
     }
-    const orderedSubs = [...(x.items || [])].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
+
+    const items = Array.isArray(x.items) ? x.items : [];
+    const orderedSubs = [...items].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
+    const orderIndexMap = new Map(orderedSubs.map((item, idx) => [item.id, idx + 1]));
     const pending = orderedSubs.filter(i => !i.delivered);
+
     count += pending.length;
     grossAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.amount || 0)), 0);
     cashAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.cash || 0)), 0);
-    const law = calcStackLawInfo(x, now);
+
+    const law = pending.length ? calcStackLawInfo(x, now) : { diff: 0 };
     lawDiffTotal += Math.max(0, Number(law.diff || 0));
+
     return {
       type: "stack", id: String(x.id), pending: pending.length,
       amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
@@ -4501,7 +4512,7 @@ function syncNativeOverlay() {
       cash: Number(pending.reduce((sum, i) => sum + Number(i.cash || 0), 0)),
       hasCashKeyword: pending.some(i => Boolean(i.hasCashKeyword)),
       items: pending.map(sub => ({
-        id: String(sub.id), number: orderedSubs.findIndex(i => i.id === sub.id) + 1,
+        id: String(sub.id), number: orderIndexMap.get(sub.id) || 1,
         amount: String(sub.amount), km: String(sub.km),
         start: Number(sub.start || x.start || now), picked: Boolean(sub.pickedAt),
         bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
@@ -4510,24 +4521,39 @@ function syncNativeOverlay() {
       }))
     };
   });
-  const hasStack = state.active.some(x => x.type === "stack" && x.items.some(i => !i.delivered));
-  const hasCash = state.active.some(x => x.type === "single"
+
+  const hasStack = activeList.some(x => x.type === "stack" && Array.isArray(x.items) && x.items.some(i => !i.delivered));
+  const hasCash = activeList.some(x => x.type === "single"
     ? Number(x.cash || 0) > 0 || Boolean(x.hasCashKeyword)
-    : x.type === "stack" && x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword))));
+    : x.type === "stack" && Array.isArray(x.items) && x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword))));
+
+  const payloadBody = {
+    sessionId: Number(activeOcrSessionId || 0),
+    count,
+    hasStack,
+    hasCash,
+    grossAmount: Number(grossAmount.toFixed(2)),
+    cashDiff: Number(cashAmount.toFixed(2)),
+    lawDiff: Number(lawDiffTotal.toFixed(2)),
+    orders
+  };
+
+  // 讓每秒跳動的 lawDiff 文字仍可更新，但避免完全重複的快照灌爆橋接
+  const signature = JSON.stringify(payloadBody);
+  if (signature === lastNativeOverlaySignature) return;
+  lastNativeOverlaySignature = signature;
+
   try {
     nativeSnapshotVersion += 1;
-    localStorage.setItem("deliveryAssistantOverlaySnapshotVersion", String(nativeSnapshotVersion));
     window.AndroidBridge.updateOverlay(JSON.stringify({
       version: nativeSnapshotVersion,
-      sessionId: Number(activeOcrSessionId || 0),
-      count,
-      hasStack,
-      hasCash,
-      grossAmount: Number(grossAmount.toFixed(2)),
-      cashDiff: Number(cashAmount.toFixed(2)),
-      lawDiff: Number(lawDiffTotal.toFixed(2)),
-      orders
+      ...payloadBody
     }));
+    queueMicrotask(() => {
+      try {
+        localStorage.setItem("deliveryAssistantOverlaySnapshotVersion", String(nativeSnapshotVersion));
+      } catch (_) {}
+    });
   } catch (err) {
     console.warn("原生懸浮同步失敗", err);
   }
