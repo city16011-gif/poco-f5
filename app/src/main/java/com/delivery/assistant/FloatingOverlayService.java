@@ -703,12 +703,22 @@ public class FloatingOverlayService extends Service {
         TextView heading = new TextView(this);
         heading.setText(type.equals("stack")
                 ? "夾疊單 · " + order.optInt("pending", 0) + "單 · $" + order.optString("amount", "0")
-                : "$" + order.optString("amount", "0") + " · " + order.optString("km", "0") + "km");
+                : "$" + order.optString("amount", "0") + " ·");
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(13);
         heading.setTypeface(null, Typeface.BOLD);
         headingRow.addView(heading, new LinearLayout.LayoutParams(-2, -2));
-        addRateBadge(headingRow, order);
+        if (type.equals("single")) {
+            TextView kmLabel = new TextView(this);
+            kmLabel.setText(order.optString("km", "0") + "km");
+            kmLabel.setTextColor(Color.WHITE);
+            kmLabel.setTextSize(13);
+            kmLabel.setTypeface(null, Typeface.BOLD);
+            LinearLayout.LayoutParams kmLp = new LinearLayout.LayoutParams(-2, -2);
+            kmLp.leftMargin = dp(3);
+            headingRow.addView(kmLabel, kmLp);
+            addRateBadge(headingRow, order);
+        }
         addCropThumbnail(headingRow, order.optString("ocrCropDataUrl", ""));
         card.addView(headingRow);
 
@@ -750,11 +760,17 @@ public class FloatingOverlayService extends Service {
                     subHeadingRow.setGravity(Gravity.CENTER_VERTICAL);
                     TextView subTitle = new TextView(this);
                     subTitle.setText("子單 #" + sub.optInt("number", i + 1)
-                            + "  $" + sub.optString("amount", "0")
-                            + " · " + sub.optString("km", "0") + "km");
+                            + "  $" + sub.optString("amount", "0") + " ·");
                     subTitle.setTextColor(Color.LTGRAY);
                     subTitle.setTextSize(12);
                     subHeadingRow.addView(subTitle, new LinearLayout.LayoutParams(-2, -2));
+                    TextView subKmLabel = new TextView(this);
+                    subKmLabel.setText(sub.optString("km", "0") + "km");
+                    subKmLabel.setTextColor(Color.LTGRAY);
+                    subKmLabel.setTextSize(12);
+                    LinearLayout.LayoutParams subKmLp = new LinearLayout.LayoutParams(-2, -2);
+                    subKmLp.leftMargin = dp(3);
+                    subHeadingRow.addView(subKmLabel, subKmLp);
                     addRateBadge(subHeadingRow, sub);
                     addCropThumbnail(subHeadingRow, sub.optString("ocrCropDataUrl", ""));
                     subCard.addView(subHeadingRow);
