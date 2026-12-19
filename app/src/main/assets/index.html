@@ -744,6 +744,11 @@ nav.bottom-nav svg {
   font-weight: 800;
   color: #fde047;
 }
+.active-stack-summary .stack-total-amt,
+.active-stack-summary .stack-total-km,
+.active-stack-summary .stack-total-rate .badge {
+  font-size: 15px !important;
+}
 .float-stack-total-amt {
   font-size: 16px;
   font-weight: 800;
@@ -3456,11 +3461,11 @@ function renderActive() {
     return `
       <div class="stack-card ${hasPickedInStack ? "has-picked" : ""}">
         <div class="between">
-          <div>
+          <div class="active-stack-summary">
             <span class="badge warn">夾疊單 · ${pending.length}/${x.items.length} 待送</span>
-            <strong class="stack-total-amt" style="margin-left:6px;">$${sumAmt}</strong>
-            <span class="muted">（${sumKm.toFixed(1)} km）</span>
-            ${rateBadge(sumAmt, sumKm)}
+            <strong class="stack-total-amt" style="margin-left:6px;">${sumAmt}</strong>
+            <span class="muted stack-total-km">（${sumKm.toFixed(1)} km）</span>
+            <span class="stack-total-rate">${rateBadge(sumAmt, sumKm)}</span>
           </div>
         </div>
         <div class="timer-inline-row">
