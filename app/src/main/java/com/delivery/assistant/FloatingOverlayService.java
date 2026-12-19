@@ -1022,8 +1022,9 @@ public class FloatingOverlayService extends Service {
         for (int i = 0; i < labels.length; i++) {
             if (labels[i] == null || labels[i].isEmpty()) continue;
             final int index = i;
-            int color = i == 0 ? Color.rgb(180, 83, 9)
-                    : (i == 1 ? Color.rgb(22, 163, 74) : Color.rgb(37, 99, 235));
+            int color = "cancel-sub".equals(actions[i]) ? Color.rgb(220, 38, 38)
+                    : (i == 0 ? Color.rgb(180, 83, 9)
+                    : (i == 1 ? Color.rgb(22, 163, 74) : Color.rgb(37, 99, 235)));
             Button button = makeButton(labels[i], color);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
             if (row.getChildCount() > 0) lp.leftMargin = dp(4);
