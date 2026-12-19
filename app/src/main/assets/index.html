@@ -2728,7 +2728,6 @@ function repickImageForReOCR() {
 }
 
 async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "") {
-  if (state.settings.platform === "youl") return;
   if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
   const effectiveStack = Boolean(asStack || hasActiveStackOrder());
   if (busyOCR) {
