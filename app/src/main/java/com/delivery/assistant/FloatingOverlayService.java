@@ -733,7 +733,7 @@ public class FloatingOverlayService extends Service {
                 stackRateData.put("km", totalKm);
             } catch (Exception ignored) {
             }
-            addRateBadge(headingRow, stackRateData);
+            addStackRateText(headingRow, stackRateData);
         }
         addCropThumbnail(headingRow, order.optString("ocrCropDataUrl", ""));
         card.addView(headingRow);
@@ -825,6 +825,30 @@ public class FloatingOverlayService extends Service {
             addActionRow(card, "整組送達", "deliver-stack-all", "", id, "",
                     "", "", "", "", "");
         }
+    }
+
+    private void addStackRateText(LinearLayout parent, JSONObject item) {
+        double amount = item.optDouble("amount", 0);
+        double km = item.optDouble("km", 0);
+        double target = latestPayload.optDouble("kmRateTarget", 18);
+        double rate = km > 0 ? amount / km : 0;
+
+        String text = km > 0
+                ? String.format(Locale.getDefault(), "$%.1f/km", rate)
+                : "無公里";
+        int textColor = km > 0 && rate < target
+                ? Color.rgb(248, 113, 113)
+                : (km > 0 && rate > target
+                    ? Color.rgb(96, 165, 250)
+                    : Color.WHITE);
+
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextColor(textColor);
+        label.setTextSize(13);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(5);
+        parent.addView(label, lp);
     }
 
     private void addRateBadge(LinearLayout parent, JSONObject item) {
