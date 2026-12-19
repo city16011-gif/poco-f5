@@ -1232,36 +1232,46 @@ header h1 {
   box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35);
 }
 
-/* 確認鍵固定與平台切換按鈕同列，不再隨欄位排版移動 */
-#platformSwitch.platform-slider {
-  overflow: hidden;
-  scroll-snap-type: none;
-  box-sizing: border-box;
-  align-items: center;
-}
-#platformSwitch.platform-slider .platform-pill {
-  flex: 1 1 0;
+.km-field-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   min-width: 0;
 }
+
 #kmConfirmRow {
   display: flex;
-  flex: 0 0 64px;
-  height: 36px;
   align-items: center;
-  justify-content: center;
-  width: 64px;
-  max-width: 64px;
-  margin: 0 0 0 4px;
-}
-#kmConfirmRow.hidden { display: none !important; }
-#youlConfirmBtn {
+  justify-content: stretch;
   width: 100%;
   height: 36px;
-  min-height: 36px;
-  padding: 0 8px;
+  flex: 0 0 36px;
+  margin: 0 0 4px;
+  padding: 3px;
   border-radius: 999px;
-  font-size: 14px;
+  background: #202a3a;
+  border: 1px solid #465267;
+}
+
+#kmConfirmRow.hidden {
+  display: flex !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#youlConfirmBtn {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #fbbf24;
+  background: #f59e0b;
+  color: #111827;
+  font-size: 13px;
+  font-weight: 700;
   line-height: 1;
+  white-space: nowrap;
 }
 
 </style>
@@ -1305,16 +1315,20 @@ header h1 {
           <div id="platformSwitch" class="platform-slider" data-ocr-status="idle">
             <button type="button" class="platform-pill active" data-platform="uber">外送</button>
             <button type="button" class="platform-pill" data-platform="youl">優物流</button>
-            <div id="kmConfirmRow" class="hidden"><button type="button" id="youlConfirmBtn">確認</button></div>
           </div>
           金額 ($)
           <input id="amountInput" type="number" step="1" placeholder="輸入金額">
         </label>
 
-        <label class="input-box">
-          公里 (km)
-          <input id="kmInput" type="number" step="0.1" min="0.1" max="100" placeholder="輸入公里或由外送辨識">
-        </label>
+        <div class="km-field-col">
+          <div id="kmConfirmRow" class="hidden">
+            <button type="button" id="youlConfirmBtn">確認</button>
+          </div>
+          <label class="input-box">
+            公里 (km)
+            <input id="kmInput" type="number" step="0.1" min="0.1" max="100" placeholder="輸入公里或由外送辨識">
+          </label>
+        </div>
 
         <label class="input-box">
           分鐘
