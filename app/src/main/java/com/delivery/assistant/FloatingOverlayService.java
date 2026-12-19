@@ -750,7 +750,7 @@ public class FloatingOverlayService extends Service {
 
             addActionRow(card,
                     "取消單", "cancel-single", id, "", "",
-                    order.optBoolean("picked", false) ? "取消取餐" : "標記已取餐",
+                    order.optBoolean("picked", false) ? "已取餐" : "待取餐",
                     "toggle-picked-single", id, "", "",
                     "送達", "deliver-single", id, "", "");
         } else {
@@ -814,7 +814,7 @@ public class FloatingOverlayService extends Service {
                     addInfoBadges(subCard, sub);
                     addActionRow(subCard,
                             "取消單", "cancel-sub", "", id, subId,
-                            sub.optBoolean("picked", false) ? "取消取餐" : "待取餐",
+                            sub.optBoolean("picked", false) ? "已取餐" : "待取餐",
                             "toggle-picked-sub", "", id, subId,
                             "送達", "deliver-sub", "", id, subId);
 
