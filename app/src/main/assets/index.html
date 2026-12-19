@@ -4641,6 +4641,7 @@ function syncNativeOverlay() {
     grossAmount: Number(grossAmount.toFixed(2)),
     cashDiff: Number(cashAmount.toFixed(2)),
     lawDiff: Number(lawDiffTotal.toFixed(2)),
+    kmRateTarget: Number(state.settings.kmRateTarget || 18),
     orders
   };
 
