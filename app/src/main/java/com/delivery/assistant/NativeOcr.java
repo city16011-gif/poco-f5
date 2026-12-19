@@ -25,8 +25,8 @@ public final class NativeOcr {
     private static final float WHITE_CARD_BRIGHT_RATIO = 0.35f;
     private static final float DARK_CARD_DARK_RATIO = 0.15f;
 
-    private static final Pattern AMOUNT_PATTERN = Pattern.compile(
-            "(?<!\\d)\\$?\\s*(\\d{2,4}(?:\\.\\d+)?)(?!\\s*(?:km|公里|公裏|min|分鐘|分钟))",
+    private static final Pattern DOLLAR_AMOUNT_PATTERN = Pattern.compile(
+            "\\$\\s*(\\d{2,4}(?:\\.\\d{1,2})?)",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -37,21 +37,6 @@ public final class NativeOcr {
 
     private static final Pattern CASH_PAYMENT_PATTERN = Pattern.compile(
             "(現金付款|現金收取|收現金額|收取現金|應收現金|代收現金|現金訂單|現金單|付現|收現|代收|現金)",
-            Pattern.CASE_INSENSITIVE
-    );
-
-    private static final Pattern ADD_ORDER_PATTERN = Pattern.compile(
-            "新增\\s*訂單|\\+|＋",
-            Pattern.CASE_INSENSITIVE
-    );
-
-    private static final Pattern DELIVERY_CUE_PATTERN = Pattern.compile(
-            "外送",
-            Pattern.CASE_INSENSITIVE
-    );
-
-    private static final Pattern MONEY_MARKER_PATTERN = Pattern.compile(
-            "\\$|預估報酬|預估收入|行程費用|基本報酬|總計|報酬|金額|費用",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -123,10 +108,6 @@ public final class NativeOcr {
         firstRecognizer.process(image)
                 .addOnSuccessListener(callbackExecutor, firstResult -> {
                     String firstText = firstResult == null ? "" : firstResult.getText();
-                    if (hasRequiredFields(firstText)) {
-                        finish(cropped, target, callback, firstText);
-                        return;
-                    }
                     runSecondRecognizer(image, callbackExecutor, callback, cropped, target, firstText);
                 })
                 .addOnFailureListener(callbackExecutor, error ->
@@ -173,14 +154,20 @@ public final class NativeOcr {
         if (text == null || text.trim().isEmpty()) return false;
 
         boolean hasKm = KM_PATTERN.matcher(text).find();
-        boolean hasCashPayment = CASH_PAYMENT_PATTERN.matcher(text).find();
-        boolean hasAddOrder = ADD_ORDER_PATTERN.matcher(text).find();
-        boolean hasDeliveryCue = DELIVERY_CUE_PATTERN.matcher(text).find();
-        boolean hasMoneyMarker = MONEY_MARKER_PATTERN.matcher(text).find();
-        boolean hasAmount = AMOUNT_PATTERN.matcher(text).find();
-
-        return hasKm && hasCashPayment && hasAddOrder
-                && hasDeliveryCue && hasMoneyMarker && hasAmount;
+        java.util.regex.Matcher matcher = DOLLAR_AMOUNT_PATTERN.matcher(text);
+        boolean hasValidDollarAmount = false;
+        while (matcher.find()) {
+            try {
+                double amount = Double.parseDouble(matcher.group(1));
+                if (amount >= 25.0 && amount <= 1500.0) {
+                    hasValidDollarAmount = true;
+                    break;
+                }
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed OCR amount tokens.
+            }
+        }
+        return hasKm && hasValidDollarAmount;
     }
 
     private void runSecondRecognizer(
@@ -198,7 +185,7 @@ public final class NativeOcr {
                     String secondText = secondTask.isSuccessful() && secondTask.getResult() != null
                             ? secondTask.getResult().getText() : "";
 
-                    String candidate = !secondText.trim().isEmpty() ? secondText : firstText;
+                    String candidate = (firstText + "\n" + secondText).trim();
                     String filtered = hasRequiredFields(candidate) ? candidate : "";
 
                     finish(cropped, target, callback, filtered);
