@@ -3461,6 +3461,7 @@ function renderActive() {
             <span class="badge warn">夾疊單 · ${pending.length}/${x.items.length} 待送</span>
             <strong class="stack-total-amt" style="margin-left:6px;">$${sumAmt}</strong>
             <span class="muted">（${sumKm.toFixed(1)} km）</span>
+            ${rateBadge(sumAmt, sumKm)}
           </div>
         </div>
         <div class="timer-inline-row">
@@ -3513,8 +3514,8 @@ function renderStackTab() {
 
   const s = stacks[stackPageIndex];
   const pending = s.items.filter(i => !i.delivered);
-  const sumAmt = pending.reduce((a, b) => a + b.amount, 0);
-  const sumKm = pending.reduce((a, b) => a + b.km, 0);
+  const sumAmt = pending.reduce((a, b) => a + (Number(b.amount) || 0), 0);
+  const sumKm = pending.reduce((a, b) => a + (Number(b.km) || 0), 0);
   const orderedSubs = [...s.items].sort((a, b) => Number(a.start || 0) - Number(b.start || 0));
 
   let subIdx = Number(subPageByStack[s.id] || 0);
@@ -3562,7 +3563,8 @@ function renderStackTab() {
     </div>
     <div class="stack-card">
       <div class="between">
-        <strong>待送 <span class="stack-total-amt">$${sumAmt}</span> · ${sumKm.toFixed(1)} km</strong>
+        <strong>待送 <span class="stack-total-amt">${sumAmt}</span> · ${sumKm.toFixed(1)} km</strong>
+        ${rateBadge(sumAmt, sumKm)}
         
       </div>
       <div class="timer-inline-row">
