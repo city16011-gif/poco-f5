@@ -1275,10 +1275,6 @@ header h1 {
   <section id="page-stats" class="page hidden">
     <div class="card">
       <h2>工作統計</h2>
-      <div class="row" style="margin-bottom:8px;">
-        <button type="button" class="ok small" data-action="export-json">備份記錄</button>
-        <button type="button" class="ghost small" data-action="import-json">還原記錄</button>
-      </div>
       <div class="stats-accordion">
         <div class="stats-acc-item" data-period="day">
           <button type="button" class="stats-acc-btn" data-toggle-stats="day">
@@ -1322,12 +1318,6 @@ header h1 {
         <h2>完成明細</h2>
         <span id="donePill" class="badge">0 筆</span>
       </div>
-      <div class="row" style="margin-bottom:8px;">
-        <button type="button" class="ok small" data-action="export-json">備份記錄</button>
-        <button type="button" class="ghost small" data-action="import-json">還原記錄</button>
-        <button type="button" class="ok small" data-action="export-csv">匯出 CSV</button>
-        <button type="button" class="danger small" data-action="clear-completed">清除完成紀錄</button>
-      </div>
       <div id="doneList">尚無完成紀錄</div>
       <hr>
       <div style="margin-top:12px;">
@@ -1360,11 +1350,9 @@ header h1 {
       <hr>
       <h3>資料備份與重設</h3>
       <div class="row">
-        <button type="button" class="ghost" data-action="export-json">匯出 JSON</button>
-        <label class="btn-file ghost">
-          匯入 JSON
-          <input id="importInput" type="file" accept=".json" hidden>
-        </label>
+        <button type="button" class="ok" data-action="export-json">備份全部記錄</button>
+        <button type="button" class="ghost" data-action="import-json">還原全部記錄</button>
+        <input id="importInput" type="file" accept=".json" hidden>
         <button type="button" class="danger" data-action="reset-all">清除全部資料</button>
       </div>
     </div>
