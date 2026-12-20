@@ -28,7 +28,7 @@ public final class NativeOcr {
     private static final float DARK_CARD_DARK_RATIO = 0.15f;
 
     private static final Pattern DOLLAR_AMOUNT_PATTERN = Pattern.compile(
-            "\\$\\s*(\\d{2,3}(?:\\.\\d{1,2})?)",
+            "\\$\\s*(\\d{2,3}(?:\\.\\d{1,2})?)(?!\\d)",
             Pattern.CASE_INSENSITIVE
     );
 
