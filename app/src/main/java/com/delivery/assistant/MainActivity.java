@@ -332,15 +332,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void registerScreenshotObserverIfPermitted() {
-        if (!hasImageReadPermission()) return;
-
-        if (screenshotObserver != null) {
-            try {
-                getContentResolver().unregisterContentObserver(screenshotObserver);
-            } catch (Exception ignored) {
-            }
-            screenshotObserver = null;
-        }
+        if (screenshotObserver != null || !hasImageReadPermission()) return;
+        seedExistingScreenshotIds();
 
         screenshotObserver = new ContentObserver(mainHandler) {
             @Override
@@ -398,8 +391,7 @@ public class MainActivity extends AppCompatActivity {
         String[] selectionArgs = new String[]{String.valueOf(Math.max(0L, activityCreatedAtSec - 5L))};
         String sortOrder = MediaStore.Images.Media._ID + " DESC";
 
-        Uri queryUri = changedUri != null && !collection.equals(changedUri) ? changedUri : collection;
-        try (Cursor cursor = resolver.query(queryUri, projection, selection, selectionArgs, sortOrder)) {
+        try (Cursor cursor = resolver.query(collection, projection, selection, selectionArgs, sortOrder)) {
             if (cursor == null || !cursor.moveToFirst()) return;
             String id = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID));
             String name = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME));
@@ -415,14 +407,11 @@ public class MainActivity extends AppCompatActivity {
 
             // 同一輪中的每張新截圖沿用 session，避免後拍截圖讓前一張辨識結果失效。
             long ocrSessionId = generation;
-            // 若 ContentObserver 給的是單張圖片 URI，讀取時沿用該 URI；
-            // 若是集合 URI／心跳重掃，才從查詢使用的集合 URI 組出圖片 URI。
-            String changedId = changedUri != null ? changedUri.getLastPathSegment() : null;
-            Uri imageUri = (id.equals(changedId))
-                    ? changedUri
-                    : Uri.withAppendedPath(queryUri, id);
+            // 查詢與讀圖固定使用同一個 MediaStore collection URI。
+            Uri imageUri = Uri.withAppendedPath(collection, id);
             String dataUrl = uriToDataUrl(resolver, imageUri);
-            if (dataUrl != null && ocrSessionId == activeOcrSessionId.get()) {
+            if (dataUrl != null && !dataUrl.isEmpty()
+                    && ocrSessionId == activeOcrSessionId.get()) {
                 pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId, id);
             }
         } catch (Exception ignored) {
@@ -483,14 +472,15 @@ public class MainActivity extends AppCompatActivity {
             String safeData = org.json.JSONObject.quote(dataUrl);
             String safeOcr = org.json.JSONObject.quote(nativeOcrText == null ? "" : nativeOcrText);
             String safeCrop = org.json.JSONObject.quote(croppedDataUrl == null ? "" : croppedDataUrl);
-            String js = "if (typeof window.handleAutoScreenshot === 'function') {" +
+            String js = "(function(){if (typeof window.handleAutoScreenshot !== 'function') return false;" +
                     "window.handleAutoScreenshot(" + safeData + ", { fileName: " + safeName +
                     ", nativeOcrText: " + safeOcr + ", nativeOcrCropDataUrl: " + safeCrop +
-                    ", sessionId: " + generation + " });}";
-            webView.evaluateJavascript(js, null);
-            if (screenshotId != null) {
-                seenScreenshotIds.add(screenshotId);
-            }
+                    ", sessionId: " + generation + " });return true;})()";
+            webView.evaluateJavascript(js, value -> {
+                if ("true".equals(value) && screenshotId != null) {
+                    seenScreenshotIds.add(screenshotId);
+                }
+            });
         });
     }
 
