@@ -1690,8 +1690,17 @@ function calcOrderStatutory({
 }
 
 function calcLawDiffBySec(amount, sec, minutes = 0, rawText = "", orderCount = 1) {
-  // 未送達訂單不計算、不顯示預估或即時差額。
-  return { refAmt: 0, diff: null, reached: false, actual: null, multiplier: 1, orderCount };
+  const result = calcOrderStatutory({
+    baseFare: amount, actualSeconds: sec, rawText, orderCount
+  });
+  return {
+    refAmt: result.actual?.guaranteed ?? 0,
+    diff: result.actual?.diff ?? null,
+    reached: Boolean(result.actual),
+    actual: result.actual,
+    multiplier: result.multiplier,
+    orderCount: result.orderCount
+  };
 }
 
 function formatDiffText(diff) {
