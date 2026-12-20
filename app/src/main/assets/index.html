@@ -2730,9 +2730,8 @@ function hasActiveStackOrder() {
 }
 
 function repickImageForReOCR() {
-  const shouldStack = hasActiveStackOrder();
-  setStatus(shouldStack ? "請選擇新的截圖以更新夾疊單資料..." : "請選擇新的截圖以更換圖卡與辨識資料...");
-  triggerPickImage(shouldStack);
+  setStatus("請選擇新的截圖，依截圖內容自動判斷獨立單或夾疊單...");
+  triggerPickImage(false);
 }
 
 async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "") {
@@ -5131,7 +5130,7 @@ if ($("cashInput")) {
     fallbackToManual: (reason) => {
       if (reason) setStatus(`${reason}（已切回手動模式）`);
       if (typeof triggerPickImage === "function") {
-        triggerPickImage(typeof hasActiveStackOrder === "function" && hasActiveStackOrder());
+        triggerPickImage(false);
       }
     }
   };
