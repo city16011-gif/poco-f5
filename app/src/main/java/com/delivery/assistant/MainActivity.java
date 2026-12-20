@@ -666,7 +666,10 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         FloatingOverlayService.setAppVisible(false);
         setOverlayActive(true);
-        startFloatingOverlay("{}");
+        if (webView != null) {
+            webView.evaluateJavascript(
+                    "if (window.syncNativeOverlay) window.syncNativeOverlay(true);", null);
+        }
         super.onPause();
     }
 
