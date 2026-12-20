@@ -2685,7 +2685,20 @@ $("fileInput").addEventListener("change", async e => {
 
 function quickImageKey(dataUrl) {
   if (!dataUrl || typeof dataUrl !== "string") return "";
-  return `${dataUrl.length}:${dataUrl.slice(0, 240)}:${dataUrl.slice(-240)}`;
+
+  // 對整張圖片資料做雙 32-bit 雜湊，避免只取頭尾片段造成不同截圖被誤判相同。
+  let hashA = 2166136261;
+  let hashB = 0x9e3779b9;
+  for (let i = 0; i < dataUrl.length; i++) {
+    const code = dataUrl.charCodeAt(i);
+    hashA = Math.imul(hashA ^ code, 16777619);
+    hashB = Math.imul(hashB ^ (code + i), 0x85ebca6b);
+  }
+  hashB ^= hashB >>> 13;
+  hashB = Math.imul(hashB, 0xc2b2ae35);
+  hashB ^= hashB >>> 16;
+
+  return `${dataUrl.length}:${hashA >>> 0}:${hashB >>> 0}`;
 }
 
 window.handleManualNativeOcr = function (requestId, sessionId, rawText, nativeCropDataUrl) {
