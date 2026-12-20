@@ -342,7 +342,6 @@ public class MainActivity extends AppCompatActivity {
             screenshotObserver = null;
         }
 
-        seedExistingScreenshotIds();
         screenshotObserver = new ContentObserver(mainHandler) {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
@@ -413,7 +412,6 @@ public class MainActivity extends AppCompatActivity {
 
             if (!looksLikeScreenshot && changedUri == null) return;
             if (id == null || seenScreenshotIds.contains(id)) return;
-            seenScreenshotIds.add(id);
 
             // 同一輪中的每張新截圖沿用 session，避免後拍截圖讓前一張辨識結果失效。
             long ocrSessionId = generation;
@@ -421,6 +419,8 @@ public class MainActivity extends AppCompatActivity {
             String dataUrl = uriToDataUrl(resolver, imageUri);
             if (dataUrl != null && ocrSessionId == activeOcrSessionId.get()) {
                 pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId);
+                // 圖片成功讀取並送入 handleAutoScreenshot 流程後才標記，失敗可重試。
+                seenScreenshotIds.add(id);
             }
         } catch (Exception ignored) {
         }
