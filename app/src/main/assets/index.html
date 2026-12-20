@@ -2292,8 +2292,7 @@ function hasCashPaymentKeyword(text) {
 }
 
 function hasStackCue(text) {
-  const s = cleanOCR(text).normalize("NFKC").replace(/\s+/g, "");
-  return /(?:夾疊|疊單|併單|加單|多筆|2單|3單|4單|兩單|三單|四單)/.test(s);
+  return parseStackPlusKM(text) !== null;
 }
 
 function parseDollarAmount(text) {
