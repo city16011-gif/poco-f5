@@ -5,6 +5,7 @@ import android.content.ContentResolver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
@@ -68,6 +69,15 @@ public class MainActivity extends AppCompatActivity {
     private static final long RESCAN_INTERVAL_MS = 110_000L;
     private final Set<String> seenScreenshotIds = new HashSet<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final BroadcastReceiver screenWakeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent != null ? intent.getAction() : null;
+            if (Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
+                onScreenWokenUp();
+            }
+        }
+    };
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final NativeOcr nativeOcr = new NativeOcr();
     private final Executor ocrCallbackExecutor = command -> mainHandler.post(command);
@@ -260,6 +270,16 @@ public class MainActivity extends AppCompatActivity {
         configureWebView();
         requestRequiredPermissions();
         webView.loadUrl("file:///android_asset/index.html");
+
+        IntentFilter screenWakeFilter = new IntentFilter();
+        screenWakeFilter.addAction(Intent.ACTION_SCREEN_ON);
+        screenWakeFilter.addAction(Intent.ACTION_USER_PRESENT);
+        ContextCompat.registerReceiver(
+                this,
+                screenWakeReceiver,
+                screenWakeFilter,
+                ContextCompat.RECEIVER_EXPORTED
+        );
     }
 
     private void configureWebView() {
@@ -355,6 +375,103 @@ public class MainActivity extends AppCompatActivity {
         );
         screenshotObserverRegistered = true;
         lastScreenshotObserverCallbackMs = System.currentTimeMillis();
+    }
+
+    private void onScreenWokenUp() {
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.onResume();
+                webView.resumeTimers();
+            }
+            ensureScreenshotObserverAlive();
+            scanRecentScreenshotsSince(System.currentTimeMillis() - 150_000L);
+            flushPendingAutoScreenshot();
+        });
+    }
+
+    private void ensureScreenshotObserverAlive() {
+        if (!hasImageReadPermission()) return;
+        if (screenshotObserver == null) {
+            registerScreenshotObserverIfPermitted();
+            return;
+        }
+        if (!screenshotObserverRegistered) {
+            try {
+                getContentResolver().registerContentObserver(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        true,
+                        screenshotObserver
+                );
+                screenshotObserverRegistered = true;
+                lastScreenshotObserverCallbackMs = System.currentTimeMillis();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void scanRecentScreenshotsSince(long sinceMs) {
+        if (!hasImageReadPermission()) return;
+        final long generation = activeOcrSessionId.get();
+        final long sinceSeconds = Math.max(0L, sinceMs / 1000L);
+        try {
+            ioExecutor.execute(() -> {
+                ContentResolver resolver = getContentResolver();
+                Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                String[] projection = new String[]{
+                        MediaStore.Images.Media._ID,
+                        MediaStore.Images.Media.DISPLAY_NAME,
+                        MediaStore.Images.Media.RELATIVE_PATH,
+                        MediaStore.Images.Media.DATE_ADDED
+                };
+                String selection = MediaStore.Images.Media.DATE_ADDED + " >= ?";
+                String[] selectionArgs = new String[]{String.valueOf(sinceSeconds)};
+                String sortOrder = MediaStore.Images.Media._ID + " ASC";
+
+                try (Cursor cursor = resolver.query(collection, projection, selection, selectionArgs, sortOrder)) {
+                    if (cursor == null) return;
+                    int idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
+                    int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME);
+                    int pathCol = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH);
+                    while (cursor.moveToNext()) {
+                        if (generation != activeOcrSessionId.get()) return;
+                        String id = cursor.getString(idCol);
+                        String name = cursor.getString(nameCol);
+                        String relPath = pathCol >= 0 ? cursor.getString(pathCol) : "";
+                        boolean looksLikeScreenshot =
+                                (name != null && (name.toLowerCase().contains("screenshot")
+                                        || name.contains("截圖") || name.contains("螢幕擷取")))
+                                || (relPath != null && (relPath.toLowerCase().contains("screenshot")
+                                        || relPath.contains("截圖")));
+                        if (id == null || seenScreenshotIds.contains(id) || !looksLikeScreenshot) continue;
+
+                        Uri imageUri = Uri.withAppendedPath(collection, id);
+                        String dataUrl = uriToDataUrl(resolver, imageUri);
+                        if (dataUrl != null && !dataUrl.isEmpty()
+                                && generation == activeOcrSessionId.get()) {
+                            pushScreenshotToWebView(
+                                    dataUrl,
+                                    name != null ? name : "screenshot.png",
+                                    generation,
+                                    id
+                            );
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
+    }
+
+    private void flushPendingAutoScreenshot() {
+        mainHandler.post(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "if (typeof window.flushPendingAutoScreenshot === 'function') window.flushPendingAutoScreenshot();",
+                        null
+                );
+            }
+        });
     }
 
     private void seedExistingScreenshotIds() {
@@ -642,6 +759,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        try {
+            unregisterReceiver(screenWakeReceiver);
+        } catch (Exception ignored) {
+        }
         if (screenshotObserver != null) {
             try {
                 getContentResolver().unregisterContentObserver(screenshotObserver);
