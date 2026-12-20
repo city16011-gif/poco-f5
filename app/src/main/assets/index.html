@@ -4671,18 +4671,22 @@ function syncNativeOverlayDynamic() {
   const now = Date.now();
   const activeList = Array.isArray(state.active) ? state.active : [];
 
+  let lawDiffTotal = 0;
   const lawDiffs = getSortedActiveList(activeList).map(x => {
     if (x.type === "single") {
       const elapsed = secDiff(x.start, now);
+      const law = calcLawDiffBySec(x.amount, elapsed, x.minutes);
+      lawDiffTotal += Math.max(0, Number(law.diff || 0));
       return {
         key: "single:" + String(x.id),
-        value: formatDiffText(calcLawDiffBySec(x.amount, elapsed, x.minutes).diff)
+        value: formatDiffText(law.diff)
       };
     }
 
     const items = Array.isArray(x.items) ? x.items : [];
     const hasPending = items.some(i => !i.delivered);
     const law = hasPending ? calcStackLawInfo(x, now) : { diff: 0 };
+    lawDiffTotal += Math.max(0, Number(law.diff || 0));
     return {
       key: "stack:" + String(x.id),
       value: formatDiffText(law.diff)
@@ -4691,6 +4695,7 @@ function syncNativeOverlayDynamic() {
 
   const payload = {
     sessionId: Number(activeOcrSessionId || 0),
+    lawDiffTotal: Number(lawDiffTotal.toFixed(2)),
     lawDiffs
   };
   const serialized = JSON.stringify(payload);
