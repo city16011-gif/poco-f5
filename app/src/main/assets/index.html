@@ -1662,9 +1662,7 @@ function calcOrderStatutory({
   baseFare,
   estMinutes,
   actualSeconds = null,
-  rawText = "",
-  orderCount = null,
-  customMultiplier = null,
+  multiplier = 1.0, // 每單各自傳自己的倍率，預設 1.0 不跟整組綁死
   config = STATUTORY_CONFIG
 }) {
   const fare = Number(baseFare);
@@ -1675,29 +1673,19 @@ function calcOrderStatutory({
 
   const safeFare = hasValidFare ? fare : 0;
   const safeEstMin = hasValidEstMin ? estMin : 0;
-
-  const count = resolveOrderCount(rawText, orderCount);
-  const multiplier = typeof customMultiplier === "number" && Number.isFinite(customMultiplier)
-    ? customMultiplier
-    : getStackMultiplier(count, config);
+  const mult = Number.isFinite(Number(multiplier)) && Number(multiplier) > 0 ? Number(multiplier) : 1.0;
 
   const runSide = (mins, isActual = false) => {
     const validMins = Number.isFinite(mins) && mins > 0 ? mins : 0;
-    const recognizedMinutes = validMins * multiplier;
-    const guaranteed = (recognizedMinutes / 60) * config.hourlyRate;
+    const guaranteed = ((validMins * mult) / 60) * config.hourlyRate;
     const diff = missingData ? 0 : Math.max(0, guaranteed - safeFare);
-    const alreadyCovered = !missingData && safeFare >= guaranteed && diff === 0;
-    const status = missingData
-      ? "missing"
-      : (diff > 0 ? "diff" : "covered");
+    const status = missingData ? "missing" : (diff > 0 ? "diff" : "covered");
 
     return {
       minutes: Number(validMins.toFixed(2)),
-      recognizedMinutes: Number(recognizedMinutes.toFixed(1)),
       guaranteed: Number(guaranteed.toFixed(1)),
       diff: Number(diff.toFixed(1)),
       finalPayout: Number((safeFare + diff).toFixed(1)),
-      alreadyCovered,
       status,
       label: isActual
         ? (status === "missing" ? "缺資料" : status === "diff" ? `實差 +${diff.toFixed(1)}` : "實測已含保底")
@@ -1708,10 +1696,7 @@ function calcOrderStatutory({
   const hasActual = typeof actualSeconds === "number" && Number.isFinite(actualSeconds) && actualSeconds > 0;
 
   return {
-    orderCount: count,
-    isStacked: count > 1,
-    multiplier,
-    missingData,
+    multiplier: mult,
     estimated: runSide(safeEstMin, false),
     actual: hasActual ? runSide(actualSeconds / 60, true) : null
   };
