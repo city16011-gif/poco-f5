@@ -144,10 +144,7 @@ public class MainActivity extends AppCompatActivity {
 
     public static void requestScreenshotRescanIfStale() {
         MainActivity host = overlayHost;
-        if (host == null) {
-            FloatingOverlayService.restoreLatestSnapshotIfRunning();
-            return;
-        }
+        if (host == null) return;
         long now = System.currentTimeMillis();
         long lastCallback = host.lastScreenshotObserverCallbackMs;
         if (lastCallback > 0L && now - lastCallback < RESCAN_INTERVAL_MS) return;
