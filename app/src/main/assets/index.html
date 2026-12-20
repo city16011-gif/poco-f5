@@ -2730,13 +2730,14 @@ function hasActiveStackOrder() {
 }
 
 function repickImageForReOCR() {
-  setStatus("請選擇新的截圖，依截圖內容自動判斷獨立單或夾疊單...");
-  triggerPickImage(false);
+  const shouldStack = hasActiveStackOrder();
+  setStatus(shouldStack ? "請選擇新的截圖以更新夾疊單資料..." : "請選擇新的截圖以更換圖卡與辨識資料...");
+  triggerPickImage(shouldStack);
 }
 
 async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "") {
   if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
-  const effectiveStack = Boolean(asStack);
+  const effectiveStack = Boolean(asStack || hasActiveStackOrder());
   if (busyOCR) {
     if (effectiveStack && !autoMode) {
       pendingStackAfterOCR = true;
@@ -5072,7 +5073,11 @@ if ($("cashInput")) {
     const requestGeneration = autoScreenshotGeneration;
     const isCurrentRequest = () => requestGeneration === autoScreenshotGeneration
       && requestSessionId === activeOcrSessionId;
-    const asStack = Boolean(opts.asStack);
+    const asStack = Boolean(
+      opts.asStack !== undefined
+        ? opts.asStack
+        : (typeof hasActiveStackOrder === "function" && hasActiveStackOrder())
+    );
     const dedup = opts.dedup !== false;
 
     try {
