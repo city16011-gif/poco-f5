@@ -418,9 +418,7 @@ public class MainActivity extends AppCompatActivity {
             Uri imageUri = Uri.withAppendedPath(collection, id);
             String dataUrl = uriToDataUrl(resolver, imageUri);
             if (dataUrl != null && ocrSessionId == activeOcrSessionId.get()) {
-                pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId);
-                // 圖片成功讀取並送入 handleAutoScreenshot 流程後才標記，失敗可重試。
-                seenScreenshotIds.add(id);
+                pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId, id);
             }
         } catch (Exception ignored) {
         }
@@ -442,7 +440,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void pushScreenshotToWebView(String dataUrl, String fileName, long generation) {
+    private void pushScreenshotToWebView(String dataUrl, String fileName, long generation, String screenshotId) {
         if (dataUrl == null || generation != activeOcrSessionId.get()) return;
         int comma = dataUrl.indexOf(',');
         if (comma < 0) return;
@@ -461,7 +459,7 @@ public class MainActivity extends AppCompatActivity {
                 if (!source.isRecycled()) source.recycle();
                 if (generation != activeOcrSessionId.get()) return;
                 // 即使原生 OCR 沒讀到文字，也必須先把原始截圖送到 WebView，讓辨識框顯示圖片並可手動補填。
-                deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl);
+                deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl, screenshotId);
             } finally {
                 completed.countDown();
             }
@@ -473,7 +471,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation, String croppedDataUrl) {
+    private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation, String croppedDataUrl, String screenshotId) {
         mainHandler.post(() -> {
             if (webView == null || generation != activeOcrSessionId.get()) return;
             String safeName = org.json.JSONObject.quote(fileName == null ? "screenshot.png" : fileName);
@@ -485,6 +483,9 @@ public class MainActivity extends AppCompatActivity {
                     ", nativeOcrText: " + safeOcr + ", nativeOcrCropDataUrl: " + safeCrop +
                     ", sessionId: " + generation + " });}";
             webView.evaluateJavascript(js, null);
+            if (screenshotId != null) {
+                seenScreenshotIds.add(screenshotId);
+            }
         });
     }
 
