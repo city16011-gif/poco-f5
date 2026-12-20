@@ -1688,11 +1688,11 @@ function calcLawDiffBySec(amount, sec, minutes = 0, rawText = "", orderCount = 1
     baseFare: amount, estMinutes: minutes, actualSeconds: sec,
     rawText, orderCount
   });
-  const actual = result.actual || result.estimated;
+  const estimated = result.estimated;
   return {
-    refAmt: actual.guaranteed, diff: actual.diff, reached: true,
-    lawMins: actual.recognizedMinutes, estimated: result.estimated,
-    actual, multiplier: result.multiplier, orderCount: result.orderCount
+    refAmt: estimated.guaranteed, diff: estimated.diff, reached: true,
+    lawMins: estimated.recognizedMinutes, estimated,
+    actual: result.actual, multiplier: result.multiplier, orderCount: result.orderCount
   };
 }
 
@@ -1718,10 +1718,11 @@ function calcStackLawInfo(stackObj, now = Date.now()) {
     rawText: pending.map(i => i.rawText || "").join(" "),
     orderCount: pendingCount
   });
-  const actual = result.actual || result.estimated;
+  const estimated = result.estimated;
+  const actual = result.actual || estimated;
   return {
-    refAmt: actual.guaranteed, diff: actual.diff, reached: true,
-    lawMins: actual.recognizedMinutes, estimated: result.estimated, actual,
+    refAmt: estimated.guaranteed, diff: estimated.diff, reached: true,
+    lawMins: estimated.recognizedMinutes, estimated, actual,
     multiplier: result.multiplier, orderCount: result.orderCount,
     pendingCount, elapsedSec, totalAmount, totalMinutes
   };
@@ -1742,8 +1743,8 @@ function finalizeStackLawRecords(stackObj, now = Date.now()) {
   const finalRecord = records.reduce((latest, record) =>
     !latest || Number(record.finishedAt || 0) > Number(latest.finishedAt || 0) ? record : latest, null);
   if (finalRecord) {
-    finalRecord.lawRefAmt = info.refAmt;
-    finalRecord.lawDiff = info.diff;
+    finalRecord.lawRefAmt = info.actual.guaranteed;
+    finalRecord.lawDiff = info.actual.diff;
     finalRecord.lawCalculated = info.reached;
     finalRecord.statutoryEstimatedDiff = info.estimated.diff;
     finalRecord.statutoryActualDiff = info.actual.diff;
@@ -4710,7 +4711,7 @@ function syncNativeOverlay(force = false) {
         minutes: Number(x.minutes || 0), bonus: Number(x.bonus || 0),
         hasBonusKeyword: Boolean(x.hasBonusKeyword), cash: Number(x.cash || 0),
         hasCashKeyword: Boolean(x.hasCashKeyword),
-        lawDiff: formatDiffText(Number(x.statutoryEstimatedDiff ?? law.estimated?.diff ?? law.diff || 0)),
+        lawDiff: formatDiffText(Number((x.statutoryEstimatedDiff ?? law.estimated?.diff ?? law.diff) || 0)),
         lawCalculated: Boolean(law.reached)
       };
     }
@@ -4731,7 +4732,7 @@ function syncNativeOverlay(force = false) {
       type: "stack", id: String(x.id), pending: pending.length,
       amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
       km: pending.reduce((sum, i) => sum + Number(i.km || 0), 0).toFixed(1),
-      start: Number(x.start || now), lawDiff: formatDiffText(Number(law.estimated?.diff ?? law.diff || 0)), lawCalculated: Boolean(law.reached),
+      start: Number(x.start || now), lawDiff: formatDiffText(Number((law.estimated?.diff ?? law.diff) || 0)), lawCalculated: Boolean(law.reached),
       cash: Number(pending.reduce((sum, i) => sum + Number(i.cash || 0), 0)),
       hasCashKeyword: pending.some(i => Boolean(i.hasCashKeyword)),
       items: pending.map(sub => {
@@ -4807,7 +4808,7 @@ function syncNativeOverlayDynamic() {
       lawDiffTotal += Math.max(0, Number(law.diff || 0));
       return {
         key: "single:" + String(x.id),
-        value: formatDiffText(Number(x.type === "single" ? (x.statutoryEstimatedDiff ?? law.estimated?.diff ?? law.diff) : (law.estimated?.diff ?? law.diff) || 0)),
+        value: formatDiffText(Number((x.type === "single" ? (x.statutoryEstimatedDiff ?? law.estimated?.diff ?? law.diff) : (law.estimated?.diff ?? law.diff)) || 0)),
         calculated: Boolean(law.reached)
       };
     }
