@@ -103,6 +103,7 @@ public class FloatingOverlayService extends Service {
     private GradientDrawable cachedBallBg;
     private GradientDrawable cachedPanelBg;
     private Boolean lastBallHasStack = null;
+    private String lastBallRenderSignature = null;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean dragUpdatePosted = false;
@@ -288,6 +289,14 @@ public class FloatingOverlayService extends Service {
         int n = data.optInt("count", 0);
         boolean hasStack = data.optBoolean("hasStack", false);
         boolean hasCash = data.optBoolean("hasCash", false);
+        double lawDiff = data.optDouble("lawDiff", 0);
+        int shownSpecial = Double.isFinite(lawDiff) && lawDiff > 0
+                ? (int) Math.round(lawDiff) : 0;
+        int ballColor = hasStack ? Color.rgb(146, 64, 14) : Color.rgb(47, 128, 237);
+        String renderSignature = buildRenderSignature(
+                n, hasStack, shownSpecial, shownSpecial > 0, ballColor) + "|cash:" + (hasCash ? 1 : 0);
+        boolean renderChanged = !renderSignature.equals(lastBallRenderSignature);
+        lastBallRenderSignature = renderSignature;
 
         if (panelStackBadge != null) {
             int badgeVis = hasStack ? View.VISIBLE : View.GONE;
@@ -311,16 +320,18 @@ public class FloatingOverlayService extends Service {
         if (!countStr.contentEquals(count.getText())) {
             count.setText(countStr);
         }
-        updateBallLawDiff(data.optDouble("lawDiff", 0));
+        updateBallLawDiff(lawDiff);
         if (!expanded && root.getVisibility() != View.VISIBLE) {
             root.setVisibility(View.VISIBLE);
         }
-        // 快照已在主執行緒套用，主動要求原生視圖重繪與重新量測。
-        header.invalidate();
-        root.invalidate();
-        root.requestLayout();
-        root.postInvalidateOnAnimation();
-        syncWindowLayoutIfNeeded();
+        // 指紋未變時不重複要求整個懸浮球重繪／重新量測。
+        if (renderChanged) {
+            header.invalidate();
+            root.invalidate();
+            root.requestLayout();
+            root.postInvalidateOnAnimation();
+            syncWindowLayoutIfNeeded();
+        }
     }
 
     private void updateBallLawDiff(double total) {
@@ -348,6 +359,12 @@ public class FloatingOverlayService extends Service {
         root.invalidate();
         root.requestLayout();
         syncWindowLayoutIfNeeded();
+    }
+
+    public static String buildRenderSignature(int count, boolean stacked,
+                                               int specialDiff, boolean specialCalc, int color) {
+        int shownSpecial = (specialCalc && specialDiff > 0) ? specialDiff : 0;
+        return count + "|" + (stacked ? 1 : 0) + "|" + shownSpecial + "|" + color;
     }
 
     private void applyBallStyle(boolean hasStack) {
