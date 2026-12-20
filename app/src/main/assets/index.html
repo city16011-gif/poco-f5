@@ -1275,6 +1275,10 @@ header h1 {
   <section id="page-stats" class="page hidden">
     <div class="card">
       <h2>工作統計</h2>
+      <div class="row" style="margin-bottom:8px;">
+        <button type="button" class="ok small" data-action="export-json">備份記錄</button>
+        <button type="button" class="ghost small" data-action="import-json">還原記錄</button>
+      </div>
       <div class="stats-accordion">
         <div class="stats-acc-item" data-period="day">
           <button type="button" class="stats-acc-btn" data-toggle-stats="day">
@@ -1319,6 +1323,8 @@ header h1 {
         <span id="donePill" class="badge">0 筆</span>
       </div>
       <div class="row" style="margin-bottom:8px;">
+        <button type="button" class="ok small" data-action="export-json">備份記錄</button>
+        <button type="button" class="ghost small" data-action="import-json">還原記錄</button>
         <button type="button" class="ok small" data-action="export-csv">匯出 CSV</button>
         <button type="button" class="danger small" data-action="clear-completed">清除完成紀錄</button>
       </div>
@@ -4394,13 +4400,35 @@ function saveSettings() {
 }
 
 function exportJSON() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const backup = {
+    backupType: "delivery-assistant-full-backup",
+    backupVersion: 1,
+    createdAt: new Date().toISOString(),
+    state: JSON.parse(JSON.stringify(state)),
+    dailyStatsSnapshots: (() => {
+      try { return JSON.parse(localStorage.getItem(DAILY_STATS_SNAPSHOT_KEY) || "[]"); }
+      catch (_) { return []; }
+    })()
+  };
+  const payload = JSON.stringify(backup, null, 2);
+  const fileName = "外送專法助手備份_" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+  if (window.AndroidBridge && typeof window.AndroidBridge.saveBackupFile === "function") {
+    const result = String(window.AndroidBridge.saveBackupFile(fileName, payload) || "");
+    if (result && !result.startsWith("儲存失敗")) {
+      setStatus("備份成功，已存入下載資料夾／外送助手備份");
+      return;
+    }
+    setStatus("備份失敗：" + (result || "未取得儲存路徑"));
+    return;
+  }
+  const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "外送專法助手備份.json";
+  a.download = fileName;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus("已產生備份檔，請確認下載完成");
 }
 
 function importJSON(e) {
@@ -4410,16 +4438,22 @@ function importJSON(e) {
   r.onload = () => {
     try {
       const d = JSON.parse(r.result);
-      if (!Array.isArray(d.active) || !Array.isArray(d.completed)) throw new Error("格式不正確");
-      state.active = d.active;
-      state.completed = d.completed;
-      if (Array.isArray(d.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = d.deliveredOcrImageKeys;
-      if (d.settings) state.settings = { ...state.settings, ...d.settings };
+      const restored = d && d.backupType === "delivery-assistant-full-backup" ? d.state : d;
+      if (!restored || !Array.isArray(restored.active) || !Array.isArray(restored.completed)) throw new Error("格式不正確");
+      if (!confirm("還原備份會以備份檔內容取代目前訂單與統計資料，確定繼續嗎？")) return;
+      state.active = restored.active;
+      state.completed = restored.completed;
+      if (Array.isArray(restored.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = restored.deliveredOcrImageKeys;
+      if (restored.lawSettlementPayments && typeof restored.lawSettlementPayments === "object") state.lawSettlementPayments = restored.lawSettlementPayments;
+      if (restored.settings) state.settings = { ...state.settings, ...restored.settings };
+      if (d && d.backupType === "delivery-assistant-full-backup" && Array.isArray(d.dailyStatsSnapshots)) {
+        localStorage.setItem(DAILY_STATS_SNAPSHOT_KEY, JSON.stringify(d.dailyStatsSnapshots));
+      }
       saveState();
       renderAll();
-      setStatus("匯入成功");
+      setStatus("備份還原成功");
     } catch (err) {
-      setStatus("匯入失敗：" + err.message);
+      setStatus("還原失敗：" + err.message);
     } finally {
       e.target.value = "";
     }
@@ -4483,6 +4517,7 @@ function handleAction(el) {
   else if (act === "clear-completed") clearCompleted();
   else if (act === "save-settings") saveSettings();
   else if (act === "export-json") exportJSON();
+  else if (act === "import-json") $("importInput").click();
   else if (act === "reset-all") resetAll();
   else if (act === "toggle-picked-single") togglePickedSingle(el.getAttribute("data-id"));
   else if (act === "deliver-single") deliverSingle(el.getAttribute("data-id"));
