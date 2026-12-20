@@ -194,6 +194,8 @@ public class FloatingOverlayService extends Service {
         if (appVisible) return;
         try {
             JSONObject data = new JSONObject(raw == null ? "{}" : raw);
+            long dynamicSessionId = data.optLong("sessionId", -1L);
+            if (dynamicSessionId != latestSnapshotSessionId) return;
             updateBallLawDiff(data.optDouble("lawDiffTotal", 0));
 
             if (!expanded) return;
@@ -222,16 +224,39 @@ public class FloatingOverlayService extends Service {
 
         long incomingVersion = incoming.optLong("version", -1L);
         long incomingSessionId = incoming.optLong("sessionId", -1L);
-        // 新版次可切換 session；同版次只接受相同 session，舊版次一律丟棄。
-        if (incomingVersion < latestSnapshotVersion
-                || (incomingVersion == latestSnapshotVersion
-                    && incomingSessionId != latestSnapshotSessionId)) {
+        // 先以原生 OCR session 排序：新 WebView session 可接續同步，即使其本地快照版次較舊。
+        // 同一 session 內仍拒絕較舊版次，避免延遲快照覆蓋最新訂單。
+        if (incomingSessionId < latestSnapshotSessionId
+                || (incomingSessionId == latestSnapshotSessionId
+                    && incomingVersion < latestSnapshotVersion)) {
             return;
         }
-        if (incomingVersion > latestSnapshotVersion) {
+        if (incomingSessionId > latestSnapshotSessionId) {
+            latestSnapshotSessionId = incomingSessionId;
+            latestSnapshotVersion = incomingVersion;
+        } else if (incomingVersion > latestSnapshotVersion) {
             latestSnapshotVersion = incomingVersion;
         }
-        latestSnapshotSessionId = incomingSessionId;
+
+        // 零筆訂單是明確的清空快照：清除原生卡片、計時器與差額 View 快取。
+        if (incoming.optInt("count", 0) <= 0) {
+            try {
+                incoming.put("count", 0);
+                incoming.put("hasStack", false);
+                incoming.put("hasCash", false);
+                incoming.put("grossAmount", 0);
+                incoming.put("cashDiff", 0);
+                incoming.put("lawDiff", 0);
+                incoming.put("orders", new JSONArray());
+            } catch (Exception ignored) {
+            }
+            timerLabels.clear();
+            lawDiffViews.clear();
+            if (content != null) content.removeAllViews();
+            lastBallRenderSignature = null;
+            lastBallHasStack = null;
+        }
+
         latestPayload = incoming;
         payloadDirty = true;
         ordersDirty = true;
