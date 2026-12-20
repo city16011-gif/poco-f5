@@ -441,10 +441,17 @@ public class MainActivity extends AppCompatActivity {
             String safeData = org.json.JSONObject.quote(dataUrl);
             String safeOcr = org.json.JSONObject.quote(nativeOcrText == null ? "" : nativeOcrText);
             String safeCrop = org.json.JSONObject.quote(croppedDataUrl == null ? "" : croppedDataUrl);
-            String js = "if (typeof window.handleAutoScreenshot === 'function') {" +
-                    "window.handleAutoScreenshot(" + safeData + ", { fileName: " + safeName +
-                    ", nativeOcrText: " + safeOcr + ", nativeOcrCropDataUrl: " + safeCrop +
-                    ", sessionId: " + generation + " });}";
+            // 原生 OCR 完成後立即交由既有 JS 訂單流程建立／保存唯一訂單資料。
+            // Promise 完成代表裁切、辨識結果解析與訂單狀態更新已走完；
+            // 再強制推送一次完整快照，避免背景 WebView 時序讓懸浮球只收到舊資料。
+            String js = "(function(){"
+                    + "if(typeof window.handleAutoScreenshot!=='function')return;"
+                    + "Promise.resolve(window.handleAutoScreenshot(" + safeData + ", { fileName: " + safeName
+                    + ", nativeOcrText: " + safeOcr + ", nativeOcrCropDataUrl: " + safeCrop
+                    + ", sessionId: " + generation + " })).then(function(result){"
+                    + "if(result&&result.ok&&typeof window.syncNativeOverlay==='function'){window.syncNativeOverlay(true);}"
+                    + "}).catch(function(error){console.warn('原生 OCR 訂單同步失敗',error);});"
+                    + "})();";
             webView.evaluateJavascript(js, null);
         });
     }
