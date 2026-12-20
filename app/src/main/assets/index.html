@@ -4890,6 +4890,25 @@ function renderAll() {
   if (typeof syncStackPreviewControls === "function") syncStackPreviewControls();
 }
 
+function calcOrderDiffSec(baseFare, seconds, multiplier) {
+  var fare = Number(baseFare);
+  var sec = Number(seconds);
+  var mult = Number(multiplier);
+  if (!isFinite(fare) || fare <= 0 || !isFinite(sec) || sec <= 0) return 0;
+  if (!isFinite(mult) || mult <= 0) mult = 1;
+  var guaranteed = (sec / 3600) * mult * 245;
+  var diff = guaranteed - fare;
+  return diff > 0 ? Math.round(diff * 10) / 10 : 0;
+}
+
+function updateLiveOrderDiffEl(diffElId, baseFare, seconds, multiplier = 1) {
+  const diffEl = $(diffElId);
+  if (!diffEl) return;
+  const diff = calcOrderDiffSec(baseFare, seconds, multiplier);
+  diffEl.textContent = `專法差額 ${diff > 0 ? `+${diff.toFixed(1)}` : "$0.0"}`;
+  diffEl.className = `badge law-diff-badge ${diff > 0 ? "warn" : ""}`;
+}
+
 function refreshLawDiffEl(refElId, diffElId, amount, sec, minutes = 0, rawText = "") {
   const info = calcLawDiffBySec(amount, sec, minutes, rawText, 1);
   const refEl = $(refElId);
@@ -4916,8 +4935,7 @@ setInterval(() => {
       const s = $("t-stage-" + x.id);
       if (m) m.textContent = fmtHMS(elapsed);
       if (s) s.textContent = stageText(x.start, x.pickedAt, now);
-      refreshLawDiffEl(null, "t-single-lawdiff-" + x.id, x.amount, elapsed, x.minutes, x.rawText || "");
-      refreshLawDiffEl(null, "f-lawdiff-" + x.id, x.amount, elapsed, x.minutes, x.rawText || "");
+      updateLiveOrderDiffEl("t-single-lawdiff-" + x.id, x.amount, elapsed, x.multiplier || 1);
     } else {
       const stkElapsed = secDiff(x.start, now);
       const stkLaw = calcStackLawInfo(x, now);
@@ -4944,8 +4962,8 @@ setInterval(() => {
         if (el) el.textContent = txt;
         if (elSp) elSp.textContent = txt;
         const subSec = secDiff(sub.start || x.start, now);
-        refreshLawDiffEl(null, "t-sub-lawdiff-" + x.id + "-" + sub.id, sub.amount, subSec, 0);
-        refreshLawDiffEl(null, "t-sub-sp-lawdiff-" + x.id + "-" + sub.id, sub.amount, subSec, 0);
+        updateLiveOrderDiffEl("t-sub-lawdiff-" + x.id + "-" + sub.id, sub.amount, subSec, sub.multiplier || 1);
+        updateLiveOrderDiffEl("t-sub-sp-lawdiff-" + x.id + "-" + sub.id, sub.amount, subSec, sub.multiplier || 1);
       });
     }
   });
