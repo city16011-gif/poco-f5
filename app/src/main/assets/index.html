@@ -4718,6 +4718,12 @@ window.setNativeOverlayActive = function(active) {
 
 let lastNativeOverlaySignature = "";
 
+function getCompletedActualLawDiffTotal() {
+  const completed = Array.isArray(state.completed) ? state.completed : [];
+  return completed.reduce((sum, record) =>
+    sum + Math.max(0, Number(calcRecordLawDiff(record) || 0)), 0);
+}
+
 function syncNativeOverlay(force = false) {
   if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlay !== "function") return;
   const now = Date.now();
@@ -4725,7 +4731,7 @@ function syncNativeOverlay(force = false) {
   let count = 0;
   let grossAmount = 0;
   let cashAmount = 0;
-  let lawDiffTotal = 0;
+  let lawDiffTotal = getCompletedActualLawDiffTotal();
 
   const orders = getSortedActiveList(activeList).map(x => {
     if (x.type === "single") {
@@ -4734,8 +4740,6 @@ function syncNativeOverlay(force = false) {
       cashAmount += Math.max(0, Number(x.cash || 0));
       const elapsed = secDiff(x.start, now);
       const law = calcLawDiffBySec(x.amount, elapsed, x.minutes, x.rawText || "", 1);
-      lawDiffTotal += Math.max(0, Number(law.diff || 0));
-
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
         ocrCropDataUrl: String(x.ocrCropDataUrl || ""),
@@ -4758,8 +4762,6 @@ function syncNativeOverlay(force = false) {
     cashAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.cash || 0)), 0);
 
     const law = pending.length ? calcStackLawInfo(x, now) : { diff: 0, reached: true };
-    lawDiffTotal += Math.max(0, Number(law.diff || 0));
-
     return {
       type: "stack", id: String(x.id), pending: pending.length,
       amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
@@ -4832,12 +4834,11 @@ function syncNativeOverlayDynamic() {
   const now = Date.now();
   const activeList = Array.isArray(state.active) ? state.active : [];
 
-  let lawDiffTotal = 0;
+  let lawDiffTotal = getCompletedActualLawDiffTotal();
   const lawDiffs = getSortedActiveList(activeList).map(x => {
     if (x.type === "single") {
       const elapsed = secDiff(x.start, now);
       const law = calcLawDiffBySec(x.amount, elapsed, x.minutes);
-      lawDiffTotal += Math.max(0, Number(law.diff || 0));
       return {
         key: "single:" + String(x.id),
         value: formatDiffText(Number((x.type === "single" ? (x.statutoryEstimatedDiff ?? law.estimated?.diff ?? law.diff) : (law.estimated?.diff ?? law.diff)) || 0)),
@@ -4848,7 +4849,6 @@ function syncNativeOverlayDynamic() {
     const items = Array.isArray(x.items) ? x.items : [];
     const hasPending = items.some(i => !i.delivered);
     const law = hasPending ? calcStackLawInfo(x, now) : { diff: 0, reached: true };
-    lawDiffTotal += Math.max(0, Number(law.diff || 0));
     return {
       key: "stack:" + String(x.id),
       value: formatLawDiffInfo(law),
