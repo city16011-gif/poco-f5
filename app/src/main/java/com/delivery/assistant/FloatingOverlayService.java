@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -260,6 +261,7 @@ public class FloatingOverlayService extends Service {
         latestPayload = incoming;
         payloadDirty = true;
         ordersDirty = true;
+        refreshForegroundNotification();
 
         if (appVisible) return;
 
@@ -463,24 +465,39 @@ public class FloatingOverlayService extends Service {
 
     private void startForegroundCompat() {
         if (foregroundStarted) return;
-        Notification notification;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notification = new Notification.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                    .setContentTitle("外送專法助手")
-                    .setContentText("跨 APP 懸浮球正在執行")
-                    .setOngoing(true)
-                    .build();
-        } else {
-            notification = new Notification.Builder(this)
-                    .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                    .setContentTitle("外送專法助手")
-                    .setContentText("跨 APP 懸浮球正在執行")
-                    .setOngoing(true)
-                    .build();
-        }
-        startForeground(NOTIFICATION_ID, notification);
+        startForeground(NOTIFICATION_ID, buildForegroundNotification());
         foregroundStarted = true;
+    }
+
+    private Notification buildForegroundNotification() {
+        Intent openApp = new Intent(this, MainActivity.class);
+        openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent contentIntent = PendingIntent.getActivity(this, 5506, openApp, pendingFlags);
+
+        boolean hasPendingOrders = latestPayload != null && latestPayload.optInt("count", 0) > 0;
+        String statusText = hasPendingOrders
+                ? "有未送達訂單・點此返回助手"
+                : "跨 APP 懸浮球正在執行";
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, CHANNEL_ID)
+                : new Notification.Builder(this);
+        return builder
+                .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                .setContentTitle("外送專法助手")
+                .setContentText(statusText)
+                .setContentIntent(contentIntent)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build();
+    }
+
+    private void refreshForegroundNotification() {
+        if (!foregroundStarted) return;
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager != null) manager.notify(NOTIFICATION_ID, buildForegroundNotification());
     }
 
     private void createNotificationChannel() {
@@ -1146,6 +1163,16 @@ public class FloatingOverlayService extends Service {
             handler.postDelayed(this, 1000);
         }
     };
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // 最近任務畫面被滑除時，保留前景懸浮服務與未送達訂單；
+        // 使用者可從常駐通知直接返回助手，不依賴 Activity 留在最近任務中。
+        if (latestPayload != null && latestPayload.optInt("count", 0) > 0) {
+            refreshForegroundNotification();
+        }
+        super.onTaskRemoved(rootIntent);
+    }
 
     @Override
     public void onDestroy() {
