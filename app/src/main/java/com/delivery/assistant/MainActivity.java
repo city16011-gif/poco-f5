@@ -416,7 +416,7 @@ public class MainActivity extends AppCompatActivity {
             try {
                 if (!source.isRecycled()) source.recycle();
                 if (generation != activeOcrSessionId.get()) return;
-                if (rawText == null || rawText.trim().isEmpty()) return;
+                // 即使原生 OCR 沒讀到文字，也必須先把原始截圖送到 WebView，讓辨識框顯示圖片並可手動補填。
                 deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl);
             } finally {
                 completed.countDown();
