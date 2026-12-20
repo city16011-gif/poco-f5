@@ -1,4 +1,4 @@
-name: Android APK Build
+name: Android APK Build # branch build enabled
 
 on:
   push:
