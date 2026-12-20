@@ -1641,7 +1641,7 @@ const STATUTORY_CONFIG = {
 
 function resolveOrderCount(rawText = "", explicitCount = null) {
   if (typeof explicitCount === "number" && explicitCount >= 1) return explicitCount;
-  const plusMatches = (String(rawText).match(/\\+/g) || []).length;
+  const plusMatches = (String(rawText).match(/\+/g) || []).length;
   if (plusMatches >= 2) return 3;
   if (plusMatches === 1) return 2;
   return 1;
