@@ -70,7 +70,8 @@ public class MainActivity extends AppCompatActivity {
     private static final long RESCAN_INTERVAL_MS = 110_000L;
     private final Set<String> seenScreenshotIds = new HashSet<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    // 亮屏時恢復 WebView，並補掃背景期間漏掉的截圖。\n    private final BroadcastReceiver screenWakeReceiver = new BroadcastReceiver() {
+    // 亮屏時恢復 WebView，並補掃背景期間漏掉的截圖。
+    private final BroadcastReceiver screenWakeReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             String action = intent != null ? intent.getAction() : null;
