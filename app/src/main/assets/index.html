@@ -2737,7 +2737,7 @@ function repickImageForReOCR() {
 
 async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "") {
   if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
-  const effectiveStack = Boolean(asStack || hasActiveStackOrder());
+  const effectiveStack = Boolean(asStack);
   if (busyOCR) {
     if (effectiveStack && !autoMode) {
       pendingStackAfterOCR = true;
@@ -5049,7 +5049,7 @@ if ($("cashInput")) {
     return null;
   }
 
-  window.handleAutoScreenshot = async function (inputSource, opts = {}) {
+  async function processAutoScreenshot(inputSource, opts = {}) {
     const suppliedSessionId = Number(opts.sessionId);
     let requestSessionId;
     if (Number.isSafeInteger(suppliedSessionId) && suppliedSessionId > 0) {
@@ -5062,11 +5062,7 @@ if ($("cashInput")) {
     const requestGeneration = autoScreenshotGeneration;
     const isCurrentRequest = () => requestGeneration === autoScreenshotGeneration
       && requestSessionId === activeOcrSessionId;
-    const asStack = Boolean(
-      opts.asStack !== undefined
-        ? opts.asStack
-        : (typeof hasActiveStackOrder === "function" && hasActiveStackOrder())
-    );
+    const asStack = Boolean(opts.asStack);
     const dedup = opts.dedup !== false;
 
     try {
@@ -5119,6 +5115,14 @@ if ($("cashInput")) {
       setStatus(`自動截圖處理失敗，請改用手動選圖或輸入：${err.message || err}`);
       return { ok: false, reason: "ocr_or_crop_error", error: String(err.message || err) };
     }
+  };
+
+  // 逐張排隊處理自動截圖，避免多張截圖同時改寫共用預覽／圖片變數而串單。
+  let autoScreenshotQueue = Promise.resolve();
+  window.handleAutoScreenshot = function (inputSource, opts = {}) {
+    const queuedRun = autoScreenshotQueue.then(() => processAutoScreenshot(inputSource, opts));
+    autoScreenshotQueue = queuedRun.catch(() => {});
+    return queuedRun;
   };
 
   window.DeliveryAssistantAuto = {
