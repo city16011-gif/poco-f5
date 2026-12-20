@@ -28,7 +28,7 @@ public final class NativeOcr {
     private static final float DARK_CARD_DARK_RATIO = 0.15f;
 
     private static final Pattern DOLLAR_AMOUNT_PATTERN = Pattern.compile(
-            "\\$\\s*(\\d{2,4}(?:\\.\\d{1,2})?)",
+            "\\$\\s*(\\d{2,3}(?:\\.\\d{1,2})?)",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -159,7 +159,7 @@ public final class NativeOcr {
         while (matcher.find()) {
             try {
                 double amount = Double.parseDouble(matcher.group(1));
-                if (amount >= 25.0 && amount <= 1500.0) {
+                if (amount >= 25.0 && amount <= 999.0) {
                     return true;
                 }
             } catch (NumberFormatException ignored) {
