@@ -4704,7 +4704,7 @@ function syncNativeOverlay(force = false) {
       grossAmount += Math.max(0, Number(x.amount || 0));
       cashAmount += Math.max(0, Number(x.cash || 0));
       const elapsed = secDiff(x.start, now);
-      const law = calcLawDiffBySec(x.amount, elapsed, x.minutes, x.rawText || "", 1);
+      const diff = calcOrderDiffSec(x.amount, elapsed, x.multiplier || 1);
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
         ocrCropDataUrl: String(x.ocrCropDataUrl || ""),
@@ -4712,8 +4712,8 @@ function syncNativeOverlay(force = false) {
         minutes: Number(x.minutes || 0), bonus: Number(x.bonus || 0),
         hasBonusKeyword: Boolean(x.hasBonusKeyword), cash: Number(x.cash || 0),
         hasCashKeyword: Boolean(x.hasCashKeyword),
-        lawDiff: formatDiffText(Number((x.statutoryEstimatedDiff ?? law.estimated?.diff ?? law.diff) || 0)),
-        lawCalculated: Boolean(law.reached)
+        lawDiff: formatDiffText(diff),
+        lawCalculated: true
       };
     }
 
@@ -4800,25 +4800,26 @@ function syncNativeOverlayDynamic() {
   const activeList = Array.isArray(state.active) ? state.active : [];
 
   let lawDiffTotal = getCompletedActualLawDiffTotal();
-  const lawDiffs = getSortedActiveList(activeList).map(x => {
+  const lawDiffs = getSortedActiveList(activeList).flatMap(x => {
     if (x.type === "single") {
       const elapsed = secDiff(x.start, now);
-      const law = calcLawDiffBySec(x.amount, elapsed, x.minutes);
+      const diff = calcOrderDiffSec(x.amount, elapsed, x.multiplier || 1);
       return {
         key: "single:" + String(x.id),
-        value: formatDiffText(Number((x.type === "single" ? (x.statutoryEstimatedDiff ?? law.estimated?.diff ?? law.diff) : (law.estimated?.diff ?? law.diff)) || 0)),
-        calculated: Boolean(law.reached)
+        value: formatDiffText(diff),
+        calculated: true
       };
     }
 
     const items = Array.isArray(x.items) ? x.items : [];
-    const hasPending = items.some(i => !i.delivered);
-    const law = hasPending ? calcStackLawInfo(x, now) : { diff: 0, reached: true };
-    return {
-      key: "stack:" + String(x.id),
-      value: formatLawDiffInfo(law),
-      calculated: Boolean(law.reached)
-    };
+    return items.filter(i => !i.delivered).map(i => {
+      const elapsed = secDiff(i.start || x.start, now);
+      return {
+        key: "stackItem:" + String(i.id),
+        value: formatDiffText(calcOrderDiffSec(i.amount, elapsed, i.multiplier || 1)),
+        calculated: true
+      };
+    });
   });
 
   const payload = {
