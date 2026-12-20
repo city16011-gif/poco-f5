@@ -1708,15 +1708,14 @@ function formatLawDiffInfo(info) {
 
 function calcStackLawInfo(stackObj, now = Date.now()) {
   const items = Array.isArray(stackObj?.items) ? stackObj.items : [];
-  const pending = items.filter(i => !i.delivered);
-  const pendingCount = pending.length;
-  const totalAmount = pending.reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0);
-  const totalMinutes = pending.reduce((max, item) => Math.max(max, Number(item.minutes || 0)), 0);
+  const pendingCount = items.filter(i => !i.delivered).length;
+  const totalAmount = items.reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0);
+  const totalMinutes = items.reduce((max, item) => Math.max(max, Number(item.minutes || 0)), 0);
   const elapsedSec = secDiff(stackObj?.start || Math.min(...items.map(i => Number(i.start || now))), now);
   const result = calcOrderStatutory({
     baseFare: totalAmount, estMinutes: totalMinutes, actualSeconds: elapsedSec,
-    rawText: pending.map(i => i.rawText || "").join(" "),
-    orderCount: pendingCount
+    rawText: items.map(i => i.rawText || "").join(" "),
+    orderCount: items.length
   });
   const estimated = result.estimated;
   const actual = result.actual || estimated;
