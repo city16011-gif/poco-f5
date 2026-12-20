@@ -999,6 +999,52 @@ header h1 {
 #page-settings input {
   padding: 8px 9px;
 }
+#page-settings .storage-card {
+  margin-top: 12px;
+  padding: 18px;
+  border: 0;
+  border-radius: 12px;
+  background: #1E293B;
+}
+#page-settings .storage-card-danger {
+  background: #3B0D11;
+}
+#page-settings .storage-card-title {
+  margin: 0;
+  color: #FFFFFF;
+  font-size: 20px !important;
+  font-weight: 700;
+}
+#page-settings .storage-card-danger .storage-card-title {
+  color: #FCA5A5;
+}
+#page-settings .storage-card-summary {
+  margin-top: 6px;
+  color: #CBD5E1;
+  font-size: 15px !important;
+  line-height: 1.45;
+}
+#page-settings .storage-card-danger .storage-card-summary {
+  color: #FECACA;
+}
+#page-settings .storage-card button.storage-export-button,
+#page-settings .storage-card button.storage-delete-button {
+  display: flex;
+  width: 100%;
+  min-height: 54px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  color: #FFFFFF;
+  font-size: 18px !important;
+  font-weight: 700;
+}
+#page-settings .storage-card button.storage-export-button {
+  background: #2563EB;
+}
+#page-settings .storage-card button.storage-delete-button {
+  background: #DC2626;
+}
 #page-settings button,
 #page-settings label.btn-file {
   padding: 8px 11px;
@@ -1349,11 +1395,19 @@ header h1 {
 
       <hr>
       <h3>資料備份與重設</h3>
-      <div class="row">
-        <button type="button" class="ok" data-action="export-json">備份全部記錄</button>
-        <button type="button" class="ghost" data-action="import-json">還原全部記錄</button>
+      <div id="cardBackupAll" class="storage-card">
+        <h3 class="storage-card-title">APP 資料全部存檔</h3>
+        <div class="storage-card-summary">匯出設定、訂單紀錄、專法差額、資料庫與訂單截圖 ZIP</div>
+        <button type="button" id="btnExportAll" class="storage-export-button" data-action="export-all-zip">立即全部存檔</button>
+      </div>
+      <div id="cardWipeAll" class="storage-card storage-card-danger">
+        <h3 class="storage-card-title">APP 資料全部刪除</h3>
+        <div class="storage-card-summary">清除本機訂單、未送達訂單、夾疊單、截圖快取與設定（需二次確認）</div>
+        <button type="button" id="btnDeleteAll" class="storage-delete-button" data-action="reset-all">全部刪除</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button type="button" class="ghost" data-action="import-json">還原 JSON 備份</button>
         <input id="importInput" type="file" accept=".json" hidden>
-        <button type="button" class="danger" data-action="reset-all">清除全部資料</button>
       </div>
     </div>
   </section>
@@ -4436,6 +4490,30 @@ function exportJSON() {
   setStatus("已產生備份檔，請確認下載完成");
 }
 
+function exportAllZip() {
+  if (!window.AndroidBridge || typeof window.AndroidBridge.exportAllAppData !== "function") {
+    setStatus("目前無法呼叫原生備份功能");
+    return;
+  }
+  setStatus("正在整理訂單截圖並建立 ZIP 備份…");
+  savePreviewImagesAsync().then(() => {
+    try {
+      window.AndroidBridge.exportAllAppData();
+    } catch (err) {
+      setStatus("備份失敗：" + (err.message || err));
+    }
+  });
+}
+
+window.onNativeBackupResult = function(result) {
+  const message = String(result || "");
+  if (!message || message.startsWith("儲存失敗")) {
+    setStatus("備份失敗：" + (message || "未取得儲存結果"));
+    return;
+  }
+  setStatus("全部存檔成功：" + message);
+};
+
 function importJSON(e) {
   const f = e.target.files[0];
   if (!f) return;
@@ -4467,13 +4545,38 @@ function importJSON(e) {
 }
 
 function resetAll() {
-  if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('idle');
-  state.active = [];
-  state.completed = [];
+  if (!confirm("確定要刪除 APP 全部資料嗎？\n包含未送達訂單、夾疊單、完成紀錄、截圖快取、統計與所有設定，且無法復原。\n已匯出的 ZIP 備份檔不會刪除。")) return;
+
+  cancelNativeOcrSession();
+  if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus("idle");
+  state = {
+    active: [],
+    completed: [],
+    lawSettlementPayments: {},
+    settings: { hourlyRate: 245, floorPay: 45, kmRateTarget: 18, platform: "uber" },
+    deliveredOcrImageKeys: []
+  };
   selectedIds.clear();
-  saveState();
+  previewImageWriteCache.clear();
+  previewImageInFlight.clear();
+  lastNativeOverlaySignature = "";
+  lastOverlayDynamicJson = "";
+
+  const wipeVersion = Math.max(0, Number(nativeSnapshotVersion) || 0) + 1;
+  nativeSnapshotVersion = wipeVersion;
+  try { localStorage.clear(); } catch (_) {}
+  try {
+    if (window.indexedDB) indexedDB.deleteDatabase(PREVIEW_DB_NAME);
+  } catch (_) {}
+
+  if (window.AndroidBridge && typeof window.AndroidBridge.wipeAllAppData === "function") {
+    setStatus("正在清除所有本機資料…");
+    window.AndroidBridge.wipeAllAppData(wipeVersion);
+    return;
+  }
+
+  setStatus("已清除目前頁面資料；原生儲存區未連線");
   renderAll();
-  setStatus("已清除全部資料");
 }
 
 function openPage(name) {
@@ -4521,6 +4624,7 @@ function handleAction(el) {
   else if (act === "export-csv") exportCSV();
   else if (act === "clear-completed") clearCompleted();
   else if (act === "save-settings") saveSettings();
+  else if (act === "export-all-zip") exportAllZip();
   else if (act === "export-json") exportJSON();
   else if (act === "import-json") $("importInput").click();
   else if (act === "reset-all") resetAll();
