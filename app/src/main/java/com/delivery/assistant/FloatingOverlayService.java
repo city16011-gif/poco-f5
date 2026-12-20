@@ -136,6 +136,13 @@ public class FloatingOverlayService extends Service {
     private long latestSnapshotVersion = -1L;
     private long latestSnapshotSessionId = -1L;
 
+    private final Runnable screenshotHeartbeat = new Runnable() {
+        @Override public void run() {
+            MainActivity.requestScreenshotRescanIfStale();
+            handler.postDelayed(this, 45_000L);
+        }
+    };
+
     private static class TimerLabel {
         final TextView view;
         final long start;
@@ -402,6 +409,7 @@ public class FloatingOverlayService extends Service {
         startForegroundCompat();
         createOverlay();
         handler.postDelayed(timerTicker, 1000);
+        handler.postDelayed(screenshotHeartbeat, 45_000L);
     }
 
     @Override
@@ -1102,6 +1110,7 @@ public class FloatingOverlayService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(timerTicker);
+        handler.removeCallbacks(screenshotHeartbeat);
         if (runningInstance == this) runningInstance = null;
         MainActivity.setOverlayActive(false);
         if (root != null && windowManager != null) {
