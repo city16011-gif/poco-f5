@@ -219,6 +219,8 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         overlayHost = this;
         activityCreatedAtSec = System.currentTimeMillis() / 1000L;
+        // 同一輪連續截圖共用 OCR session；只有取消／送達流程才使 session 失效。
+        activeOcrSessionId.compareAndSet(0L, 1L);
         nativeOcr.warmup(ocrCallbackExecutor);
 
         webView = new WebView(this);
@@ -351,7 +353,8 @@ public class MainActivity extends AppCompatActivity {
         String[] selectionArgs = new String[]{String.valueOf(Math.max(0L, activityCreatedAtSec - 5L))};
         String sortOrder = MediaStore.Images.Media._ID + " DESC";
 
-        try (Cursor cursor = resolver.query(collection, projection, selection, selectionArgs, sortOrder)) {
+        Uri queryUri = changedUri != null && !collection.equals(changedUri) ? changedUri : collection;
+        try (Cursor cursor = resolver.query(queryUri, projection, selection, selectionArgs, sortOrder)) {
             if (cursor == null || !cursor.moveToFirst()) return;
             String id = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID));
             String name = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME));
@@ -366,8 +369,8 @@ public class MainActivity extends AppCompatActivity {
             if (id == null || seenScreenshotIds.contains(id)) return;
             seenScreenshotIds.add(id);
 
-            // Start a new session only after identifying a new screenshot, not for every MediaStore notification.
-            long ocrSessionId = beginOcrSession();
+            // 同一輪中的每張新截圖沿用 session，避免後拍截圖讓前一張辨識結果失效。
+            long ocrSessionId = generation;
             Uri imageUri = Uri.withAppendedPath(collection, id);
             String dataUrl = uriToDataUrl(resolver, imageUri);
             if (dataUrl != null && ocrSessionId == activeOcrSessionId.get()) {
