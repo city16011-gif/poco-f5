@@ -1656,43 +1656,50 @@ function getStackMultiplier(orderCount, config = STATUTORY_CONFIG) {
 }
 
 function calcOrderStatutory({
-  baseFare, estMinutes, actualSeconds = null, rawText = "",
-  orderCount = null, customMultiplier = null, config = STATUTORY_CONFIG
+  baseFare,
+  actualSeconds = null,
+  rawText = "",
+  orderCount = null,
+  customMultiplier = null,
+  config = STATUTORY_CONFIG
 }) {
-  const fare = Math.max(0, Number(baseFare) || 0);
-  const estMin = Math.max(0, Number(estMinutes) || 0);
+  const fare = Number(baseFare);
+  const hasValidFare = Number.isFinite(fare) && fare > 0;
   const count = resolveOrderCount(rawText, orderCount);
-  const multiplier = typeof customMultiplier === "number"
-    ? customMultiplier : getStackMultiplier(count, config);
-  const compute = mins => {
-    const recMin = mins * multiplier;
-    const guaranteed = (recMin / 60) * config.hourlyRate;
+  const multiplier = typeof customMultiplier === "number" && Number.isFinite(customMultiplier)
+    ? customMultiplier
+    : getStackMultiplier(count, config);
+  const hasActual = typeof actualSeconds === "number"
+    && Number.isFinite(actualSeconds)
+    && actualSeconds > 0;
+  let actual = null;
+  if (hasActual && hasValidFare) {
+    const minutes = actualSeconds / 60;
+    const recognizedMinutes = minutes * multiplier;
+    const guaranteed = recognizedMinutes / 60 * config.hourlyRate;
     const diff = Math.max(0, guaranteed - fare);
-    return {
-      recognizedMinutes: Number(recMin.toFixed(1)),
+    actual = {
+      minutes: Number(minutes.toFixed(2)),
+      recognizedMinutes: Number(recognizedMinutes.toFixed(1)),
       guaranteed: Number(guaranteed.toFixed(1)),
       diff: Number(diff.toFixed(1)),
       finalPayout: Number((fare + diff).toFixed(1))
     };
-  };
-  return {
-    orderCount: count, isStacked: count > 1, multiplier,
-    estimated: compute(estMin),
-    actual: typeof actualSeconds === "number" ? compute(actualSeconds / 60) : null
-  };
+  }
+  return { orderCount: count, isStacked: count > 1, multiplier, actual };
 }
 
-// 舊畫面函式統一轉接新算法，所有顯示端共用同一結果。
 function calcLawDiffBySec(amount, sec, minutes = 0, rawText = "", orderCount = 1) {
   const result = calcOrderStatutory({
-    baseFare: amount, estMinutes: minutes, actualSeconds: sec,
-    rawText, orderCount
+    baseFare: amount, actualSeconds: sec, rawText, orderCount
   });
-  const estimated = result.estimated;
   return {
-    refAmt: estimated.guaranteed, diff: estimated.diff, reached: true,
-    lawMins: estimated.recognizedMinutes, estimated,
-    actual: result.actual, multiplier: result.multiplier, orderCount: result.orderCount
+    refAmt: result.actual?.guaranteed ?? 0,
+    diff: result.actual?.diff ?? null,
+    reached: Boolean(result.actual),
+    actual: result.actual,
+    multiplier: result.multiplier,
+    orderCount: result.orderCount
   };
 }
 
@@ -1706,24 +1713,38 @@ function formatLawDiffInfo(info) {
   return formatDiffText(Number(info?.diff || 0));
 }
 
-function calcStackLawInfo(stackObj, now = Date.now()) {
+function calcStackLawInfo(stackObj) {
   const items = Array.isArray(stackObj?.items) ? stackObj.items : [];
-  const pendingCount = items.filter(i => !i.delivered).length;
+  const pendingCount = items.filter(item => !item.delivered).length;
   const totalAmount = items.reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0);
-  const totalMinutes = items.reduce((max, item) => Math.max(max, Number(item.minutes || 0)), 0);
-  const elapsedSec = secDiff(stackObj?.start || Math.min(...items.map(i => Number(i.start || now))), now);
+  if (!items.length || pendingCount > 0) {
+    return {
+      refAmt: 0, diff: null, reached: false, actual: null,
+      pendingCount, totalAmount, orderCount: items.length
+    };
+  }
+  const records = state.completed.filter(record =>
+    items.some(item => item.id === record.id)
+  );
+  const lastFinishedAt = Math.max(...records.map(record => Number(record.finishedAt || 0)));
+  const startTime = Number(stackObj.start || Math.min(...items.map(item => Number(item.start || lastFinishedAt))));
+  const elapsedSec = lastFinishedAt > startTime ? (lastFinishedAt - startTime) / 1000 : 0;
   const result = calcOrderStatutory({
-    baseFare: totalAmount, estMinutes: totalMinutes, actualSeconds: elapsedSec,
-    rawText: items.map(i => i.rawText || "").join(" "),
+    baseFare: totalAmount,
+    actualSeconds: elapsedSec,
+    rawText: items.map(item => item.rawText || "").join(" "),
     orderCount: items.length
   });
-  const estimated = result.estimated;
-  const actual = result.actual || estimated;
   return {
-    refAmt: estimated.guaranteed, diff: estimated.diff, reached: true,
-    lawMins: estimated.recognizedMinutes, estimated, actual,
-    multiplier: result.multiplier, orderCount: result.orderCount,
-    pendingCount, elapsedSec, totalAmount, totalMinutes
+    refAmt: result.actual?.guaranteed ?? 0,
+    diff: result.actual?.diff ?? null,
+    reached: Boolean(result.actual),
+    actual: result.actual,
+    multiplier: result.multiplier,
+    orderCount: result.orderCount,
+    pendingCount: 0,
+    elapsedSec,
+    totalAmount
   };
 }
 
@@ -1732,23 +1753,22 @@ function finalizeStackLawRecords(stackObj, now = Date.now()) {
   const ids = new Set(stackObj.items.map(item => item.id));
   const records = state.completed.filter(record => ids.has(record.id));
   if (!records.length) return;
-  const info = calcStackLawInfo(stackObj, now);
+  const info = calcStackLawInfo(stackObj);
   records.forEach(record => {
     record.stackGroupId = stackObj.id;
     record.lawRefAmt = 0;
     record.lawDiff = 0;
-    record.lawCalculated = info.reached;
+    record.lawCalculated = false;
+    record.statutoryActualDiff = null;
   });
   const finalRecord = records.reduce((latest, record) =>
     !latest || Number(record.finishedAt || 0) > Number(latest.finishedAt || 0) ? record : latest, null);
-  if (finalRecord) {
+  if (finalRecord && info.actual) {
     finalRecord.lawRefAmt = info.actual.guaranteed;
     finalRecord.lawDiff = info.actual.diff;
-    finalRecord.lawCalculated = info.reached;
-    finalRecord.statutoryEstimatedDiff = info.estimated.diff;
+    finalRecord.lawCalculated = true;
     finalRecord.statutoryActualDiff = info.actual.diff;
     finalRecord.stackOrderCount = info.orderCount;
-    finalRecord.stackEstimatedMinutes = info.totalMinutes;
     finalRecord.stackElapsedSec = info.elapsedSec;
   }
 }
@@ -1780,17 +1800,17 @@ function getStackOrderTagHtml(stackObj) {
   return parts.join(" ");
 }
 
-function stackLawDiffBadge(stackObj, idAttr = "", now = Date.now()) {
-  const info = calcStackLawInfo(stackObj, now);
-  const formatted = formatLawDiffInfo(info);
-  const cls = !info.reached || info.pendingCount === 0 || info.diff <= 0 ? "" : "warn";
+function stackLawDiffBadge(stackObj, idAttr = "") {
+  const info = calcStackLawInfo(stackObj);
+  const formatted = info.reached ? formatDiffText(info.diff) : "—";
+  const cls = !info.reached || info.diff <= 0 ? "" : "warn";
   const idPart = idAttr ? ` id="${idAttr}"` : "";
   return `<span class="badge law-diff-badge ${cls}"${idPart}>專法差額 ${formatted}</span>`;
 }
 
 function lawDiffBySecBadge(amount, sec, minutes = 0, idAttr = "") {
   const info = calcLawDiffBySec(amount, sec, minutes);
-  const formatted = formatLawDiffInfo(info);
+  const formatted = info.reached ? formatDiffText(info.diff) : "—";
   const cls = !info.reached || info.diff <= 0 ? "" : "warn";
   const idPart = idAttr ? ` id="${idAttr}"` : "";
   return `<span class="badge law-diff-badge ${cls}"${idPart}>專法差額 ${formatted}</span>`;
@@ -3208,14 +3228,16 @@ function recordDone(item, now, kind, stackGroupId = null) {
   const seq = getNextCompletedSeq();
   const bonusNum = Number(item.bonus);
   const validBonus = Number.isFinite(bonusNum) && bonusNum > 0 ? bonusNum : null;
-  const statutory = calcOrderStatutory({
-    baseFare: item.amount, estMinutes: item.minutes, actualSeconds: dur,
-    rawText: item.rawText || "", orderCount: 1
+  const statutory = stackGroupId ? null : calcOrderStatutory({
+    baseFare: item.amount,
+    actualSeconds: dur,
+    rawText: item.rawText || "",
+    orderCount: 1
   });
   const lawInfo = {
-    refAmt: statutory.actual.guaranteed,
-    diff: statutory.actual.diff,
-    reached: true
+    refAmt: statutory?.actual?.guaranteed ?? 0,
+    diff: statutory?.actual?.diff ?? 0,
+    reached: Boolean(statutory?.actual)
   };
   state.completed.unshift({
     seq,
@@ -3240,8 +3262,7 @@ function recordDone(item, now, kind, stackGroupId = null) {
     hourlyRateAtCompletion: Number(state.settings.hourlyRate) || 245,
     floorPayAtCompletion: Number(state.settings.floorPay) || 45,
     stackGroupId,
-    statutoryEstimatedDiff: statutory.estimated.diff,
-    statutoryActualDiff: statutory.actual.diff,
+    statutoryActualDiff: stackGroupId ? null : (statutory?.actual?.diff ?? null),
     lawRefAmt: stackGroupId ? 0 : lawInfo.refAmt,
     lawDiff: stackGroupId ? 0 : lawInfo.diff,
     lawCalculated: stackGroupId ? false : lawInfo.reached,
@@ -4708,7 +4729,7 @@ function syncNativeOverlay(force = false) {
         minutes: Number(x.minutes || 0), bonus: Number(x.bonus || 0),
         hasBonusKeyword: Boolean(x.hasBonusKeyword), cash: Number(x.cash || 0),
         hasCashKeyword: Boolean(x.hasCashKeyword),
-        lawDiff: formatDiffText(Number((x.statutoryEstimatedDiff ?? law.estimated?.diff ?? law.diff) || 0)),
+        lawDiff: law.reached ? formatDiffText(Number(law.diff || 0)) : "—",
         lawCalculated: Boolean(law.reached)
       };
     }
@@ -4722,14 +4743,14 @@ function syncNativeOverlay(force = false) {
     grossAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.amount || 0)), 0);
     cashAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.cash || 0)), 0);
 
-    const law = pending.length ? calcStackLawInfo(x, now) : { diff: 0, reached: true };
+    const law = pending.length ? calcStackLawInfo(x) : { diff: null, reached: false };
     lawDiffTotal += Math.max(0, Number(law.diff || 0));
 
     return {
       type: "stack", id: String(x.id), pending: pending.length,
       amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
       km: pending.reduce((sum, i) => sum + Number(i.km || 0), 0).toFixed(1),
-      start: Number(x.start || now), lawDiff: formatDiffText(Number((law.estimated?.diff ?? law.diff) || 0)), lawCalculated: Boolean(law.reached),
+      start: Number(x.start || now), lawDiff: law.reached ? formatDiffText(Number(law.diff || 0)) : "—", lawCalculated: Boolean(law.reached),
       cash: Number(pending.reduce((sum, i) => sum + Number(i.cash || 0), 0)),
       hasCashKeyword: pending.some(i => Boolean(i.hasCashKeyword)),
       items: pending.map(sub => {
@@ -4805,14 +4826,14 @@ function syncNativeOverlayDynamic() {
       lawDiffTotal += Math.max(0, Number(law.diff || 0));
       return {
         key: "single:" + String(x.id),
-        value: formatDiffText(Number((x.type === "single" ? (x.statutoryEstimatedDiff ?? law.estimated?.diff ?? law.diff) : (law.estimated?.diff ?? law.diff)) || 0)),
+        value: law.reached ? formatDiffText(Number(law.diff || 0)) : "—",
         calculated: Boolean(law.reached)
       };
     }
 
     const items = Array.isArray(x.items) ? x.items : [];
     const hasPending = items.some(i => !i.delivered);
-    const law = hasPending ? calcStackLawInfo(x, now) : { diff: 0, reached: true };
+    const law = hasPending ? calcStackLawInfo(x) : { diff: null, reached: false };
     lawDiffTotal += Math.max(0, Number(law.diff || 0));
     return {
       key: "stack:" + String(x.id),
@@ -4872,10 +4893,9 @@ function renderAll() {
 
 function refreshLawDiffEl(refElId, diffElId, amount, sec, minutes = 0, rawText = "") {
   const info = calcLawDiffBySec(amount, sec, minutes, rawText, 1);
-  const refEl = $(refElId);
   const diffEl = $(diffElId);
   if (diffEl) {
-    const formatted = formatLawDiffInfo(info);
+    const formatted = info.reached ? formatDiffText(info.diff) : "—";
     diffEl.textContent = `專法差額 ${formatted}`;
     const cls = !info.reached || info.diff <= 0 ? "" : "warn";
     diffEl.className = `badge law-diff-badge ${cls}`;
