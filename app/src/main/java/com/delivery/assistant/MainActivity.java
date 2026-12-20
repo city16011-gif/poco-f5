@@ -332,11 +332,24 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void registerScreenshotObserverIfPermitted() {
-        if (screenshotObserver != null || !hasImageReadPermission()) return;
+        if (!hasImageReadPermission()) return;
+
+        if (screenshotObserver != null) {
+            try {
+                getContentResolver().unregisterContentObserver(screenshotObserver);
+            } catch (Exception ignored) {
+            }
+            screenshotObserver = null;
+        }
+
         seedExistingScreenshotIds();
         screenshotObserver = new ContentObserver(mainHandler) {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
+                android.util.Log.d(
+                        "OCR_OBS",
+                        "onChange uri=" + uri + " host=" + (overlayHost != null)
+                );
                 super.onChange(selfChange, uri);
                 lastScreenshotObserverCallbackMs = System.currentTimeMillis();
                 long generation = activeOcrSessionId.get();
@@ -633,7 +646,6 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        screenshotObserverRegistered = false;
         if (screenshotObserver != null) {
             try {
                 getContentResolver().unregisterContentObserver(screenshotObserver);
@@ -641,6 +653,7 @@ public class MainActivity extends AppCompatActivity {
             }
             screenshotObserver = null;
         }
+        screenshotObserverRegistered = false;
         ioExecutor.shutdownNow();
         nativeOcr.close();
         webPageReady = false;
