@@ -4893,17 +4893,15 @@ window.handleNativeOverlayAction = function(action, id, stackId, subId) {
 };
 
 // 新訂單成立時先通知原生懸浮球；避免等待主畫面 renderAll() 完成。
-let nativeOverlayPushedBeforeRender = false;
 function notifyNativeOverlayImmediately(force = false) {
-  // 夾疊單新增子單時可強制送出完整快照，不受上一筆簽章去重影響。
+  // 夾疊單新增子單時可強制送出完整快照；同步失敗時由後續 render 再補送。
   syncNativeOverlay(force);
-  nativeOverlayPushedBeforeRender = true;
 }
 
 function renderFloatPreview() {
-  // 不再建立或讀取網頁懸浮卡片；僅保留原生懸浮球所需的資料同步。
-  if (nativeOverlayPushedBeforeRender) nativeOverlayPushedBeforeRender = false;
-  else syncNativeOverlay();
+  // 每次主畫面更新都檢查原生懸浮球同步；由 syncNativeOverlay 的簽章去重避免重複傳送。
+  // 若先前立即推送失敗，這裡仍保留補送機會。
+  syncNativeOverlay();
 }
 
 function renderAll() {
