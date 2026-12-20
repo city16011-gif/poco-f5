@@ -1634,51 +1634,86 @@ function roundLawMinutes(sec) {
 
 const STATUTORY_CONFIG = {
   hourlyRate: 245,
-  histRatio: 1.1791,
-  histSubsidyPerServiceHr: 38.01,
-  multipliers: { single: 1.0, double: 1.35, triple: 1.70, extraPerAdd: 0.35 }
+  multipliers: {
+    single: 1.0,       // 獨立單
+    double: 1.35,      // 1單+1夾
+    triple: 1.70,      // 1單+2夾
+    extraPerAdd: 0.35  // 超過 3 單遞增
+  }
 };
 
 function resolveOrderCount(rawText = "", explicitCount = null) {
   if (typeof explicitCount === "number" && explicitCount >= 1) return explicitCount;
-  const plusMatches = (String(rawText).match(/\+/g) || []).length;
-  if (plusMatches >= 2) return 3;
-  if (plusMatches === 1) return 2;
+  const plusCount = (String(rawText).match(/\\+/g) || []).length;
+  if (plusCount >= 2) return 3;
+  if (plusCount === 1) return 2;
   return 1;
 }
 
 function getStackMultiplier(orderCount, config = STATUTORY_CONFIG) {
-  const count = Math.max(1, Number(orderCount) || 1);
-  if (count === 1) return config.multipliers.single;
-  if (count === 2) return config.multipliers.double;
-  if (count === 3) return config.multipliers.triple;
-  return config.multipliers.triple + (count - 3) * config.multipliers.extraPerAdd;
+  const n = Math.max(1, Number(orderCount) || 1);
+  if (n === 1) return config.multipliers.single;
+  if (n === 2) return config.multipliers.double;
+  if (n === 3) return config.multipliers.triple;
+  return config.multipliers.triple + (n - 3) * config.multipliers.extraPerAdd;
 }
 
 function calcOrderStatutory({
-  baseFare, estMinutes, actualSeconds = null, rawText = "",
-  orderCount = null, customMultiplier = null, config = STATUTORY_CONFIG
+  baseFare,
+  estMinutes,
+  actualSeconds = null,
+  rawText = "",
+  orderCount = null,
+  customMultiplier = null,
+  config = STATUTORY_CONFIG
 }) {
-  const fare = Math.max(0, Number(baseFare) || 0);
-  const estMin = Math.max(0, Number(estMinutes) || 0);
+  const fare = Number(baseFare);
+  const estMin = Number(estMinutes);
+  const hasValidFare = Number.isFinite(fare) && fare > 0;
+  const hasValidEstMin = Number.isFinite(estMin) && estMin > 0;
+  const missingData = !hasValidFare || !hasValidEstMin;
+
+  const safeFare = hasValidFare ? fare : 0;
+  const safeEstMin = hasValidEstMin ? estMin : 0;
+
   const count = resolveOrderCount(rawText, orderCount);
-  const multiplier = typeof customMultiplier === "number"
-    ? customMultiplier : getStackMultiplier(count, config);
-  const compute = mins => {
-    const recMin = mins * multiplier;
-    const guaranteed = (recMin / 60) * config.hourlyRate;
-    const diff = Math.max(0, guaranteed - fare);
+  const multiplier = typeof customMultiplier === "number" && Number.isFinite(customMultiplier)
+    ? customMultiplier
+    : getStackMultiplier(count, config);
+
+  const runSide = (mins, isActual = false) => {
+    const validMins = Number.isFinite(mins) && mins > 0 ? mins : 0;
+    const recognizedMinutes = validMins * multiplier;
+    const guaranteed = (recognizedMinutes / 60) * config.hourlyRate;
+    const diff = missingData ? 0 : Math.max(0, guaranteed - safeFare);
+    const alreadyCovered = !missingData && safeFare >= guaranteed && diff === 0;
+    const status = missingData
+      ? "missing"
+      : (diff > 0 ? "diff" : "covered");
+
     return {
-      recognizedMinutes: Number(recMin.toFixed(1)),
+      minutes: Number(validMins.toFixed(2)),
+      recognizedMinutes: Number(recognizedMinutes.toFixed(1)),
       guaranteed: Number(guaranteed.toFixed(1)),
       diff: Number(diff.toFixed(1)),
-      finalPayout: Number((fare + diff).toFixed(1))
+      finalPayout: Number((safeFare + diff).toFixed(1)),
+      alreadyCovered,
+      status,
+      label: isActual
+        ? (status === "missing" ? "缺資料" : status === "diff" ? `實差 +${diff.toFixed(1)}` : "實測已含保底")
+        : (status === "missing" ? "缺資料" : status === "diff" ? `預差 +${diff.toFixed(1)}` : "已含保底")
     };
   };
+
+  const hasActual = typeof actualSeconds === "number" && Number.isFinite(actualSeconds) && actualSeconds > 0;
+
   return {
-    orderCount: count, isStacked: count > 1, multiplier,
-    estimated: compute(estMin),
-    actual: typeof actualSeconds === "number" ? compute(actualSeconds / 60) : null
+    orderCount: count,
+    isStacked: count > 1,
+    multiplier,
+    missingData,
+    estimated: runSide(safeEstMin, false),
+    actual: hasActual ? runSide(actualSeconds / 60, true) : null
   };
 }
 
