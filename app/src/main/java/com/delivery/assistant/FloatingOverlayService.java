@@ -88,6 +88,7 @@ public class FloatingOverlayService extends Service {
     private ScrollView scroll;
     private TextView title;
     private TextView count;
+    private TextView ballLawDiff;
     private LinearLayout panelHeader;
     private TextView panelStackBadge;
     private boolean expanded = false;
@@ -188,9 +189,12 @@ public class FloatingOverlayService extends Service {
     }
 
     private void applyDynamicPayload(String raw) {
-        if (appVisible || !expanded) return;
+        if (appVisible) return;
         try {
             JSONObject data = new JSONObject(raw == null ? "{}" : raw);
+            updateBallLawDiff(data.optDouble("lawDiffTotal", 0));
+
+            if (!expanded) return;
             JSONArray updates = data.optJSONArray("lawDiffs");
             if (updates == null) return;
             for (int i = 0; i < updates.length(); i++) {
@@ -306,6 +310,7 @@ public class FloatingOverlayService extends Service {
         if (!countStr.contentEquals(count.getText())) {
             count.setText(countStr);
         }
+        updateBallLawDiff(data.optDouble("lawDiff", 0));
         if (!expanded && root.getVisibility() != View.VISIBLE) {
             root.setVisibility(View.VISIBLE);
         }
@@ -314,6 +319,33 @@ public class FloatingOverlayService extends Service {
         root.invalidate();
         root.requestLayout();
         root.postInvalidateOnAnimation();
+        syncWindowLayoutIfNeeded();
+    }
+
+    private void updateBallLawDiff(double total) {
+        if (ballLawDiff == null || header == null) return;
+        boolean visible = Double.isFinite(total) && total > 0;
+        int visibility = visible ? View.VISIBLE : View.GONE;
+        if (ballLawDiff.getVisibility() != visibility) {
+            ballLawDiff.setVisibility(visibility);
+        }
+        if (visible) {
+            String text = "+$" + String.format(Locale.getDefault(), "%.0f", total);
+            if (!text.contentEquals(ballLawDiff.getText())) {
+                ballLawDiff.setText(text);
+            }
+        }
+        ViewGroup.LayoutParams params = header.getLayoutParams();
+        if (params != null) {
+            int desiredHeight = dp(visible ? 82 : 64);
+            if (params.height != desiredHeight) {
+                params.height = desiredHeight;
+                header.setLayoutParams(params);
+            }
+        }
+        header.invalidate();
+        root.invalidate();
+        root.requestLayout();
         syncWindowLayoutIfNeeded();
     }
 
@@ -448,6 +480,14 @@ public class FloatingOverlayService extends Service {
         count.setTextSize(14);
         count.setTypeface(null, Typeface.BOLD);
         header.addView(count, new LinearLayout.LayoutParams(-1, -2));
+
+        ballLawDiff = new TextView(this);
+        ballLawDiff.setGravity(Gravity.CENTER);
+        ballLawDiff.setTextColor(Color.rgb(253, 224, 71));
+        ballLawDiff.setTextSize(13);
+        ballLawDiff.setTypeface(null, Typeface.BOLD);
+        ballLawDiff.setVisibility(View.GONE);
+        header.addView(ballLawDiff, new LinearLayout.LayoutParams(-1, -2));
         root.addView(header, new LinearLayout.LayoutParams(-2, dp(64)));
 
         panelHeader = new LinearLayout(this);
