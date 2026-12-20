@@ -68,7 +68,7 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final NativeOcr nativeOcr = new NativeOcr();
     private final Executor ocrCallbackExecutor = command -> mainHandler.post(command);
-    private final AtomicLong activeOcrSessionId = new AtomicLong(0L);
+    private static final AtomicLong activeOcrSessionId = new AtomicLong(0L);
     private long activityCreatedAtSec = 0L;
 
     private static final int REQUEST_OVERLAY_PERMISSION = 5502;
@@ -255,11 +255,13 @@ public class MainActivity extends AppCompatActivity {
                 webPageReady = true;
                 registerScreenshotObserverIfPermitted();
                 long minOverlayVersion = minimumOverlaySnapshotVersion;
-                String syncScript = minOverlayVersion > 0
-                        ? "try{nativeSnapshotVersion=Math.max(Number(nativeSnapshotVersion)||0," + minOverlayVersion + ");"
-                          + "localStorage.setItem('deliveryAssistantOverlaySnapshotVersion',String(nativeSnapshotVersion));}catch(e){};"
-                          + "if (window.syncNativeOverlay) window.syncNativeOverlay();"
-                        : "if (window.syncNativeOverlay) window.syncNativeOverlay();";
+                String syncScript = "try{"
+                        + "if(window.AndroidBridge&&typeof window.AndroidBridge.beginOcrSession==='function'){"
+                        + "activeOcrSessionId=Number(window.AndroidBridge.beginOcrSession())||activeOcrSessionId;}"
+                        + "nativeSnapshotVersion=Math.max(Number(nativeSnapshotVersion)||0," + minOverlayVersion + ");"
+                        + "localStorage.setItem('deliveryAssistantOverlaySnapshotVersion',String(nativeSnapshotVersion));"
+                        + "}catch(e){};"
+                        + "if (window.syncNativeOverlay) window.syncNativeOverlay(true);";
                 view.evaluateJavascript(syncScript, null);
                 flushPendingOverlayActions();
             }
