@@ -39,6 +39,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -408,12 +410,23 @@ public class MainActivity extends AppCompatActivity {
         }
         if (bitmap == null) return;
         final Bitmap source = bitmap;
+        // ioExecutor 逐張等待 OCR 完成，確保連續截圖依拍攝順序送入 WebView。
+        CountDownLatch completed = new CountDownLatch(1);
         nativeOcr.recognize(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
-            if (!source.isRecycled()) source.recycle();
-            if (generation != activeOcrSessionId.get()) return;
-            if (rawText == null || rawText.trim().isEmpty()) return;
-            deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl);
+            try {
+                if (!source.isRecycled()) source.recycle();
+                if (generation != activeOcrSessionId.get()) return;
+                if (rawText == null || rawText.trim().isEmpty()) return;
+                deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl);
+            } finally {
+                completed.countDown();
+            }
         });
+        try {
+            completed.await(60, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation, String croppedDataUrl) {
