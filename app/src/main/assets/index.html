@@ -4700,7 +4700,7 @@ function syncNativeOverlayDynamic() {
 
     const items = Array.isArray(x.items) ? x.items : [];
     const hasPending = items.some(i => !i.delivered);
-    const law = hasPending ? calcStackLawInfo(x, now) : { diff: 0 };
+    const law = hasPending ? calcStackLawInfo(x, now) : { diff: 0, reached: true };
     lawDiffTotal += Math.max(0, Number(law.diff || 0));
     return {
       key: "stack:" + String(x.id),
