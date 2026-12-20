@@ -4571,7 +4571,7 @@ window.setNativeOverlayActive = function(active) {
 
 let lastNativeOverlaySignature = "";
 
-function syncNativeOverlay() {
+function syncNativeOverlay(force = false) {
   if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlay !== "function") return;
   const now = Date.now();
   const activeList = Array.isArray(state.active) ? state.active : [];
@@ -4658,8 +4658,7 @@ function syncNativeOverlay() {
 
   // 讓每秒跳動的 lawDiff 文字仍可更新，但避免完全重複的快照灌爆橋接
   const signature = JSON.stringify(payloadBody);
-  if (signature === lastNativeOverlaySignature) return;
-  lastNativeOverlaySignature = signature;
+  if (!force && signature === lastNativeOverlaySignature) return;
 
   try {
     nativeSnapshotVersion += 1;
@@ -4667,6 +4666,8 @@ function syncNativeOverlay() {
       version: nativeSnapshotVersion,
       ...payloadBody
     }));
+    // 只有原生橋接成功接收後才記錄簽章；失敗時保留下次重送機會。
+    lastNativeOverlaySignature = signature;
     queueMicrotask(() => {
       try {
         localStorage.setItem("deliveryAssistantOverlaySnapshotVersion", String(nativeSnapshotVersion));
@@ -4737,7 +4738,8 @@ window.handleNativeOverlayAction = function(action, id, stackId, subId) {
 // 新訂單成立時先通知原生懸浮球；避免等待主畫面 renderAll() 完成。
 let nativeOverlayPushedBeforeRender = false;
 function notifyNativeOverlayImmediately() {
-  syncNativeOverlay();
+  // 新增或轉換夾疊單時強制送出完整快照，不受上一筆簽章去重影響。
+  syncNativeOverlay(true);
   nativeOverlayPushedBeforeRender = true;
 }
 
