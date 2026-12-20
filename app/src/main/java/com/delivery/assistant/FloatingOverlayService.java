@@ -336,15 +336,18 @@ public class FloatingOverlayService extends Service {
 
     private void updateBallLawDiff(double total) {
         if (ballLawDiff == null || header == null) return;
+        boolean changed = false;
         boolean visible = Double.isFinite(total) && total > 0;
         int visibility = visible ? View.VISIBLE : View.GONE;
         if (ballLawDiff.getVisibility() != visibility) {
             ballLawDiff.setVisibility(visibility);
+            changed = true;
         }
         if (visible) {
             String text = "專+$" + String.format(Locale.getDefault(), "%.0f", total);
             if (!text.contentEquals(ballLawDiff.getText())) {
                 ballLawDiff.setText(text);
+                changed = true;
             }
         }
         ViewGroup.LayoutParams params = header.getLayoutParams();
@@ -353,12 +356,15 @@ public class FloatingOverlayService extends Service {
             if (params.height != desiredHeight) {
                 params.height = desiredHeight;
                 header.setLayoutParams(params);
+                changed = true;
             }
         }
-        header.invalidate();
-        root.invalidate();
-        root.requestLayout();
-        syncWindowLayoutIfNeeded();
+        if (changed) {
+            header.invalidate();
+            root.invalidate();
+            root.requestLayout();
+            syncWindowLayoutIfNeeded();
+        }
     }
 
     public static String buildRenderSignature(int count, boolean stacked,
