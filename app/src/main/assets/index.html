@@ -2990,12 +2990,11 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
     start: Date.now(),
     pickedAt: null
   });
-  // 訂單資料一成立就先推送原生懸浮球，不等儲存與主畫面重繪。
-  // 獨立單成立時強制立即推送完整快照；原生端優先更新執行中的服務，否則啟動服務。
-  notifyNativeOverlayImmediately(true);
+  // 先保存唯一訂單狀態，再立即推送完整快照給原生懸浮球。
   lastNativeOcrCropDataUrl = null;
   lastCurrentOcrImageKey = "";
   saveState();
+  notifyNativeOverlayImmediately(true);
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
   const minNote = autoMins != null ? ` / ${autoMins} 分` : "";
@@ -3073,11 +3072,11 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
       return;
     }
   }
-  // 夾疊子單加入後強制立即推送完整資料到原生懸浮球。
-  notifyNativeOverlayImmediately(true);
+  // 夾疊子單加入後先保存唯一訂單狀態，再強制推送完整資料到原生懸浮球。
   lastNativeOcrCropDataUrl = null;
   lastCurrentOcrImageKey = "";
   saveState();
+  notifyNativeOverlayImmediately(true);
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
   setStatus(`已加入夾疊單：${amount} / ${(km != null && km > 0) ? km + " km" : "公里待補填"}${cashVal > 0 ? ` / 收現 ${cashVal}` : ""}${addrNote}`);
