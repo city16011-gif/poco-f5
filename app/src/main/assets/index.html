@@ -4746,7 +4746,7 @@ function syncNativeOverlay(force = false) {
         bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
         cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
         fromPlus: Boolean(sub.fromPlus),
-        lawDiff: formatDiffText(calcOrderDiffSec(sub.amount, secDiff(sub.start, now), sub.multiplier || 1)),
+        lawDiff: "$0",
         ocrCropDataUrl: String(sub.ocrCropDataUrl || "")
         };
       })
