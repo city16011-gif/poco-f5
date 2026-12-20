@@ -19,6 +19,8 @@ import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.CookieManager;
+import android.webkit.WebStorage;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -43,6 +45,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class MainActivity extends AppCompatActivity {
 
     private static volatile MainActivity overlayHost;
+    private static volatile long minimumOverlaySnapshotVersion = 0L;
     private static final Object overlayActionLock = new Object();
     private static final ArrayDeque<OverlayAction> pendingOverlayActions = new ArrayDeque<>();
     private volatile boolean webPageReady = false;
@@ -251,7 +254,12 @@ public class MainActivity extends AppCompatActivity {
                 super.onPageFinished(view, url);
                 webPageReady = true;
                 registerScreenshotObserverIfPermitted();
-                view.evaluateJavascript("if (window.syncNativeOverlay) window.syncNativeOverlay();", null);
+                long minOverlayVersion = minimumOverlaySnapshotVersion;
+                String syncScript = minOverlayVersion > 0
+                        ? "try{localStorage.setItem('deliveryAssistantOverlaySnapshotVersion','" + minOverlayVersion + "');}catch(e){};"
+                          + "if (window.syncNativeOverlay) window.syncNativeOverlay();"
+                        : "if (window.syncNativeOverlay) window.syncNativeOverlay();";
+                view.evaluateJavascript(syncScript, null);
                 flushPendingOverlayActions();
             }
         });
@@ -524,6 +532,64 @@ public class MainActivity extends AppCompatActivity {
                 }
                 return "儲存失敗：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             }
+        }
+
+        @JavascriptInterface
+        public void exportAllAppData() {
+            ioExecutor.execute(() -> {
+                String result = StorageBackupManager.exportAllAppData(MainActivity.this);
+                mainHandler.post(() -> {
+                    if (webView == null) return;
+                    String safeResult = org.json.JSONObject.quote(result == null ? "儲存失敗：沒有取得結果" : result);
+                    webView.evaluateJavascript(
+                            "if (window.onNativeBackupResult) window.onNativeBackupResult(" + safeResult + ");",
+                            null
+                    );
+                });
+            });
+        }
+
+        @JavascriptInterface
+        public void wipeAllAppData(long requestedSnapshotVersion) {
+            long sessionId = MainActivity.this.cancelOcrSession();
+            long snapshotVersion = Math.max(1L, requestedSnapshotVersion);
+            minimumOverlaySnapshotVersion = Math.max(minimumOverlaySnapshotVersion, snapshotVersion);
+
+            try {
+                org.json.JSONObject empty = new org.json.JSONObject();
+                empty.put("version", snapshotVersion);
+                empty.put("sessionId", sessionId);
+                empty.put("count", 0);
+                empty.put("hasStack", false);
+                empty.put("hasCash", false);
+                empty.put("grossAmount", 0);
+                empty.put("cashDiff", 0);
+                empty.put("lawDiff", 0);
+                empty.put("kmRateTarget", 18);
+                empty.put("orders", new org.json.JSONArray());
+                FloatingOverlayService.updateIfRunning(empty.toString());
+            } catch (Exception ignored) {
+            }
+
+            mainHandler.post(() -> {
+                if (webView != null) {
+                    webView.stopLoading();
+                    webView.clearCache(true);
+                    webView.clearHistory();
+                }
+                WebStorage.getInstance().deleteAllData();
+                CookieManager.getInstance().removeAllCookies(null);
+
+                ioExecutor.execute(() -> {
+                    boolean cleared = StorageBackupManager.wipeAllAppData(MainActivity.this);
+                    mainHandler.post(() -> {
+                        Toast.makeText(MainActivity.this,
+                                cleared ? "已清除全部 APP 本機資料" : "部分資料未能清除，請重新開啟 APP",
+                                Toast.LENGTH_LONG).show();
+                        recreate();
+                    });
+                });
+            });
         }
 
         @JavascriptInterface
