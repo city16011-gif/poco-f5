@@ -2017,6 +2017,16 @@ function parseAmount(text) {
 
 const EXT_BONUS_KEYWORD_RE = /(?:包含|已含|內含)?.*?(?:基本報酬加成|基本報酎加成|基本報醉加成|基本報酬|基本報酎|報酬加成|報酎加成|雨天加成|尖峰加成|時段加成|加碼|加成|補貼|獎勵)/i;
 
+function clampBonusDecimal(rawBonus) {
+  const bonus = Number(rawBonus);
+  if (!Number.isFinite(bonus) || bonus <= 0) return 0;
+  return Math.min(200, bonus);
+}
+
+function formatBonus00(bonus) {
+  return clampBonusDecimal(bonus).toFixed(2);
+}
+
 function normalizeBonusNumberToken(token) {
   let t = String(token || "").trim();
   if (!t) return null;
@@ -2028,13 +2038,13 @@ function normalizeBonusNumberToken(token) {
   }
   const num = Number(t);
   if (!Number.isFinite(num) || num <= 0) return null;
-  return Number(Math.min(200, num).toFixed(2));
+  return Number(formatBonus00(num));
 }
 
 function formatBonusDisplayText(bonus, hasBonusKw = false) {
-  const val = Number(bonus);
-  if (Number.isFinite(val) && val > 0) {
-    return `報酬含加成${val.toFixed(2)}`;
+  const val = clampBonusDecimal(bonus);
+  if (val > 0) {
+    return `報酬含加成${formatBonus00(val)}`;
   }
   if (hasBonusKw) {
     return "報酬含加成";
@@ -2952,6 +2962,7 @@ function readForm() {
 }
 
 function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "", bonus = null, hasCashKeyword = false, hasBonusKeyword = false) {
+  const bonusValue = bonus == null ? 0 : clampBonusDecimal(bonus);
   const autoMins = (minutes != null && Number(minutes) > 0) ? Number(minutes) : null;
   const cashVal = Number.isFinite(Number(cash)) && Number(cash) >= 0 ? Number(cash) : 0;
   const sAddr = String(shopAddr || "").trim();
@@ -2965,8 +2976,8 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
     id: orderId,
     type: "single",
     amount,
-    bonus: (bonus != null && Number(bonus) > 0) ? Number(bonus) : null,
-    hasBonusKeyword: Boolean(hasBonusKeyword || (bonus != null && Number(bonus) > 0)),
+    bonus: bonusValue > 0 ? bonusValue : null,
+    hasBonusKeyword: Boolean(hasBonusKeyword || bonusValue > 0),
     km,
     minutes: autoMins,
     cash: cashVal,
@@ -2980,7 +2991,8 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
     pickedAt: null
   });
   // 訂單資料一成立就先推送原生懸浮球，不等儲存與主畫面重繪。
-  notifyNativeOverlayImmediately();
+  // 獨立單成立時強制立即推送完整快照；原生端優先更新執行中的服務，否則啟動服務。
+  notifyNativeOverlayImmediately(true);
   lastNativeOcrCropDataUrl = null;
   lastCurrentOcrImageKey = "";
   saveState();
@@ -2993,6 +3005,7 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
 }
 
 function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "", fromPlus = false, bonus = null, hasCashKeyword = false, hasBonusKeyword = false) {
+  const bonusValue = bonus == null ? 0 : clampBonusDecimal(bonus);
   const now = Date.now();
   const cashVal = Number.isFinite(Number(cash)) && Number(cash) >= 0 ? Number(cash) : 0;
   const sAddr = String(shopAddr || "").trim();
@@ -3003,8 +3016,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
   const sub = {
     id: uid("sub"),
     amount,
-    bonus: (bonus != null && Number(bonus) > 0) ? Number(bonus) : null,
-    hasBonusKeyword: Boolean(hasBonusKeyword || (bonus != null && Number(bonus) > 0)),
+    bonus: bonusValue > 0 ? bonusValue : null,
+    hasBonusKeyword: Boolean(hasBonusKeyword || bonusValue > 0),
     km,
     minutes,
     cash: cashVal,
@@ -4737,7 +4750,7 @@ function syncNativeOverlay(force = false) {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
         ocrCropDataUrl: String(x.ocrCropDataUrl || ""),
         start: Number(x.start || now), picked: Boolean(x.pickedAt),
-        minutes: Number(x.minutes || 0), bonus: Number(x.bonus || 0),
+        minutes: Number(x.minutes || 0), bonus: clampBonusDecimal(x.bonus),
         hasBonusKeyword: Boolean(x.hasBonusKeyword), cash: Number(x.cash || 0),
         hasCashKeyword: Boolean(x.hasCashKeyword),
         lawDiff: formatLawDiffInfo(law),
@@ -4774,7 +4787,7 @@ function syncNativeOverlay(force = false) {
         id: String(sub.id), number: orderIndexMap.get(sub.id) || 1,
         amount: String(sub.amount), km: String(sub.km),
         start: Number(sub.start), picked: Boolean(sub.pickedAt),
-        bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
+        bonus: clampBonusDecimal(sub.bonus), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
         cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
         fromPlus: Boolean(sub.fromPlus),
         ocrCropDataUrl: String(sub.ocrCropDataUrl || "")
