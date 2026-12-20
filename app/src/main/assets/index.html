@@ -3228,7 +3228,8 @@ function recordDone(item, now, kind, stackGroupId = null) {
   const seq = getNextCompletedSeq();
   const bonusNum = Number(item.bonus);
   const validBonus = Number.isFinite(bonusNum) && bonusNum > 0 ? bonusNum : null;
-  const statutory = stackGroupId ? null : calcOrderStatutory({
+  // 每筆訂單送達時，立即依自己的實際秒數計算 actual.diff；夾疊單也不合併。
+  const statutory = calcOrderStatutory({
     baseFare: item.amount,
     actualSeconds: dur,
     rawText: item.rawText || "",
@@ -3262,10 +3263,10 @@ function recordDone(item, now, kind, stackGroupId = null) {
     hourlyRateAtCompletion: Number(state.settings.hourlyRate) || 245,
     floorPayAtCompletion: Number(state.settings.floorPay) || 45,
     stackGroupId,
-    statutoryActualDiff: stackGroupId ? null : (statutory?.actual?.diff ?? null),
-    lawRefAmt: stackGroupId ? 0 : lawInfo.refAmt,
-    lawDiff: stackGroupId ? 0 : lawInfo.diff,
-    lawCalculated: stackGroupId ? false : lawInfo.reached,
+    statutoryActualDiff: statutory?.actual?.diff ?? null,
+    lawRefAmt: lawInfo.refAmt,
+    lawDiff: lawInfo.diff,
+    lawCalculated: lawInfo.reached,
   });
 }
 
@@ -3338,7 +3339,6 @@ function deliverSub(stackId, subId) {
   const allDone = stk.items.every(i => i.delivered);
   const nextRemaining = allDone ? null : stk.items.find(i => !i.delivered);
   if (allDone) {
-    finalizeStackLawRecords(stk, now);
     state.active = state.active.filter(x => x.id !== stackId);
     clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（夾疊子單 $${sub.amount} / ${sub.km} km / ${fmtHMS(rec.durationSec)}），整組已送達`);
   } else {
@@ -3410,7 +3410,6 @@ function deliverStackAll(stackId) {
   const pending = stk.items.filter(i => !i.delivered);
   const firstSeq = getNextCompletedSeq();
   pending.forEach(i => { lockDeliveredOcrImage(i); recordDone(i, now, "stack", stackId); });
-  finalizeStackLawRecords(stk, now);
   const lastSeq = state.completed[0]?.seq ?? firstSeq;
   state.active = state.active.filter(x => x.id !== stackId);
   const seqLabel = firstSeq === lastSeq ? `#${firstSeq}` : `#${firstSeq}～#${lastSeq}`;
