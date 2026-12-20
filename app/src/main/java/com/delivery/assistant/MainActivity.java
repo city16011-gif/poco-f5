@@ -356,8 +356,15 @@ public class MainActivity extends AppCompatActivity {
                 MediaStore.Images.Media.RELATIVE_PATH,
                 MediaStore.Images.Media.DATE_ADDED
         };
-        String selection = MediaStore.Images.Media.DATE_ADDED + " >= ?";
-        String[] selectionArgs = new String[]{String.valueOf(Math.max(0L, activityCreatedAtSec - 5L))};
+        String minDate = String.valueOf(Math.max(0L, activityCreatedAtSec - 5L));
+        String changedId = changedUri == null ? null : changedUri.getLastPathSegment();
+        boolean hasSpecificImageId = changedId != null && changedId.matches("\\d+");
+        String selection = hasSpecificImageId
+                ? MediaStore.Images.Media._ID + " = ? AND " + MediaStore.Images.Media.DATE_ADDED + " >= ?"
+                : MediaStore.Images.Media.DATE_ADDED + " >= ?";
+        String[] selectionArgs = hasSpecificImageId
+                ? new String[]{changedId, minDate}
+                : new String[]{minDate};
         String sortOrder = MediaStore.Images.Media._ID + " DESC";
 
         try (Cursor cursor = resolver.query(collection, projection, selection, selectionArgs, sortOrder)) {
@@ -368,18 +375,21 @@ public class MainActivity extends AppCompatActivity {
             String relPath = relIdx >= 0 ? cursor.getString(relIdx) : "";
 
             boolean looksLikeScreenshot =
-                    (name != null && (name.toLowerCase().contains("screenshot") || name.contains("截圖") || name.contains("螢幕擷取")))
-                            || (relPath != null && (relPath.toLowerCase().contains("screenshot") || relPath.contains("截圖")));
+                    (name != null && (name.toLowerCase(java.util.Locale.ROOT).contains("screenshot") || name.contains("截圖") || name.contains("螢幕擷取")))
+                            || (relPath != null && (relPath.toLowerCase(java.util.Locale.ROOT).contains("screenshot") || relPath.contains("截圖")));
 
-            if (!looksLikeScreenshot && changedUri == null) return;
-            if (id == null || seenScreenshotIds.contains(id)) return;
-            seenScreenshotIds.add(id);
+            // MediaStore 可能同時通知其他圖片；只處理真正的螢幕截圖。
+            if (!looksLikeScreenshot || id == null || seenScreenshotIds.contains(id)) return;
 
-            // Start a new session only after identifying a new screenshot, not for every MediaStore notification.
-            long ocrSessionId = beginOcrSession();
             Uri imageUri = Uri.withAppendedPath(collection, id);
             String dataUrl = uriToDataUrl(resolver, imageUri);
-            if (dataUrl != null && ocrSessionId == activeOcrSessionId.get()) {
+            // 圖片尚未完成寫入時不要先標記已處理，避免後續通知無法重試。
+            if (dataUrl == null || dataUrl.length() <= "data:image/png;base64,".length()) return;
+            seenScreenshotIds.add(id);
+
+            // 每張新截圖各自建立 OCR session，避免多張截圖的 MediaStore 通知互相覆蓋。
+            long ocrSessionId = beginOcrSession();
+            if (ocrSessionId == activeOcrSessionId.get()) {
                 pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId);
             }
         } catch (Exception ignored) {
