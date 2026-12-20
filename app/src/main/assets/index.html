@@ -4387,35 +4387,46 @@ function saveSettings() {
 }
 
 function exportJSON() {
-  const backup = {
-    backupType: "delivery-assistant-full-backup",
-    backupVersion: 1,
-    createdAt: new Date().toISOString(),
-    state: JSON.parse(JSON.stringify(state)),
-    dailyStatsSnapshots: (() => {
-      try { return JSON.parse(localStorage.getItem(DAILY_STATS_SNAPSHOT_KEY) || "[]"); }
-      catch (_) { return []; }
-    })()
+  const showBackupStatus = message => {
+    const status = $("cfgStatus");
+    if (status) status.textContent = message;
+    else setStatus(message);
   };
-  const payload = JSON.stringify(backup, null, 2);
-  const fileName = "外送專法助手備份_" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
-  if (window.AndroidBridge && typeof window.AndroidBridge.saveBackupFile === "function") {
-    const result = String(window.AndroidBridge.saveBackupFile(fileName, payload) || "");
-    if (result && !result.startsWith("儲存失敗")) {
-      setStatus("備份成功，已存入下載資料夾／外送助手備份");
+  try {
+    const backup = {
+      backupType: "delivery-assistant-full-backup",
+      backupVersion: 1,
+      createdAt: new Date().toISOString(),
+      state: JSON.parse(JSON.stringify(state)),
+      dailyStatsSnapshots: (() => {
+        try { return JSON.parse(localStorage.getItem(DAILY_STATS_SNAPSHOT_KEY) || "[]"); }
+        catch (_) { return []; }
+      })()
+    };
+    const payload = JSON.stringify(backup, null, 2);
+    const fileName = "外送專法助手備份_" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveBackupFile === "function") {
+      const result = String(window.AndroidBridge.saveBackupFile(fileName, payload) || "").trim();
+      if (result && !result.startsWith("儲存失敗")) {
+        showBackupStatus("備份成功，儲存位置：下載／外送助手備份");
+        return;
+      }
+      showBackupStatus("備份失敗：" + (result || "未取得儲存路徑"));
       return;
     }
-    setStatus("備份失敗：" + (result || "未取得儲存路徑"));
-    return;
+    const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showBackupStatus("已產生備份檔，請確認下載完成");
+  } catch (err) {
+    showBackupStatus("備份失敗：" + (err && err.message ? err.message : String(err)));
   }
-  const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  setStatus("已產生備份檔，請確認下載完成");
 }
 
 function importJSON(e) {
