@@ -3709,21 +3709,19 @@ function getDoneTimestamp(item) {
 
 function calcRecordLawReached(r) {
   if (r && typeof r.lawCalculated === "boolean") return r.lawCalculated;
-  const sec = Math.max(0, Number(r.stackElapsedSec || r.durationSec || r.totalSec || 0));
-  const minutes = Math.max(0, Number(r.stackEstimatedMinutes || r.minutes || 0));
-  return !(minutes > 0 && sec < minutes * 60);
+  return true;
 }
 
 function calcRecordLawDiff(r) {
   if (r && r.lawDiff != null && Number.isFinite(Number(r.lawDiff))) return Number(r.lawDiff);
-  const sec = Math.max(0, Number(r.durationSec || r.totalSec || 0));
-  const minutes = Math.max(0, Number(r.minutes || 0));
-  if (minutes > 0 && sec < minutes * 60) return 0;
-  const rate = Number(r.hourlyRateAtCompletion || state.settings.hourlyRate) || 245;
-  const floor = Number(r.floorPayAtCompletion || state.settings.floorPay) || 45;
-  const whole = Math.floor(sec / 60);
-  const lawMins = whole + ((sec % 60) >= 30 ? 1 : 0);
-  return Math.max(0, Math.max(floor, lawMins / 60 * rate) - Number(r.amount || r.pay || 0));
+  const result = calcOrderStatutory({
+    baseFare: Number(r.amount || r.pay || 0),
+    estMinutes: Number(r.stackEstimatedMinutes || r.minutes || 0),
+    actualSeconds: Math.max(0, Number(r.stackElapsedSec || r.durationSec || r.totalSec || 0)),
+    rawText: String(r.rawText || ""),
+    orderCount: Number(r.stackOrderCount || (r.stackGroupId ? 2 : 1))
+  });
+  return Number(result.actual?.diff ?? result.estimated.diff);
 }
 
 function calcUnionWorkSeconds(list, rangeStart = -Infinity, rangeEnd = Infinity) {
