@@ -1227,7 +1227,7 @@ header h1 {
             <button type="button" class="platform-pill" data-platform="youl">優物流</button>
           </div>
           金額 ($)
-          <input id="amountInput" type="number" step="1" placeholder="輸入金額">
+          <input id="amountInput" type="number" step="1" max="999" placeholder="輸入金額">
         </label>
 
         <div class="km-field-col">
@@ -1236,13 +1236,13 @@ header h1 {
           </div>
           <label class="input-box">
             公里 (km)
-            <input id="kmInput" type="number" step="0.1" min="0.1" max="100" placeholder="輸入公里或由外送辨識">
+            <input id="kmInput" type="number" step="0.1" min="0.1" max="10" placeholder="輸入公里或由外送辨識">
           </label>
         </div>
 
         <label class="input-box">
           分鐘
-          <input id="minInput" type="number" step="1" placeholder="輸入分鐘">
+          <input id="minInput" type="number" step="1" min="1" max="60" placeholder="輸入分鐘">
         </label>
         <div id="bonusBox" class="ocr-bonus-box hidden" aria-readonly="true">
           <span>加成</span>
@@ -3635,8 +3635,8 @@ function getDoneTimestamp(item) {
 
 function calcRecordLawReached(r) {
   if (r && typeof r.lawCalculated === "boolean") return r.lawCalculated;
-  const sec = Math.max(0, Number(r.durationSec || r.totalSec || 0));
-  const minutes = Math.max(0, Number(r.minutes || 0));
+  const sec = Math.max(0, Number(r.stackElapsedSec || r.durationSec || r.totalSec || 0));
+  const minutes = Math.max(0, Number(r.stackEstimatedMinutes || r.minutes || 0));
   return !(minutes > 0 && sec < minutes * 60);
 }
 
