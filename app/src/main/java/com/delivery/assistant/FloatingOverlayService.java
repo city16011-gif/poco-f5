@@ -757,7 +757,7 @@ public class FloatingOverlayService extends Service {
             heading.setText(coloredHeading);
         } else {
             heading.setText("$" + order.optString("amount", "0") + " ·");
-            heading.setTextColor(Color.WHITE);
+            heading.setTextColor(Color.rgb(253, 224, 71));
         }
         heading.setTextSize(13);
         heading.setTypeface(null, Typeface.BOLD);
