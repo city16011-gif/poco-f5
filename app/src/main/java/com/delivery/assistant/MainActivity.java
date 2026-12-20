@@ -415,7 +415,12 @@ public class MainActivity extends AppCompatActivity {
 
             // 同一輪中的每張新截圖沿用 session，避免後拍截圖讓前一張辨識結果失效。
             long ocrSessionId = generation;
-            Uri imageUri = Uri.withAppendedPath(collection, id);
+            // 若 ContentObserver 給的是單張圖片 URI，讀取時沿用該 URI；
+            // 若是集合 URI／心跳重掃，才從查詢使用的集合 URI 組出圖片 URI。
+            String changedId = changedUri != null ? changedUri.getLastPathSegment() : null;
+            Uri imageUri = (id.equals(changedId))
+                    ? changedUri
+                    : Uri.withAppendedPath(queryUri, id);
             String dataUrl = uriToDataUrl(resolver, imageUri);
             if (dataUrl != null && ocrSessionId == activeOcrSessionId.get()) {
                 pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId, id);
