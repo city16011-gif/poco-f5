@@ -204,7 +204,7 @@ public class FloatingOverlayService extends Service {
                 String key = item.optString("key", "");
                 TextView view = lawDiffViews.get(key);
                 if (view != null) {
-                    String nextText = "專法差額 " + item.optString("value", "待計算");
+                    String nextText = "專法差額 " + item.optString("value", "$0");
                     if (!nextText.contentEquals(view.getText())) {
                         view.setText(nextText);
                     }
@@ -795,7 +795,7 @@ public class FloatingOverlayService extends Service {
         if (type.equals("single")) {
             addTimer(card, order.optLong("start", 0L));
             TextView law = new TextView(this);
-            law.setText("專法差額 " + order.optString("lawDiff", "待計算"));
+            law.setText("專法差額 " + order.optString("lawDiff", "$0"));
             law.setTextColor(Color.rgb(96, 165, 250));
             law.setTextSize(15);
             card.addView(law);
@@ -850,7 +850,7 @@ public class FloatingOverlayService extends Service {
 
                     String subId = sub.optString("id", "").trim();
                     TextView subLaw = new TextView(this);
-                    subLaw.setText("專法差額 " + sub.optString("lawDiff", "待計算"));
+                    subLaw.setText("專法差額 " + sub.optString("lawDiff", "$0"));
                     subLaw.setTextColor(Color.rgb(96, 165, 250));
                     subLaw.setTextSize(13);
                     subCard.addView(subLaw);
