@@ -80,6 +80,8 @@ public class FloatingOverlayService extends Service {
     private static final String CHANNEL_ID = "delivery_overlay_channel";
     private static final int NOTIFICATION_ID = 5505;
     public static final String EXTRA_PAYLOAD = "overlay_payload";
+    private static final String SNAPSHOT_PREFS = "floating_overlay_snapshot";
+    private static final String SNAPSHOT_KEY = "latest_payload";
 
     private WindowManager windowManager;
     private WindowManager.LayoutParams windowParams;
@@ -135,6 +137,47 @@ public class FloatingOverlayService extends Service {
     private JSONObject latestPayload = new JSONObject();
     private long latestSnapshotVersion = -1L;
     private long latestSnapshotSessionId = -1L;
+
+    private void saveLatestSnapshot() {
+        getSharedPreferences(SNAPSHOT_PREFS, MODE_PRIVATE)
+                .edit()
+                .putString(SNAPSHOT_KEY, latestPayload.toString())
+                .apply();
+    }
+
+    private void restoreLatestSnapshot() {
+        if (latestPayload.length() > 0) return;
+        String raw = getSharedPreferences(SNAPSHOT_PREFS, MODE_PRIVATE)
+                .getString(SNAPSHOT_KEY, null);
+        if (raw == null || raw.trim().isEmpty()) return;
+        try {
+            JSONObject restored = new JSONObject(raw);
+            latestPayload = restored;
+            latestSnapshotVersion = restored.optLong("version", -1L);
+            latestSnapshotSessionId = restored.optLong("sessionId", -1L);
+            payloadDirty = true;
+            ordersDirty = true;
+            if (!appVisible) {
+                applyBallQuickState(latestPayload);
+                if (expanded) renderOverlay();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static void restoreLatestSnapshotIfRunning() {
+        FloatingOverlayService service = runningInstance;
+        if (service != null) {
+            service.handler.post(service::restoreLatestSnapshot);
+        }
+    }
+
+    private final Runnable screenshotHeartbeat = new Runnable() {
+        @Override public void run() {
+            MainActivity.requestScreenshotRescanIfStale();
+            handler.postDelayed(this, 45_000L);
+        }
+    };
 
     private static class TimerLabel {
         final TextView view;
@@ -193,11 +236,13 @@ public class FloatingOverlayService extends Service {
         if (appVisible) return;
         try {
             JSONObject data = new JSONObject(raw == null ? "{}" : raw);
+            latestPayload.put("lawDiffTotal", data.optDouble("lawDiffTotal", 0));
+            JSONArray updates = data.optJSONArray("lawDiffs");
+            if (updates != null) latestPayload.put("lawDiffs", updates);
+            saveLatestSnapshot();
             updateBallLawDiff(data.optDouble("lawDiffTotal", 0));
 
-            if (!expanded) return;
-            JSONArray updates = data.optJSONArray("lawDiffs");
-            if (updates == null) return;
+            if (!expanded || updates == null) return;
             for (int i = 0; i < updates.length(); i++) {
                 JSONObject item = updates.optJSONObject(i);
                 if (item == null) continue;
@@ -232,6 +277,7 @@ public class FloatingOverlayService extends Service {
         }
         latestSnapshotSessionId = incomingSessionId;
         latestPayload = incoming;
+        saveLatestSnapshot();
         payloadDirty = true;
         ordersDirty = true;
 
@@ -401,7 +447,9 @@ public class FloatingOverlayService extends Service {
         createNotificationChannel();
         startForegroundCompat();
         createOverlay();
+        restoreLatestSnapshot();
         handler.postDelayed(timerTicker, 1000);
+        handler.postDelayed(screenshotHeartbeat, 45_000L);
     }
 
     @Override
@@ -1102,6 +1150,7 @@ public class FloatingOverlayService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(timerTicker);
+        handler.removeCallbacks(screenshotHeartbeat);
         if (runningInstance == this) runningInstance = null;
         MainActivity.setOverlayActive(false);
         if (root != null && windowManager != null) {
