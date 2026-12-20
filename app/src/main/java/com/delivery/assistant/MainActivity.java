@@ -62,6 +62,10 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private ContentObserver screenshotObserver;
+    private volatile boolean screenshotObserverRegistered = false;
+    private volatile long lastScreenshotObserverCallbackMs = 0L;
+    private static volatile long lastRescanAttemptMs = 0L;
+    private static final long RESCAN_INTERVAL_MS = 110_000L;
     private final Set<String> seenScreenshotIds = new HashSet<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
@@ -136,6 +140,30 @@ public class MainActivity extends AppCompatActivity {
 
     private long cancelOcrSession() {
         return activeOcrSessionId.incrementAndGet();
+    }
+
+    public static void requestScreenshotRescanIfStale() {
+        MainActivity host = overlayHost;
+        if (host == null) {
+            FloatingOverlayService.restoreLatestSnapshotIfRunning();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long lastCallback = host.lastScreenshotObserverCallbackMs;
+        if (lastCallback > 0L && now - lastCallback < RESCAN_INTERVAL_MS) return;
+        synchronized (MainActivity.class) {
+            if (now - lastRescanAttemptMs < RESCAN_INTERVAL_MS) return;
+            lastRescanAttemptMs = now;
+        }
+        if (!host.hasImageReadPermission()) return;
+        if (host.screenshotObserver == null || !host.screenshotObserverRegistered) {
+            host.registerScreenshotObserverIfPermitted();
+        }
+        final long generation = host.activeOcrSessionId.get();
+        try {
+            host.ioExecutor.execute(() -> host.checkLatestScreenshotAndPush(null, generation));
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
     }
 
     public static void setOverlayActive(boolean active) {
@@ -310,6 +338,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
                 super.onChange(selfChange, uri);
+                lastScreenshotObserverCallbackMs = System.currentTimeMillis();
                 long generation = activeOcrSessionId.get();
                 ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri, generation));
             }
@@ -319,6 +348,8 @@ public class MainActivity extends AppCompatActivity {
                 true,
                 screenshotObserver
         );
+        screenshotObserverRegistered = true;
+        lastScreenshotObserverCallbackMs = System.currentTimeMillis();
     }
 
     private void seedExistingScreenshotIds() {
@@ -602,6 +633,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        screenshotObserverRegistered = false;
         if (screenshotObserver != null) {
             try {
                 getContentResolver().unregisterContentObserver(screenshotObserver);
