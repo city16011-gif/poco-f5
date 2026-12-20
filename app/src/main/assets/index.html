@@ -4886,7 +4886,7 @@ function updateLiveOrderDiffEl(diffElId, baseFare, seconds, multiplier = 1) {
   const diffEl = $(diffElId);
   if (!diffEl) return;
   const diff = calcOrderDiffSec(baseFare, seconds, multiplier);
-  diffEl.textContent = `專法差額 ${diff > 0 ? `+${diff.toFixed(1)}` : "$0.0"}`;
+  diffEl.textContent = `專法差額 ${formatDiffText(diff)}`;
   diffEl.className = `badge law-diff-badge ${diff > 0 ? "warn" : ""}`;
 }
 
