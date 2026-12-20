@@ -1660,7 +1660,7 @@ function formatDiffText(diff) {
 }
 
 function formatLawDiffInfo(info) {
-  return info && info.reached ? formatDiffText(Number(info.diff || 0)) : "待計算";
+  return formatDiffText(Number(info?.diff || 0));
 }
 
 function calcStackLawInfo(stackObj, now = Date.now()) {
@@ -4076,7 +4076,7 @@ function renderCompletedOrderCard(x, idx, total) {
   const seqNo = Number(x.seq || (total - idx));
   const durSec = Number(x.durationSec || 0);
   const lawDiff = calcRecordLawDiff(x);
-  const lawDiffStr = calcRecordLawReached(x) ? formatDiffText(lawDiff) : "待計算";
+  const lawDiffStr = formatDiffText(lawDiff);
   const diffBadgeCls = lawDiff <= 0 || !calcRecordLawReached(x) ? "" : "warn";
   const startStr = x.start ? new Date(x.start).toLocaleTimeString() : "--:--:--";
   const pickStr = x.pickedAt ? new Date(x.pickedAt).toLocaleTimeString() : "未標記";
