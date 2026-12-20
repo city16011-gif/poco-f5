@@ -2995,8 +2995,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
       return;
     }
   }
-  // 新子單加入或新夾疊單成立後，立即推送原生懸浮球。
-  notifyNativeOverlayImmediately();
+  // 夾疊子單加入後強制立即推送完整資料到原生懸浮球。
+  notifyNativeOverlayImmediately(true);
   lastNativeOcrCropDataUrl = null;
   lastCurrentOcrImageKey = "";
   saveState();
@@ -4737,9 +4737,9 @@ window.handleNativeOverlayAction = function(action, id, stackId, subId) {
 
 // 新訂單成立時先通知原生懸浮球；避免等待主畫面 renderAll() 完成。
 let nativeOverlayPushedBeforeRender = false;
-function notifyNativeOverlayImmediately() {
-  // 新增或轉換夾疊單時強制送出完整快照，不受上一筆簽章去重影響。
-  syncNativeOverlay(true);
+function notifyNativeOverlayImmediately(force = false) {
+  // 夾疊單新增子單時可強制送出完整快照，不受上一筆簽章去重影響。
+  syncNativeOverlay(force);
   nativeOverlayPushedBeforeRender = true;
 }
 
