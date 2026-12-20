@@ -331,7 +331,7 @@ public class FloatingOverlayService extends Service {
             ballLawDiff.setVisibility(visibility);
         }
         if (visible) {
-            String text = "+$" + String.format(Locale.getDefault(), "%.0f", total);
+            String text = "專+$" + String.format(Locale.getDefault(), "%.0f", total);
             if (!text.contentEquals(ballLawDiff.getText())) {
                 ballLawDiff.setText(text);
             }
@@ -484,7 +484,7 @@ public class FloatingOverlayService extends Service {
 
         ballLawDiff = new TextView(this);
         ballLawDiff.setGravity(Gravity.CENTER);
-        ballLawDiff.setTextColor(Color.rgb(253, 224, 71));
+        ballLawDiff.setTextColor(Color.rgb(22, 163, 74));
         ballLawDiff.setTextSize(13);
         ballLawDiff.setTypeface(null, Typeface.BOLD);
         ballLawDiff.setVisibility(View.GONE);
