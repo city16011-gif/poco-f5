@@ -1794,9 +1794,9 @@ function stackLawDiffBadge(stackObj, idAttr = "", now = Date.now()) {
 }
 
 function lawDiffBySecBadge(amount, sec, minutes = 0, idAttr = "") {
-  const info = calcLawDiffBySec(amount, sec, minutes);
-  const formatted = formatLawDiffInfo(info);
-  const cls = !info.reached || info.diff <= 0 ? "" : "warn";
+  const diff = calcOrderDiffSec(amount, sec, 1);
+  const formatted = formatDiffText(diff);
+  const cls = diff <= 0 ? "" : "warn";
   const idPart = idAttr ? ` id="${idAttr}"` : "";
   return `<span class="badge law-diff-badge ${cls}"${idPart}>專法差額 ${formatted}</span>`;
 }
@@ -3547,7 +3547,7 @@ function renderActive() {
         </div>
         <div class="timer-inline-row">
           <div class="timer-main" id="t-stk-${x.id}">${fmtHMS(secDiff(x.start, now))}</div>
-          ${stackLawDiffBadge(x, "t-stk-lawdiff-" + x.id, now)}
+          
         </div>
         ${subsHtml}
         <div class="row" style="margin-top:10px;">
@@ -3649,7 +3649,7 @@ function renderStackTab() {
       </div>
       <div class="timer-inline-row">
         <div class="timer-main" id="t-sp-${s.id}">${fmtHMS(secDiff(s.start, now))}</div>
-        ${stackLawDiffBadge(s, "t-sp-lawdiff-" + s.id, now)}
+        
       </div>
       <div class="muted" style="margin-top:4px;">剩餘 ${pending.length} / ${s.items.length} 筆未送達</div>
       ${subCardHtml}
@@ -4726,12 +4726,11 @@ function syncNativeOverlay(force = false) {
     grossAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.amount || 0)), 0);
     cashAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.cash || 0)), 0);
 
-    const law = pending.length ? calcStackLawInfo(x, now) : { diff: 0, reached: true };
     return {
       type: "stack", id: String(x.id), pending: pending.length,
       amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
       km: pending.reduce((sum, i) => sum + Number(i.km || 0), 0).toFixed(1),
-      start: Number(x.start || now), lawDiff: formatDiffText(Number((law.estimated?.diff ?? law.diff) || 0)), lawCalculated: Boolean(law.reached),
+      start: Number(x.start || now),
       cash: Number(pending.reduce((sum, i) => sum + Number(i.cash || 0), 0)),
       hasCashKeyword: pending.some(i => Boolean(i.hasCashKeyword)),
       items: pending.map(sub => {
@@ -4747,6 +4746,7 @@ function syncNativeOverlay(force = false) {
         bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
         cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
         fromPlus: Boolean(sub.fromPlus),
+        lawDiff: formatDiffText(calcOrderDiffSec(sub.amount, secDiff(sub.start, now), sub.multiplier || 1)),
         ocrCropDataUrl: String(sub.ocrCropDataUrl || "")
         };
       })
@@ -4919,22 +4919,12 @@ setInterval(() => {
       updateLiveOrderDiffEl("t-single-lawdiff-" + x.id, x.amount, elapsed, x.multiplier || 1);
     } else {
       const stkElapsed = secDiff(x.start, now);
-      const stkLaw = calcStackLawInfo(x, now);
       const stk = $("t-stk-" + x.id);
       const fstk = $("f-stk-" + x.id);
       if (fstk) fstk.textContent = fmtHMS(stkElapsed);
       const sp = $("t-sp-" + x.id);
       if (stk) stk.textContent = fmtHMS(stkElapsed);
       if (sp) sp.textContent = fmtHMS(stkElapsed);
-      ["t-stk-lawdiff-" + x.id, "f-stk-lawdiff-" + x.id, "t-sp-lawdiff-" + x.id].forEach(elId => {
-        const diffEl = $(elId);
-        if (diffEl) {
-          const formatted = formatLawDiffInfo(stkLaw);
-          diffEl.textContent = `專法差額 ${formatted}`;
-          const cls = !stkLaw.reached || stkLaw.pendingCount === 0 || stkLaw.diff <= 0 ? "" : "warn";
-          diffEl.className = `badge law-diff-badge ${cls}`;
-        }
-      });
       x.items.forEach(sub => {
         if (sub.delivered) return;
         const el = $("t-sub-" + x.id + "-" + sub.id);
