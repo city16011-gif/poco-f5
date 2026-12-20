@@ -2005,7 +2005,7 @@ function extractBonusFromTextBlock(block, mainAmt = null) {
     .replace(/^[.．。·•]+\s*/gm, "");
 
   const exactMatches = [
-    ...s.matchAll(/(?:包含基本報酬加成|含基本報酬加成|基本報酬加成|基本報酎加成|報酬加成|報酎加成|雨天加成|尖峰加成|時段加成|加成|加碼|補貼|獎勵)[^0-9\n]{0,12}(?:NT\s*\$|\$|﹩|＄)?\s*(\d{1,3}(?:\.\d{1,2})?)/gi)
+    ...s.matchAll(/(?:包含基本報酬加成|含基本報酬加成|基本報酬加成|基本報酎加成|報酬加成|報酎加成|雨天加成|尖峰加成|時段加成|加成|加碼|補貼|獎勵)[^0-9\n]{0,12}(?:NT\s*\$|\$|﹩|＄)?\s*(\d{1,3}(?:\.\d{1,2})?)(?!\d)/gi)
   ];
   for (const m of exactMatches) {
     const val = normalizeBonusNumberToken(m[1]);
@@ -2017,7 +2017,7 @@ function extractBonusFromTextBlock(block, mainAmt = null) {
   }
 
   const dollarDecMatches = [
-    ...s.matchAll(/(?:NT\s*\$|\$|﹩|＄)\s*(\d{1,3}\.\d{1,2})/gi)
+    ...s.matchAll(/(?:NT\s*\$|\$|﹩|＄)\s*(\d{1,3}\.\d{1,2})(?!\d)/gi)
   ];
   for (const m of dollarDecMatches) {
     const val = normalizeBonusNumberToken(m[1]);
@@ -2297,7 +2297,7 @@ function hasStackCue(text) {
 
 function parseDollarAmount(text) {
   const s = cleanOCR(text).replace(/[oO]/g, "0").replace(/[lI|](?=\d)/g, "1");
-  const matches = [...s.matchAll(/\$\s*(\d{2,3}(?:\.\d{1,2})?)/g)];
+  const matches = [...s.matchAll(/\$\s*(\d{2,3}(?:\.\d{1,2})?)(?!\d)/g)];
   for (const m of matches) {
     const value = Number(m[1]);
     if (Number.isFinite(value) && value >= 25 && value <= 999) return value;
