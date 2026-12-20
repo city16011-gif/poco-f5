@@ -39,6 +39,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -60,6 +62,10 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private ContentObserver screenshotObserver;
+    private volatile boolean screenshotObserverRegistered = false;
+    private volatile long lastScreenshotObserverCallbackMs = 0L;
+    private static volatile long lastRescanAttemptMs = 0L;
+    private static final long RESCAN_INTERVAL_MS = 110_000L;
     private final Set<String> seenScreenshotIds = new HashSet<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
@@ -134,6 +140,30 @@ public class MainActivity extends AppCompatActivity {
 
     private long cancelOcrSession() {
         return activeOcrSessionId.incrementAndGet();
+    }
+
+    public static void requestScreenshotRescanIfStale() {
+        MainActivity host = overlayHost;
+        if (host == null) {
+            FloatingOverlayService.restoreLatestSnapshotIfRunning();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long lastCallback = host.lastScreenshotObserverCallbackMs;
+        if (lastCallback > 0L && now - lastCallback < RESCAN_INTERVAL_MS) return;
+        synchronized (MainActivity.class) {
+            if (now - lastRescanAttemptMs < RESCAN_INTERVAL_MS) return;
+            lastRescanAttemptMs = now;
+        }
+        if (!host.hasImageReadPermission()) return;
+        if (host.screenshotObserver == null || !host.screenshotObserverRegistered) {
+            host.registerScreenshotObserverIfPermitted();
+        }
+        final long generation = host.activeOcrSessionId.get();
+        try {
+            host.ioExecutor.execute(() -> host.checkLatestScreenshotAndPush(null, generation));
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
     }
 
     public static void setOverlayActive(boolean active) {
@@ -305,9 +335,17 @@ public class MainActivity extends AppCompatActivity {
         screenshotObserver = new ContentObserver(mainHandler) {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
+                android.util.Log.d(
+                        "OCR_OBS",
+                        "onChange uri=" + uri + " host=" + (overlayHost != null)
+                );
                 super.onChange(selfChange, uri);
+                lastScreenshotObserverCallbackMs = System.currentTimeMillis();
                 long generation = activeOcrSessionId.get();
-                ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri, generation));
+                try {
+                    ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri, generation));
+                } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                }
             }
         };
         getContentResolver().registerContentObserver(
@@ -315,6 +353,8 @@ public class MainActivity extends AppCompatActivity {
                 true,
                 screenshotObserver
         );
+        screenshotObserverRegistered = true;
+        lastScreenshotObserverCallbackMs = System.currentTimeMillis();
     }
 
     private void seedExistingScreenshotIds() {
@@ -364,13 +404,12 @@ public class MainActivity extends AppCompatActivity {
 
             if (!looksLikeScreenshot && changedUri == null) return;
             if (id == null || seenScreenshotIds.contains(id)) return;
-            seenScreenshotIds.add(id);
-
-            // Start a new session only after identifying a new screenshot, not for every MediaStore notification.
-            long ocrSessionId = beginOcrSession();
+            // 沿用這輪 session，避免連續截圖讓前一張 OCR 結果被後一張取消。
+            long ocrSessionId = generation;
             Uri imageUri = Uri.withAppendedPath(collection, id);
             String dataUrl = uriToDataUrl(resolver, imageUri);
             if (dataUrl != null && ocrSessionId == activeOcrSessionId.get()) {
+                seenScreenshotIds.add(id);
                 pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId);
             }
         } catch (Exception ignored) {
@@ -405,12 +444,23 @@ public class MainActivity extends AppCompatActivity {
         }
         if (bitmap == null) return;
         final Bitmap source = bitmap;
+        // ioExecutor 逐張等待 OCR 完成，確保連續截圖依拍攝順序送入 WebView。
+        CountDownLatch completed = new CountDownLatch(1);
         nativeOcr.recognize(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
-            if (!source.isRecycled()) source.recycle();
-            if (generation != activeOcrSessionId.get()) return;
-            if (rawText == null || rawText.trim().isEmpty()) return;
-            deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl);
+            try {
+                if (!source.isRecycled()) source.recycle();
+                if (generation != activeOcrSessionId.get()) return;
+                // 即使原生 OCR 沒讀到文字，也要先把原圖送進辨識框，讓圖片可見並保留手動補填。
+                deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl);
+            } finally {
+                completed.countDown();
+            }
         });
+        try {
+            completed.await(60, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation, String croppedDataUrl) {
@@ -593,6 +643,7 @@ public class MainActivity extends AppCompatActivity {
             }
             screenshotObserver = null;
         }
+        screenshotObserverRegistered = false;
         ioExecutor.shutdownNow();
         nativeOcr.close();
         webPageReady = false;
