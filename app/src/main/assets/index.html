@@ -1683,6 +1683,7 @@ function finalizeStackLawRecords(stackObj, now = Date.now()) {
     record.stackGroupId = stackObj.id;
     record.lawRefAmt = 0;
     record.lawDiff = 0;
+    record.lawCalculated = info.reached;
   });
   const finalRecord = records.reduce((latest, record) =>
     !latest || Number(record.finishedAt || 0) > Number(latest.finishedAt || 0) ? record : latest, null);
