@@ -1750,27 +1750,12 @@ function calcStackLawInfo(stackObj, now = Date.now()) {
 function finalizeStackLawRecords(stackObj, now = Date.now()) {
   if (!stackObj || !Array.isArray(stackObj.items)) return;
   const ids = new Set(stackObj.items.map(item => item.id));
-  const records = state.completed.filter(record => ids.has(record.id));
-  if (!records.length) return;
-  const info = calcStackLawInfo(stackObj, now);
-  records.forEach(record => {
+  const seenIds = new Set();
+  state.completed.forEach(record => {
+    if (!ids.has(record.id) || seenIds.has(record.id)) return;
+    seenIds.add(record.id);
     record.stackGroupId = stackObj.id;
-    record.lawRefAmt = 0;
-    record.lawDiff = 0;
-    record.lawCalculated = info.reached;
   });
-  const finalRecord = records.reduce((latest, record) =>
-    !latest || Number(record.finishedAt || 0) > Number(latest.finishedAt || 0) ? record : latest, null);
-  if (finalRecord) {
-    finalRecord.lawRefAmt = info.actual.guaranteed;
-    finalRecord.lawDiff = info.actual.diff;
-    finalRecord.lawCalculated = info.reached;
-    finalRecord.statutoryEstimatedDiff = info.estimated.diff;
-    finalRecord.statutoryActualDiff = info.actual.diff;
-    finalRecord.stackOrderCount = info.orderCount;
-    finalRecord.stackEstimatedMinutes = info.totalMinutes;
-    finalRecord.stackElapsedSec = info.elapsedSec;
-  }
 }
 
 
@@ -3228,15 +3213,8 @@ function recordDone(item, now, kind, stackGroupId = null) {
   const seq = getNextCompletedSeq();
   const bonusNum = Number(item.bonus);
   const validBonus = Number.isFinite(bonusNum) && bonusNum > 0 ? bonusNum : null;
-  const statutory = calcOrderStatutory({
-    baseFare: item.amount, estMinutes: item.minutes, actualSeconds: dur,
-    rawText: item.rawText || "", orderCount: 1
-  });
-  const lawInfo = {
-    refAmt: statutory.actual.guaranteed,
-    diff: statutory.actual.diff,
-    reached: true
-  };
+  const multiplier = Number(item.multiplier) > 0 ? Number(item.multiplier) : 1;
+  const cardDiff = calcOrderDiffSec(item.amount, dur, multiplier);
   state.completed.unshift({
     seq,
     id: item.id,
@@ -3260,11 +3238,9 @@ function recordDone(item, now, kind, stackGroupId = null) {
     hourlyRateAtCompletion: Number(state.settings.hourlyRate) || 245,
     floorPayAtCompletion: Number(state.settings.floorPay) || 45,
     stackGroupId,
-    statutoryEstimatedDiff: statutory.estimated.diff,
-    statutoryActualDiff: statutory.actual.diff,
-    lawRefAmt: stackGroupId ? 0 : lawInfo.refAmt,
-    lawDiff: stackGroupId ? 0 : lawInfo.diff,
-    lawCalculated: stackGroupId ? false : lawInfo.reached,
+    statutoryActualDiff: cardDiff,
+    lawDiff: cardDiff,
+    lawCalculated: true,
   });
 }
 
@@ -4705,8 +4681,12 @@ let lastNativeOverlaySignature = "";
 
 function getCompletedActualLawDiffTotal() {
   const completed = Array.isArray(state.completed) ? state.completed : [];
-  return completed.reduce((sum, record) =>
-    sum + Math.max(0, Number(calcRecordLawDiff(record) || 0)), 0);
+  const todayKey = fmtYMD(Date.now());
+  return completed.reduce((sum, record) => {
+    if (record.finishedAt && fmtYMD(Number(record.finishedAt)) !== todayKey) return sum;
+    const value = Number(record.statutoryActualDiff ?? record.lawDiff ?? 0);
+    return sum + (Number.isFinite(value) && value > 0 ? value : 0);
+  }, 0);
 }
 
 function syncNativeOverlay(force = false) {
