@@ -2916,7 +2916,7 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
   const minNote = autoMins != null ? ` / ${autoMins} 分` : "";
-  const bonusNote = bonus ? `（加成 $${bonus}）` : (hasBonusKeyword ? `（報酬含加成）` : "");
+  const bonusNote = bonus ? `（加成 ${bonus}）` : (hasBonusKeyword ? `（報酬含加成）` : "");
   setStatus(`已建立獨立單：${amount}${bonusNote} / ${(km != null && km > 0) ? km + " km" : "公里待補填"}${minNote}${cashVal > 0 ? ` / 收現 ${cashVal}` : ""}${addrNote}`);
   return orderId;
 }
