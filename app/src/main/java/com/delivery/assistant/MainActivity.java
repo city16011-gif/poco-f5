@@ -256,7 +256,8 @@ public class MainActivity extends AppCompatActivity {
                 registerScreenshotObserverIfPermitted();
                 long minOverlayVersion = minimumOverlaySnapshotVersion;
                 String syncScript = minOverlayVersion > 0
-                        ? "try{localStorage.setItem('deliveryAssistantOverlaySnapshotVersion','" + minOverlayVersion + "');}catch(e){};"
+                        ? "try{nativeSnapshotVersion=Math.max(Number(nativeSnapshotVersion)||0," + minOverlayVersion + ");"
+                          + "localStorage.setItem('deliveryAssistantOverlaySnapshotVersion',String(nativeSnapshotVersion));}catch(e){};"
                           + "if (window.syncNativeOverlay) window.syncNativeOverlay();"
                         : "if (window.syncNativeOverlay) window.syncNativeOverlay();";
                 view.evaluateJavascript(syncScript, null);
