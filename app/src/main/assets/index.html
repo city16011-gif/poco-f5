@@ -2062,7 +2062,8 @@ function formatBonusTag(bonus, hasBonusKw = false) {
 }
 
 function clampKmWithGuard(rawText, fallbackKm = 0) {
-  const parsed = Number(String(rawText == null ? "" : rawText).trim());
+  const raw = String(rawText == null ? "" : rawText).trim();
+  const parsed = raw === "" ? NaN : Number(raw);
   let km = Number.isFinite(parsed) ? parsed : Number(fallbackKm);
   if (!Number.isFinite(km) || km < 0) return 0;
   // OCR 常漏掉小數點：24 -> 2.4、105 -> 1.05。
