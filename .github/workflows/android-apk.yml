@@ -2,7 +2,7 @@ name: Android APK Build
 
 on:
   push:
-    branches: [main, perf/instant-native-order-notify, integrate/dual-engine-ocr-2026-12-18]
+    branches: [main, perf/instant-native-order-notify, integrate/dual-engine-ocr-2026-12-18, fix/restore-screenshot-seen-id-on-294]
   workflow_dispatch:
 
 permissions:
