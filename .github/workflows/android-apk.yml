@@ -2,7 +2,7 @@ name: Android APK Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/restore-screenshot-seen-id-on-294]
   workflow_dispatch:
 
 permissions:
