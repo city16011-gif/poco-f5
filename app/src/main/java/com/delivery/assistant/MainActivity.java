@@ -172,7 +172,7 @@ public class MainActivity extends AppCompatActivity {
         if (host == null || !host.webPageReady) return;
         long now = System.currentTimeMillis();
         synchronized (MainActivity.class) {
-            if (now - lastExpandedOverlaySyncRequestMs < 1500L) return;
+            if (now - lastExpandedOverlaySyncRequestMs < 1000L) return;
             lastExpandedOverlaySyncRequestMs = now;
         }
         host.mainHandler.post(() -> {
