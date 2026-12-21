@@ -2764,6 +2764,7 @@ async function autoCropNow() {
 let pendingStackAfterOCR = false;
 let lastAutoCreatedOrderId = null;
 let lastAutoCreatedStackItemId = null;
+let lastAutoOcrGroupId = null;
 let lastNativeOcrCropDataUrl = null;
 let lastCurrentOcrImageKey = "";
 
@@ -2827,7 +2828,7 @@ function repickImageForReOCR() {
 
 async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "") {
   if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
-  const effectiveStack = Boolean(asStack);
+  const effectiveStack = autoMode ? false : Boolean(asStack);
   if (busyOCR) {
     if (effectiveStack && !autoMode) {
       pendingStackAfterOCR = true;
@@ -2902,22 +2903,34 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     setBonusFieldState(bonusAmt, hasBonusKw);
 
 
-    const explicitStackIntent = Boolean(asStack || pendingStackAfterOCR);
+    const explicitStackIntent = autoMode ? false : Boolean(asStack || pendingStackAfterOCR);
     const detectedPlus = detectedStackCue;
     const useStack = Boolean(explicitStackIntent || detectedStackCue);
 
     if (amt !== null) {
       if (useStack) {
-        // 若剛才選圖自動辨識已先建過同一張獨立單，先移除該自動獨立單再改併入夾疊單，避免重複
-        if (lastAutoCreatedOrderId) {
-          const dupIdx = state.active.findIndex(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
-          if (dupIdx >= 0) {
-            state.active.splice(dupIdx, 1);
-            selectedIds.delete(lastAutoCreatedOrderId);
+        // 自動 OCR 的夾單只掛到本輪最近辨識的獨立主單，不沿用其他既有夾單。
+        if (autoMode && !lastAutoOcrGroupId) {
+          lastAutoCreatedOrderId = createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw, raw);
+        if (autoMode) lastAutoOcrGroupId = lastAutoCreatedOrderId;
+          lastAutoOcrGroupId = lastAutoCreatedOrderId;
+          lastAutoCreatedStackItemId = null;
+        } else {
+          // 若剛才選圖自動辨識已先建過同一張獨立單，先移除該自動獨立單再改併入夾疊單，避免重複
+          if (lastAutoCreatedOrderId) {
+            const dupIdx = state.active.findIndex(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
+            if (dupIdx >= 0) {
+              state.active.splice(dupIdx, 1);
+              selectedIds.delete(lastAutoCreatedOrderId);
+            }
+            lastAutoCreatedOrderId = null;
           }
-          lastAutoCreatedOrderId = null;
+          lastAutoCreatedStackItemId = appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw, raw, autoMode ? lastAutoOcrGroupId : null);
+          if (autoMode && lastAutoCreatedStackItemId) {
+            const autoGroup = state.active.find(x => x.type === "stack" && x.items.some(item => item.id === lastAutoCreatedStackItemId));
+            if (autoGroup) lastAutoOcrGroupId = autoGroup.id;
+          }
         }
-        lastAutoCreatedStackItemId = appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw, raw);
         if (detectedPlus && !asStack && !pendingStackAfterOCR) {
           setStatus(`偵測到圖卡有「+」號，已自動歸類加入夾疊單：${amt}${bonusAmt ? `（報酬含加成${Number(bonusAmt).toFixed(2)}）` : ""} / ${km === null ? "公里待補填" : km + " km"}`);
         }
@@ -3014,7 +3027,7 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
   return orderId;
 }
 
-function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "", fromPlus = false, bonus = null, hasCashKeyword = false, hasBonusKeyword = false, rawText = "") {
+function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "", fromPlus = false, bonus = null, hasCashKeyword = false, hasBonusKeyword = false, rawText = "", targetOrderId = null) {
   const now = Date.now();
   const cashVal = Number.isFinite(Number(cash)) && Number(cash) >= 0 ? Number(cash) : 0;
   const sAddr = String(shopAddr || "").trim();
@@ -3043,12 +3056,20 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
     pickedAt: null,
     delivered: false
   };
-  let stack = state.active.find(x => x.type === "stack");
+  let stack = targetOrderId
+    ? state.active.find(x => x.type === "stack" && x.id === targetOrderId)
+    : state.active.find(x => x.type === "stack");
   if (stack) {
+    if (targetOrderId && stack.items.length >= 5) {
+      setStatus("此組夾單已達 5 筆上限");
+      return null;
+    }
     stack.items.push(sub);
     stack.start = Math.min(stack.start, now);
   } else {
-    const idx = state.active.findIndex(x => x.type === "single");
+    const idx = targetOrderId
+      ? state.active.findIndex(x => x.type === "single" && x.id === targetOrderId)
+      : state.active.findIndex(x => x.type === "single");
     if (idx >= 0) {
       const base = state.active.splice(idx, 1)[0];
       selectedIds.delete(base.id);
