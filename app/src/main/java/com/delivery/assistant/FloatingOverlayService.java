@@ -718,6 +718,10 @@ public class FloatingOverlayService extends Service {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(10), dp(2), dp(10), dp(10));
         scroll.setFillViewport(true);
+        scroll.setOnTouchListener((v, event) -> {
+            if (scroll.canScrollVertically(-1) || scroll.canScrollVertically(1)) return false;
+            return dragListener.onTouch(v, event);
+        });
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(dp(328), 1));
         scroll.setVisibility(View.GONE);
