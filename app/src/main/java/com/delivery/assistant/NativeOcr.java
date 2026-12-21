@@ -222,9 +222,7 @@ public final class NativeOcr {
                 || normalized.contains("訂單")
                 || normalized.contains("取餐")
                 || normalized.contains("送達")
-                || normalized.contains("公里")
-                || normalized.matches("(?s).*\\bkm\\b.*")
-                || normalized.contains("現金");
+                ;
     }
 
     private boolean hasValidDollarAmount(String text) {
