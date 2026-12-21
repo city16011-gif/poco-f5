@@ -288,13 +288,11 @@ public class MainActivity extends AppCompatActivity {
     private static void pushBackgroundOverlaySnapshot(Context context, String payload) {
         if (payload == null || payload.isEmpty()) return;
         Context appContext = context != null ? context.getApplicationContext() : overlayApplicationContext;
-        boolean queued;
         synchronized (MainActivity.class) {
             if (appContext != null) overlayApplicationContext = appContext;
-            queued = overlaySyncInProgress;
-            if (queued) latestQueuedPayload = payload;
         }
-        if (!queued) deliverBackgroundOverlaySnapshot(appContext, payload);
+        // 新單快照不受 WebView 同步鎖影響；建立訂單當下直接喚醒／更新原生懸浮服務。
+        deliverBackgroundOverlaySnapshot(appContext, payload);
     }
 
     private static void deliverBackgroundOverlaySnapshot(Context context, String payload) {
