@@ -358,8 +358,8 @@ public class FloatingOverlayService extends Service {
             }
         }
 
-        boolean ballWritten = written ? !"card".equals(channel) : true;
-        boolean cardWritten = written ? !"bubble".equals(channel) : true;
+        boolean ballWritten = written && !"card".equals(channel);
+        boolean cardWritten = written && !"bubble".equals(channel);
         String orderId = "";
         JSONArray orders = incoming.optJSONArray("orders");
         if (orders != null && orders.length() > 0) {
@@ -376,7 +376,8 @@ public class FloatingOverlayService extends Service {
         Log.d("OVERLAY_PUSH", "orderId=" + orderId
                 + " instanceNull=" + (service == null)
                 + " ballWritten=" + ballWritten
-                + " cardWritten=" + cardWritten);
+                + " cardWritten=" + cardWritten
+                + " pendingQueued=" + !written);
         return written;
     }
 
