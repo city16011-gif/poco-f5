@@ -3909,7 +3909,7 @@ function renderStackTab() {
     <div class="sub-card ${sub.delivered ? "done" : ""}">
       <div class="between">
         <div class="row" style="gap:6px;">
-          <strong>#${subIdx + 1} ${sub.amount}</strong>
+          <strong>#${subIdx + 1} &#36;${sub.amount}</strong>
         </div>
         <div class="row">
           ${sub.delivered ? `<span class="badge">已送達</span>` : `${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || getStackPendingStart(s), now), 0, "t-sub-sp-lawdiff-" + s.id + "-" + sub.id)}`}
