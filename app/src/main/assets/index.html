@@ -1312,6 +1312,22 @@ header h1 {
   <section id="page-stats" class="page hidden">
     <div class="card">
       <h2>工作統計</h2>
+      <section id="manual-tip-panel" style="font-size:18px;">
+        <label for="tip-date">補填日期</label>
+        <input id="tip-date" type="date" />
+
+        <label for="tip-amount">當日實拿小費（覆蓋式）</label>
+        <input id="tip-amount" type="number" inputmode="numeric" min="0" step="1" />
+
+        <button id="tip-save-btn" type="button">儲存小費</button>
+        <button id="tip-clear-btn" type="button">歸零</button>
+
+        <div>
+          <span>今日小費：<strong id="tip-today">0</strong></span>
+          <span>本週小費：<strong id="tip-week">0</strong></span>
+          <span>本月小費：<strong id="tip-month">0</strong></span>
+        </div>
+      </section>
       <div class="stats-accordion">
         <div class="stats-acc-item" data-period="day">
           <button type="button" class="stats-acc-btn" data-toggle-stats="day">
@@ -4297,7 +4313,7 @@ function confirmBonusSummary(periodKey, autoTotal, value) {
   }
 }
 
-function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
+function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "", tipTotalOverride = null) {
   const netCls = s.net < 0 ? "val-neg" : (s.net > 0 ? "val-income-positive" : "");
   const lawCls = s.lawDiff > 0 ? "val-pos" : "";
   const autoBonusTotal = Math.round(Number(s.bonus) || 0);
@@ -4317,28 +4333,19 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
       : `<div class="stats-period-box bonus-period-box"><small>加成總金額</small><strong>$${Number(s.bonus).toFixed(2)}</strong></div>`)
     : "";
   const autoTipTotal = Number(s.tip) || 0;
-  const tipState = bonusPeriodKey ? getTipSummaryView(bonusPeriodKey, autoTipTotal) : { value:autoTipTotal, manual:false };
-  const tipTotal = Number(tipState.value) || 0;
+  const tipTotal = Number.isFinite(Number(tipTotalOverride)) ? Number(tipTotalOverride) : autoTipTotal;
   const actualIncome = Number(s.income || 0) + Number(s.lawDiff || 0) + tipTotal;
-  const tipBoxHtml = bonusPeriodKey
-    ? `<div class="stats-period-box" data-tip-summary="${bonusPeriodKey}">
-        <small>小費合計</small>
-        <div class="tip-summary-row">
-          <strong data-tip-summary-edit="${bonusPeriodKey}">${tipTotal.toFixed(2)}</strong>
-          ${tipState.manual ? '<span class="bonus-summary-confirmed">已手動</span>' : '<span class="muted">點擊修改</span>'}
-        </div>
-      </div>`
-    : `<div class="stats-period-box"><small>小費合計</small><strong>${tipTotal.toFixed(2)}</strong></div>`;
+  const tipBoxHtml = `<div class="stats-period-box"><small>小費合計</small><strong>${tipTotal.toFixed(2)}</strong></div>`;
   return `
     <div class="stats-period-range">區間：${rangeLabel}</div>
     <div class="stats-period-grid">
       <div class="stats-period-box"><small>完成單量</small><strong>${s.count} 筆</strong></div>
       <div class="stats-period-box"><small>完成金額（收入）</small><strong>${s.income.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>收取現金</small><strong>${s.cash.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>收入 - 現金</small><strong class="${netCls}" data-tip-net="${bonusPeriodKey}">${(actualIncome - Number(s.cash || 0)).toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>收入 - 現金</small><strong class="${netCls}">${(actualIncome - Number(s.cash || 0)).toFixed(2)}</strong></div>
       ${tipBoxHtml}
       <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+${s.lawDiff.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>總收入（收入＋專法差額＋小費）</small><strong data-tip-income="${bonusPeriodKey}">${actualIncome.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>總收入（收入＋專法差額＋小費）</small><strong>${actualIncome.toFixed(2)}</strong></div>
       ${bonusBoxHtml}
       <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>${formatWorkDuration(s.workSec)}</strong></div>
     </div>
@@ -4378,95 +4385,100 @@ document.addEventListener("click", e => {
   renderStats();
 });
 
-const TIP_SUMMARY_STORAGE_KEY = "deliveryAssistantTipSummaryManualV1";
+const TIP_STORAGE_KEY = "delivery_manual_daily_tips_v1";
 
-function readTipSummaryValues() {
+function loadManualTips() {
   try {
-    const value = JSON.parse(localStorage.getItem(TIP_SUMMARY_STORAGE_KEY) || "{}");
+    const value = JSON.parse(localStorage.getItem(TIP_STORAGE_KEY) || "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch (_) {
     return {};
   }
 }
 
-function getTipSummaryView(periodKey, autoTotal) {
-  const saved = readTipSummaryValues()[periodKey];
-  if (saved && saved.manual === true && Number.isFinite(Number(saved.value)) && Number(saved.value) >= 0) {
-    return { value:Number(saved.value), manual:true };
-  }
-  return { value:autoTotal, manual:false };
+function saveManualTips(map) {
+  localStorage.setItem(TIP_STORAGE_KEY, JSON.stringify(map));
 }
 
-function saveTipSummaryValue(periodKey, value) {
-  const all = readTipSummaryValues();
-  all[periodKey] = { value, manual:true };
-  try {
-    localStorage.setItem(TIP_SUMMARY_STORAGE_KEY, JSON.stringify(all));
-  } catch (err) {
-    console.warn("小費合計手動數值儲存失敗", err);
-  }
+function formatDateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-document.addEventListener("input", e => {
-  const input = e.target.closest("[data-tip-summary-input]");
-  if (!input) return;
-  const raw = input.value.trim();
-  if (raw === "" || !/^(?:\\d+)(?:\\.\\d{1,2})?$/.test(raw)) return;
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value < 0) return;
-  const periodKey = input.closest("[data-tip-summary]")?.getAttribute("data-tip-summary");
-  if (!periodKey) return;
-  const box = input.closest("[data-tip-summary]");
-  const prior = Number(box.dataset.liveTipValue);
-  const currentTip = Number.isFinite(prior) ? prior : Number(box.querySelector("[data-tip-summary-edit]")?.textContent.replace(/[^\\d.]/g, "")) || 0;
-  const panel = box.closest(".stats-period-grid");
-  const netEl = panel?.querySelector(`[data-tip-net="${periodKey}"]`);
-  const incomeEl = panel?.querySelector(`[data-tip-income="${periodKey}"]`);
-  if (!netEl || !incomeEl) return;
-  const delta = value - currentTip;
-  const income = (Number(incomeEl.textContent) || 0) + delta;
-  const net = (Number(netEl.textContent) || 0) + delta;
-  incomeEl.textContent = income.toFixed(2);
-  netEl.textContent = net.toFixed(2);
-  netEl.className = net < 0 ? "val-neg" : (net > 0 ? "val-income-positive" : "");
-  box.dataset.liveTipValue = String(value);
-  saveTipSummaryValue(periodKey, value);
-});
-
-document.addEventListener("click", e => {
-  const editTarget = e.target.closest("[data-tip-summary-edit]");
-  if (editTarget) {
-    const periodKey = editTarget.getAttribute("data-tip-summary-edit");
-    const box = document.querySelector(`[data-tip-summary="${periodKey}"]`);
-    if (!box || box.querySelector("[data-tip-summary-input]")) return;
-    const currentValue = editTarget.textContent.replace(/[^\d.]/g, "");
-    box.dataset.liveTipValue = currentValue;
-    const row = box.querySelector(".tip-summary-row");
-    if (!row) return;
-    row.innerHTML = `<input type="number" min="0" step="0.01" inputmode="decimal" data-tip-summary-input value="${currentValue}" aria-label="修改小費合計"><button type="button" class="small ok" data-tip-summary-confirm="${periodKey}">確認</button>`;
-    const input = row.querySelector("[data-tip-summary-input]");
-    if (input) { input.focus(); input.select(); }
-    return;
+function getWeekDateKeys(baseDate = new Date()) {
+  const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+  const day = d.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diffToMonday);
+  const keys = [];
+  for (let i = 0; i < 7; i++) {
+    keys.push(formatDateKey(d));
+    d.setDate(d.getDate() + 1);
   }
+  return keys;
+}
 
-  const confirmTarget = e.target.closest("[data-tip-summary-confirm]");
-  if (!confirmTarget) return;
-  const periodKey = confirmTarget.getAttribute("data-tip-summary-confirm");
-  const box = document.querySelector(`[data-tip-summary="${periodKey}"]`);
-  const input = box && box.querySelector("[data-tip-summary-input]");
-  if (!input) return;
-  const raw = input.value.trim();
-  if (raw === "" || !/^(?:\d+)(?:\.\d{1,2})?$/.test(raw)) {
-    input.focus();
-    input.setCustomValidity("請輸入 0 或正數（最多兩位小數）");
-    input.reportValidity();
-    return;
-  }
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value < 0) return;
-  saveTipSummaryValue(periodKey, value);
-  renderStats();
-});
+function getManualTipTotalForRows(rows, fallbackTotal) {
+  const map = loadManualTips();
+  if (!Array.isArray(rows) || !rows.length) return Number(fallbackTotal) || 0;
+  return rows.reduce((total, row) => {
+    const key = row.dateKey;
+    const automatic = Number(row.sum && row.sum.tip || 0);
+    return total + (Object.prototype.hasOwnProperty.call(map, key)
+      ? Math.max(0, Number(map[key]) || 0)
+      : automatic);
+  }, 0);
+}
+
+function updateManualTipInputFromDate() {
+  const dateInput = document.getElementById("tip-date");
+  const amountInput = document.getElementById("tip-amount");
+  if (!dateInput || !amountInput) return;
+  const map = loadManualTips();
+  amountInput.value = Object.prototype.hasOwnProperty.call(map, dateInput.value)
+    ? Number(map[dateInput.value] || 0) : "";
+}
+
+function initManualTipUI() {
+  const dateInput = document.getElementById("tip-date");
+  const amountInput = document.getElementById("tip-amount");
+  const saveBtn = document.getElementById("tip-save-btn");
+  const clearBtn = document.getElementById("tip-clear-btn");
+  if (!dateInput || !amountInput || !saveBtn || !clearBtn) return;
+
+  dateInput.value = formatDateKey(new Date());
+  updateManualTipInputFromDate();
+  dateInput.addEventListener("change", updateManualTipInputFromDate);
+
+  saveBtn.addEventListener("click", () => {
+    const key = dateInput.value;
+    if (!key) return;
+    const raw = amountInput.value.trim();
+    if (raw === "" || !/^\\d+$/.test(raw)) {
+      amountInput.focus();
+      amountInput.setCustomValidity("請輸入 0 或正整數");
+      amountInput.reportValidity();
+      return;
+    }
+    const map = loadManualTips();
+    map[key] = Math.max(0, Math.round(Number(raw) || 0));
+    saveManualTips(map);
+    amountInput.value = map[key];
+    renderStats();
+  });
+
+  clearBtn.addEventListener("click", () => {
+    const key = dateInput.value;
+    if (!key) return;
+    const map = loadManualTips();
+    map[key] = 0;
+    saveManualTips(map);
+    amountInput.value = "0";
+    renderStats();
+  });
+}
 
 const DAILY_STATS_SNAPSHOT_KEY = "deliveryAssistantDailyStatsSnapshotsV1";
 
@@ -4576,18 +4588,27 @@ function renderPeriodStats() {
   const daySum = calcPeriodSummary(dayList, todayRange.start, todayRange.end, list);
   const week = sumDailyStatsRange(b.startOfWeek, nowMs, snapshots, list, nowMs);
   const month = sumDailyStatsRange(b.startOfMonth, nowMs, snapshots, list, nowMs);
+  const todayTipTotal = getManualTipTotalForRows([{ dateKey:fmtYMD(nowMs), sum:daySum }], daySum.tip);
+  const weekTipTotal = getManualTipTotalForRows(week.rows, week.summary.tip);
+  const monthTipTotal = getManualTipTotalForRows(month.rows, month.summary.tip);
+  if ($("tip-today")) $("tip-today").textContent = todayTipTotal.toFixed(0);
+  if ($("tip-week")) $("tip-week").textContent = weekTipTotal.toFixed(0);
+  if ($("tip-month")) $("tip-month").textContent = monthTipTotal.toFixed(0);
 
   if ($("metaDay")) {
     $("metaDay").textContent = `${b.dayLabel} · ${daySum.count}筆 · $${daySum.income.toFixed(0)}`;
-    $("panelDay").innerHTML = buildPeriodHtml(daySum, b.dayLabel, true, "day:" + fmtYMD(nowMs));
+    const dayTipTotal = getManualTipTotalForRows([{ dateKey:fmtYMD(nowMs), sum:daySum }], daySum.tip);
+    $("panelDay").innerHTML = buildPeriodHtml(daySum, b.dayLabel, true, "day:" + fmtYMD(nowMs), dayTipTotal);
   }
   if ($("metaWeek")) {
     $("metaWeek").textContent = `${b.weekLabel} · ${week.summary.count}筆 · $${week.summary.income.toFixed(0)}`;
-    $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel, true, "week:" + fmtYMD(b.startOfWeek));
+    const weekTipTotal = getManualTipTotalForRows(week.rows, week.summary.tip);
+    $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel, true, "week:" + fmtYMD(b.startOfWeek), weekTipTotal);
   }
   if ($("metaMonth")) {
     $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 · ${month.summary.income.toFixed(0)}`;
-    $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel, true, "month:" + monthKey(new Date(b.startOfMonth).getFullYear(), new Date(b.startOfMonth).getMonth()));
+    const monthTipTotal = getManualTipTotalForRows(month.rows, month.summary.tip);
+    $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel, true, "month:" + monthKey(new Date(b.startOfMonth).getFullYear(), new Date(b.startOfMonth).getMonth()), monthTipTotal);
   }
   renderLawSettlementStats(list, nowMs);
 }
@@ -5887,6 +5908,7 @@ function checkAndArchivePreviousMonth() {
 loadState();
 applyPlatformMode();
 renderAll();
+initManualTipUI();
 loadPreviewImagesAsync()
   .then(() => renderAll())
   .catch(err => console.warn("訂單截圖載入失敗", err));
