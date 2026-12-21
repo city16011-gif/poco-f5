@@ -5559,13 +5559,8 @@ function syncNativeOverlay(force = false, resend = false) {
   try {
     if (textChanged) {
       if (!resend) nativeSnapshotVersion += 1;
+      // 新訂單完整快照一次直送原生端，同步更新球體與小卡，不等待分通道佇列。
       window.AndroidBridge.updateOverlay(JSON.stringify({
-        channel: "bubble",
-        version: nativeSnapshotVersion,
-        ...payloadBody
-      }));
-      window.AndroidBridge.updateOverlay(JSON.stringify({
-        channel: "card",
         version: nativeSnapshotVersion,
         ...payloadBody
       }));
