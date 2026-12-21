@@ -539,11 +539,15 @@ public class MainActivity extends AppCompatActivity {
                 MediaStore.Images.Media.RELATIVE_PATH,
                 MediaStore.Images.Media.DATE_ADDED
         };
-        String selection = MediaStore.Images.Media.DATE_ADDED + " >= ?";
-        String[] selectionArgs = new String[]{String.valueOf(Math.max(0L, activityCreatedAtSec - 5L))};
-        String sortOrder = MediaStore.Images.Media._ID + " DESC";
+        boolean hasSpecificChangedUri = changedUri != null && !collection.equals(changedUri);
+        Uri queryUri = hasSpecificChangedUri ? changedUri : collection;
+        String selection = hasSpecificChangedUri ? null
+                : MediaStore.Images.Media.DATE_ADDED + " >= ?";
+        String[] selectionArgs = hasSpecificChangedUri ? null
+                : new String[]{String.valueOf(Math.max(0L, activityCreatedAtSec - 5L))};
+        String sortOrder = hasSpecificChangedUri ? null : MediaStore.Images.Media._ID + " DESC";
 
-        try (Cursor cursor = resolver.query(collection, projection, selection, selectionArgs, sortOrder)) {
+        try (Cursor cursor = resolver.query(queryUri, projection, selection, selectionArgs, sortOrder)) {
             if (cursor == null || !cursor.moveToFirst()) return;
             String id = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID));
             String name = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME));
