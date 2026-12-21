@@ -138,20 +138,6 @@ public class FloatingOverlayService extends Service {
     // 球體與小卡各自接收、排序資料；只有最後更新 Android 畫面時才交回主執行緒。
     private final ExecutorService bubbleReceiveExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService cardReceiveExecutor = Executors.newSingleThreadExecutor();
-    private final Object payloadLock = new Object();
-    private String pendingPayload;
-    private boolean payloadUpdatePosted = false;
-    private final Runnable applyPendingPayload = new Runnable() {
-        @Override public void run() {
-            String payload;
-            synchronized (payloadLock) {
-                payload = pendingPayload;
-                pendingPayload = null;
-                payloadUpdatePosted = false;
-            }
-            if (payload != null) applyPayload(payload);
-        }
-    };
     private JSONObject latestPayload = new JSONObject();
     private volatile JSONObject lastBubbleSnapshot = new JSONObject();
     private volatile JSONObject lastCardSnapshot = new JSONObject();
@@ -492,7 +478,7 @@ public class FloatingOverlayService extends Service {
         }
 
         if (receiver != null) {
-            // 每個通道先在自己的背景佇列接收與複製，不再共用舊的 pendingPayload 排隊鎖。
+            // 每個通道在自己的背景佇列接收與複製。
             receiver.execute(() -> {
                 try {
                     JSONObject snapshot = new JSONObject(incoming.toString());
@@ -508,16 +494,8 @@ public class FloatingOverlayService extends Service {
             return service.handler.post(() -> service.applyPayload(incoming, true));
         }
 
-        synchronized (service.payloadLock) {
-            service.pendingPayload = payload == null ? "{}" : payload;
-            if (!service.payloadUpdatePosted) {
-                service.payloadUpdatePosted = true;
-                if (!service.handler.post(service.applyPendingPayload)) {
-                    service.payloadUpdatePosted = false;
-                }
-            }
-        }
-        return true;
+        String latestPayload = payload == null ? "{}" : payload;
+        return service.handler.post(() -> service.applyPayload(latestPayload));
     }
 
     private static Map<String, JSONObject> readImageSnapshot(JSONObject payload) {
