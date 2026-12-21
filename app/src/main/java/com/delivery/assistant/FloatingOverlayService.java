@@ -1032,7 +1032,7 @@ public class FloatingOverlayService extends Service {
         double bonus = item.optDouble("bonus", 0);
         if (bonus > 0 || item.optBoolean("hasBonusKeyword", false)) {
             String bonusText = bonus > 0
-                    ? "報酬含加成" + String.format(Locale.getDefault(), "%.2f", bonus)
+                    ? "報酬含加成 $" + String.format(Locale.getDefault(), "%.2f", bonus)
                     : "報酬含加成";
             TextView bonusBadge = makeBadge(bonusText, Color.rgb(126, 87, 194));
             bonusBadge.setTextSize(13);
