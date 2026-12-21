@@ -52,6 +52,8 @@ import java.util.concurrent.Executors;
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
+    private static final int MAX_UNCLAIMED_IMAGES = 3;
+    private static long pendingImagesSessionId = -1L;
     private static volatile boolean appVisible = true;
 
     public static void setAppVisible(boolean visible) {
@@ -225,8 +227,18 @@ public class FloatingOverlayService extends Service {
         }
     }
 
-    private static String imageBufferKey(long version, long sessionId, String orderId) {
-        return version + ":" + sessionId + ":" + orderId;
+    private static String imageBufferKey(long sessionId, String orderId) {
+        return sessionId + ":" + orderId;
+    }
+
+    private static synchronized boolean preparePendingImageSession(long sessionId) {
+        if (sessionId < 0L) return false;
+        if (pendingImagesSessionId > sessionId) return false;
+        if (pendingImagesSessionId != sessionId) {
+            pendingImages.clear();
+            pendingImagesSessionId = sessionId;
+        }
+        return true;
     }
 
     public static boolean updateIfRunning(String payload) {
@@ -239,14 +251,24 @@ public class FloatingOverlayService extends Service {
             JSONArray images = incoming.optJSONArray("images");
             long version = incoming.optLong("version", -1L);
             long sessionId = incoming.optLong("sessionId", -1L);
-            if (images != null) {
-                for (int i = 0; i < images.length(); i++) {
-                    JSONObject image = images.optJSONObject(i);
-                    if (image == null) continue;
-                    String orderId = image.optString("orderId",
-                            image.optString("id", image.optString("subId", "")));
-                    if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
-                    pendingImages.putIfAbsent(imageBufferKey(version, sessionId, orderId), image);
+            if (images != null && preparePendingImageSession(sessionId)) {
+                synchronized (pendingImages) {
+                    for (int i = 0; i < images.length(); i++) {
+                        JSONObject image = images.optJSONObject(i);
+                        if (image == null) continue;
+                        String orderId = image.optString("orderId",
+                                image.optString("id", image.optString("subId", "")));
+                        if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
+                        String key = imageBufferKey(sessionId, orderId);
+                        if (pendingImages.containsKey(key)) continue;
+                        int unclaimedCount = 0;
+                        String sessionPrefix = sessionId + ":";
+                        for (String pendingKey : pendingImages.keySet()) {
+                            if (pendingKey.startsWith(sessionPrefix)) unclaimedCount++;
+                        }
+                        if (unclaimedCount >= MAX_UNCLAIMED_IMAGES) continue;
+                        pendingImages.put(key, image);
+                    }
                 }
             }
             FloatingOverlayService service = runningInstance;
@@ -362,7 +384,8 @@ public class FloatingOverlayService extends Service {
                     && incomingSessionId != latestSnapshotSessionId)) {
             return;
         }
-        if (incomingVersion != latestSnapshotVersion || incomingSessionId != latestSnapshotSessionId) {
+        if (incomingSessionId != latestSnapshotSessionId) {
+            if (!preparePendingImageSession(incomingSessionId)) return;
             lockedImageKeys.clear();
         }
         if (incomingVersion > latestSnapshotVersion) {
@@ -403,7 +426,7 @@ public class FloatingOverlayService extends Service {
     }
 
     private void applyBufferedImageToItem(JSONObject item, String type, String orderId) {
-        String key = imageBufferKey(latestSnapshotVersion, latestSnapshotSessionId, orderId);
+        String key = imageBufferKey(latestSnapshotSessionId, orderId);
         if (lockedImageKeys.contains(key)) {
             pendingImages.remove(key);
             return;
@@ -1220,7 +1243,7 @@ public class FloatingOverlayService extends Service {
         if (dataUrl != null && !dataUrl.isEmpty()) {
             int separator = viewKey.indexOf(':');
             String orderId = separator >= 0 ? viewKey.substring(separator + 1) : viewKey;
-            lockedImageKeys.add(imageBufferKey(latestSnapshotVersion, latestSnapshotSessionId, orderId));
+            lockedImageKeys.add(imageBufferKey(latestSnapshotSessionId, orderId));
         }
         thumbnail.setOnClickListener(v -> {
             Object tag = thumbnail.getTag();
