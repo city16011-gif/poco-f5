@@ -2397,6 +2397,28 @@ function parseDollarAmount(text) {
   return null;
 }
 
+function parseOrderAmount(rawText, isStackSignal = false) {
+  const text = String(rawText || "");
+
+  // 1. 原本的 $ 金額辨識，保留原有有效金額範圍
+  const dollarAmount = parseDollarAmount(text);
+  if (dollarAmount !== null) {
+    return dollarAmount;
+  }
+
+  // 2. 夾單備援：沒有 $ 時，抓 +120 這類加號金額，排除 (+0.6公里) 裡的公里數
+  if (isStackSignal) {
+    const cleaned = text.replace(/\(\s*\+\s*\d+(?:\.\d+)?\s*(?:公里|km)\s*\)/gi, " ");
+    const plusAmountMatch = cleaned.match(/(?:^|[^\d.])\+\s*(\d{2,3})(?=$|[^\d.])/m);
+    if (plusAmountMatch) {
+      const value = Number(plusAmountMatch[1]);
+      if (Number.isFinite(value) && value >= 25 && value <= 999) return value;
+    }
+  }
+
+  return NaN;
+}
+
 function hasMoneyMarker(text) {
   const s = cleanOCR(text);
   return /\$|(?:預估報酬|預估收入|行程費用|基本報酬|總計|報酬|金額|費用)/i.test(s);
@@ -2945,11 +2967,10 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     const stackPlusKm = parseStackPlusKM(raw);
     const km = stackPlusKm ?? parseKM(raw);
     const normalizedRaw = cleanOCR(raw).normalize("NFKC");
-    const amountText = normalizedRaw.replace(/\+\s*\$\s*\d{2,3}(?![\d.])/ig, "");
     const detectedCashPay = hasCashPaymentKeyword(raw);
     const detectedStackCue = matchStackSignal(raw);
-    const amt = parseDollarAmount(amountText);
-    if (amt === null) {
+    const amt = parseOrderAmount(raw, detectedStackCue);
+    if (!Number.isFinite(amt)) {
       if (!autoMode) setStatus("未辨識到有效的 $ 金額，未建立訂單");
       return;
     }
