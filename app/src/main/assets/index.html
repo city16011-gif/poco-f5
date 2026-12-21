@@ -5560,6 +5560,12 @@ function syncNativeOverlay(force = false, resend = false) {
     if (textChanged) {
       if (!resend) nativeSnapshotVersion += 1;
       window.AndroidBridge.updateOverlay(JSON.stringify({
+        channel: "bubble",
+        version: nativeSnapshotVersion,
+        ...payloadBody
+      }));
+      window.AndroidBridge.updateOverlay(JSON.stringify({
+        channel: "card",
         version: nativeSnapshotVersion,
         ...payloadBody
       }));
@@ -5607,6 +5613,13 @@ function syncNativeOverlay(force = false, resend = false) {
         return;
       }
       window.AndroidBridge.updateOverlay(JSON.stringify({
+        channel: "bubble",
+        version: imageVersion,
+        sessionId: imageSessionId,
+        images
+      }));
+      window.AndroidBridge.updateOverlay(JSON.stringify({
+        channel: "card",
         version: imageVersion,
         sessionId: imageSessionId,
         images
