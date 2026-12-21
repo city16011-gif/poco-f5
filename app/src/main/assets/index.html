@@ -4600,8 +4600,7 @@ function exportJSON() {
       pad2(backupTime.getMonth() + 1) +
       pad2(backupTime.getDate()) + "_" +
       pad2(backupTime.getHours()) +
-      pad2(backupTime.getMinutes()) +
-      pad2(backupTime.getSeconds()) + ".json";
+      pad2(backupTime.getMinutes()) + ".json";
     if (window.AndroidBridge && typeof window.AndroidBridge.saveBackupFile === "function") {
       const result = String(window.AndroidBridge.saveBackupFile(fileName, payload) || "").trim();
       if (result && !result.startsWith("儲存失敗")) {
