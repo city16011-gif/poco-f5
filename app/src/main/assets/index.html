@@ -5409,24 +5409,7 @@ function syncNativeOverlay(force = false) {
     };
   });
 
-  const images = [];
-  for (const order of getSortedActiveList(activeList)) {
-    if (order.type === "single") {
-      const dataUrl = String(order.ocrCropDataUrl || "");
-      if (dataUrl) images.push({ type: "single", id: String(order.id), orderId: String(order.id), dataUrl });
-    } else if (order.type === "stack" && Array.isArray(order.items)) {
-      for (const sub of order.items) {
-        const dataUrl = String(sub.ocrCropDataUrl || "");
-        if (!sub.delivered && dataUrl) {
-          images.push({
-            type: "stack", stackId: String(order.id),
-            subId: String(sub.id), orderId: String(sub.id), dataUrl
-          });
-        }
-      }
-    }
-  }
-
+  // 先送純文字包；圖片陣列與 Base64 簽章延後到微任務，避免拖慢懸浮球第一拍。
   const payloadBody = {
     sessionId: Number(activeOcrSessionId || 0),
     count,
@@ -5441,12 +5424,11 @@ function syncNativeOverlay(force = false) {
     orders
   };
 
-  // 文字資料與圖片分開比對；圖片不放進文字包，也不影響文字包的簽章。
   const signature = JSON.stringify(payloadBody);
-  const imageSignature = JSON.stringify(images);
   const textChanged = force || signature !== lastNativeOverlaySignature;
-  const imagesChanged = force || imageSignature !== lastNativeOverlayImageSignature;
-  if (!textChanged && !imagesChanged) return;
+  if (!textChanged && !force) {
+    // 即使文字沒變，也允許稍後補送新取得的圖片。
+  }
 
   try {
     if (textChanged) {
@@ -5462,19 +5444,48 @@ function syncNativeOverlay(force = false) {
         } catch (_) {}
       });
     }
+  } catch (err) {
+    console.warn("原生懸浮文字同步失敗", err);
+    return;
+  }
 
-    // 沿用同一個入口，先送訂單文字，再送同版本的圖片資料。
-    if (images.length > 0 && (textChanged || imagesChanged)) {
+  const imageVersion = nativeSnapshotVersion;
+  const imageSessionId = Number(activeOcrSessionId || 0);
+  queueMicrotask(() => {
+    try {
+      const images = [];
+      for (const order of getSortedActiveList(activeList)) {
+        if (order.type === "single") {
+          const dataUrl = String(order.ocrCropDataUrl || "");
+          if (dataUrl) images.push({
+            type: "single", id: String(order.id),
+            orderId: String(order.id), dataUrl
+          });
+        } else if (order.type === "stack" && Array.isArray(order.items)) {
+          for (const sub of order.items) {
+            const dataUrl = String(sub.ocrCropDataUrl || "");
+            if (!sub.delivered && dataUrl) {
+              images.push({
+                type: "stack", stackId: String(order.id),
+                subId: String(sub.id), orderId: String(sub.id), dataUrl
+              });
+            }
+          }
+        }
+      }
+
+      const imageSignature = JSON.stringify(images);
+      if (!images.length || imageSignature === lastNativeOverlayImageSignature) return;
       window.AndroidBridge.updateOverlay(JSON.stringify({
-        version: nativeSnapshotVersion,
-        sessionId: Number(activeOcrSessionId || 0),
+        version: imageVersion,
+        sessionId: imageSessionId,
         images
       }));
+      lastNativeOverlayImageSignature = imageSignature;
+    } catch (err) {
+      console.warn("原生懸浮圖片同步失敗", err);
     }
-    lastNativeOverlayImageSignature = imageSignature;
-  } catch (err) {
-    console.warn("原生懸浮同步失敗", err);
-  }
+  });
 }
 
 let lastOverlayDynamicJson = "";
