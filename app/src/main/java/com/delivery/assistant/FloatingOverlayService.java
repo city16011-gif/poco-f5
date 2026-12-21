@@ -42,10 +42,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
-    private static volatile String pendingImagePayload;
+    private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
     private static volatile boolean appVisible = true;
 
     public static void setAppVisible(boolean visible) {
@@ -121,6 +126,9 @@ public class FloatingOverlayService extends Service {
 
     private final List<TimerLabel> timerLabels = new ArrayList<>();
     private final Map<String, TextView> lawDiffViews = new HashMap<>();
+    private final Map<String, ImageView> cropThumbnailViews = new HashMap<>();
+    private final Set<String> lockedImageKeys = new HashSet<>();
+    private final ExecutorService imageDecodeExecutor = Executors.newSingleThreadExecutor();
     private final Object payloadLock = new Object();
     private String pendingPayload;
     private boolean payloadUpdatePosted = false;
@@ -214,19 +222,33 @@ public class FloatingOverlayService extends Service {
         }
     }
 
+    private static String imageBufferKey(long version, long sessionId, String orderId) {
+        return version + ":" + sessionId + ":" + orderId;
+    }
+
     public static boolean updateIfRunning(String payload) {
         final JSONObject incoming;
         try { incoming = new JSONObject(payload == null ? "{}" : payload); }
         catch (Exception ignored) { return false; }
 
-        // 文字包與圖片包共用 updateOverlay 入口；依資料內容分流處理。
+        // 圖片封包共用原入口，按版本、工作階段、訂單 ID 分開暫存。
         if (incoming.has("images")) {
-            FloatingOverlayService service = runningInstance;
-            if (service == null) {
-                pendingImagePayload = payload;
-                return true;
+            JSONArray images = incoming.optJSONArray("images");
+            long version = incoming.optLong("version", -1L);
+            long sessionId = incoming.optLong("sessionId", -1L);
+            if (images != null) {
+                for (int i = 0; i < images.length(); i++) {
+                    JSONObject image = images.optJSONObject(i);
+                    if (image == null) continue;
+                    String orderId = image.optString("orderId",
+                            image.optString("id", image.optString("subId", "")));
+                    if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
+                    pendingImages.putIfAbsent(imageBufferKey(version, sessionId, orderId),
+                            new JSONObject(image.toString()));
+                }
             }
-            service.handler.post(() -> service.applyImagePayload(payload));
+            FloatingOverlayService service = runningInstance;
+            if (service != null) service.handler.post(service::applyBufferedImages);
             return true;
         }
 
@@ -341,6 +363,7 @@ public class FloatingOverlayService extends Service {
         if (incomingVersion > latestSnapshotVersion) {
             latestSnapshotVersion = incomingVersion;
         }
+        if (incomingVersion != latestSnapshotVersion || incomingSessionId != latestSnapshotSessionId) lockedImageKeys.clear();
         latestSnapshotSessionId = incomingSessionId;
         latestPayload = incoming;
         saveLatestSnapshot();
@@ -350,76 +373,69 @@ public class FloatingOverlayService extends Service {
         if (appVisible) return;
 
         applyBallQuickState(latestPayload);
-        if (expanded) {
-            renderOverlay();
-        }
+        if (expanded) renderOverlay();
+        applyBufferedImages();
     }
 
-    private void applyImagePayload(String raw) {
-        final JSONObject incoming;
-        try { incoming = new JSONObject(raw == null ? "{}" : raw); }
-        catch (Exception ignored) { return; }
-
-        // 圖片包沿用文字包的版本號與 OCR 工作階段。
-        if (incoming.optLong("version", -1L) != latestSnapshotVersion
-                || incoming.optLong("sessionId", -1L) != latestSnapshotSessionId) {
-            return;
-        }
-
-        JSONArray images = incoming.optJSONArray("images");
+    private void applyBufferedImages() {
+        if (latestSnapshotVersion < 0L) return;
         JSONArray orders = latestPayload.optJSONArray("orders");
-        if (images == null || orders == null) return;
-
-        boolean changed = false;
-        for (int i = 0; i < images.length(); i++) {
-            JSONObject image = images.optJSONObject(i);
-            if (image == null) continue;
-            String dataUrl = image.optString("dataUrl", "");
-            if (dataUrl.isEmpty()) continue;
-
-            String type = image.optString("type", "");
-            String id = image.optString("id", "");
-            String stackId = image.optString("stackId", "");
-            String subId = image.optString("subId", "");
-
-            for (int j = 0; j < orders.length(); j++) {
-                JSONObject order = orders.optJSONObject(j);
-                if (order == null) continue;
-
-                if ("single".equals(type) && "single".equals(order.optString("type"))
-                        && id.equals(order.optString("id"))) {
-                    try {
-                        order.put("ocrCropDataUrl", dataUrl);
-                        changed = true;
-                    } catch (Exception ignored) {
-                    }
-                    break;
-                }
-
-                if ("stack".equals(type) && "stack".equals(order.optString("type"))
-                        && stackId.equals(order.optString("id"))) {
-                    JSONArray items = order.optJSONArray("items");
-                    if (items == null) continue;
-                    for (int k = 0; k < items.length(); k++) {
-                        JSONObject sub = items.optJSONObject(k);
-                        if (sub == null || !subId.equals(sub.optString("id"))) continue;
-                        try {
-                            sub.put("ocrCropDataUrl", dataUrl);
-                            changed = true;
-                        } catch (Exception ignored) {
-                        }
-                        break;
-                    }
-                    break;
+        if (orders == null) return;
+        for (int i = 0; i < orders.length(); i++) {
+            JSONObject order = orders.optJSONObject(i);
+            if (order == null) continue;
+            String type = order.optString("type", "single");
+            if ("single".equals(type)) {
+                applyBufferedImageToItem(order, "single", order.optString("id", ""));
+            } else if ("stack".equals(type)) {
+                JSONArray items = order.optJSONArray("items");
+                if (items == null) continue;
+                for (int j = 0; j < items.length(); j++) {
+                    JSONObject sub = items.optJSONObject(j);
+                    if (sub != null) applyBufferedImageToItem(sub, "stack", sub.optString("id", ""));
                 }
             }
         }
+    }
 
-        if (!changed) return;
-        saveLatestSnapshot();
-        payloadDirty = true;
-        ordersDirty = true;
-        if (expanded && !appVisible) renderOverlay();
+    private void applyBufferedImageToItem(JSONObject item, String type, String orderId) {
+        String key = imageBufferKey(latestSnapshotVersion, latestSnapshotSessionId, orderId);
+        if (lockedImageKeys.contains(key)) return;
+        JSONObject image = pendingImages.remove(key);
+        if (image == null) return;
+        String dataUrl = image.optString("dataUrl", "");
+        if (dataUrl.isEmpty()) return;
+        try {
+            item.put("ocrCropDataUrl", dataUrl);
+            lockedImageKeys.add(key);
+            saveLatestSnapshot();
+            updateCropThumbnail(type + ":" + orderId, dataUrl);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void updateCropThumbnail(String viewKey, String dataUrl) {
+        ImageView target = cropThumbnailViews.get(viewKey);
+        if (target == null || dataUrl == null || dataUrl.isEmpty()) return;
+        imageDecodeExecutor.execute(() -> {
+            Bitmap bitmap = null;
+            try {
+                int comma = dataUrl.indexOf(',');
+                if (comma >= 0) {
+                    byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+                    bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                }
+            } catch (Exception ignored) {
+            }
+            final Bitmap decoded = bitmap;
+            if (decoded == null) return;
+            handler.post(() -> {
+                if (cropThumbnailViews.get(viewKey) != target || target.getParent() == null) return;
+                target.setImageBitmap(decoded);
+                target.setTag(decoded);
+                target.setVisibility(View.VISIBLE);
+            });
+        });
     }
 
     private void applyImmediateCount(int countValue, boolean hasStack, boolean hasCash) {
@@ -890,6 +906,7 @@ public class FloatingOverlayService extends Service {
         JSONArray orders = latestPayload.optJSONArray("orders");
         timerLabels.clear();
         lawDiffViews.clear();
+        cropThumbnailViews.clear();
         content.removeAllViews();
 
         if (orders == null || orders.length() == 0) {
@@ -976,7 +993,7 @@ public class FloatingOverlayService extends Service {
             }
             addStackRateText(headingRow, stackRateData);
         }
-        addCropThumbnail(headingRow, order.optString("ocrCropDataUrl", ""));
+        addCropThumbnail(headingRow, order.optString("ocrCropDataUrl", ""), type + ":" + id);
         card.addView(headingRow);
 
         if (type.equals("single")) {
@@ -1028,7 +1045,7 @@ public class FloatingOverlayService extends Service {
                     LinearLayout.LayoutParams subKmLp = new LinearLayout.LayoutParams(-2, -2);
                     subKmLp.leftMargin = dp(3);
                     subHeadingRow.addView(subKmLabel, subKmLp);
-                    addCropThumbnail(subHeadingRow, sub.optString("ocrCropDataUrl", ""));
+                    addCropThumbnail(subHeadingRow, sub.optString("ocrCropDataUrl", ""), "stack:" + sub.optString("id", ""));
                     subCard.addView(subHeadingRow);
 
                     // 每筆子單在自己的子卡內顯示自己的計時，使用該子單接單時間。
@@ -1121,45 +1138,39 @@ public class FloatingOverlayService extends Service {
         parent.addView(badge, lp);
     }
 
-    private void addCropThumbnail(LinearLayout parent, String dataUrl) {
-        if (dataUrl == null || dataUrl.isEmpty()) return;
-        try {
-            int comma = dataUrl.indexOf(',');
-            if (comma < 0) return;
-            byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
-            Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-            if (bitmap == null) return;
-
-            ImageView thumbnail = new ImageView(this);
-            thumbnail.setImageBitmap(bitmap);
-            thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            thumbnail.setBackgroundColor(Color.rgb(12, 18, 28));
-            thumbnail.setPadding(dp(2), dp(2), dp(2), dp(2));
-            LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(58), dp(58));
-            thumbLp.leftMargin = dp(6);
-            parent.addView(thumbnail, thumbLp);
-            thumbnail.setOnClickListener(v -> {
-                ImageView enlarged = new ImageView(this);
-                enlarged.setImageBitmap(bitmap);
-                enlarged.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                int maxWidth = Math.min(dp(340), Math.max(dp(220), cachedScreenW - dp(40)));
-                int maxHeight = Math.min(dp(560), Math.max(dp(280), cachedScreenH - dp(180)));
-                enlarged.setAdjustViewBounds(true);
-                enlarged.setMaxWidth(maxWidth);
-                enlarged.setMaxHeight(maxHeight);
-                AlertDialog dialog = new AlertDialog.Builder(this)
-                        .setView(enlarged)
-                        .setPositiveButton("關閉", null)
-                        .create();
-                if (dialog.getWindow() != null) {
-                    dialog.getWindow().setType(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                            : WindowManager.LayoutParams.TYPE_PHONE);
-                }
-                dialog.show();
-            });
-        } catch (Exception ignored) {
-        }
+    private void addCropThumbnail(LinearLayout parent, String dataUrl, String viewKey) {
+        ImageView thumbnail = new ImageView(this);
+        thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        thumbnail.setBackgroundColor(Color.rgb(12, 18, 28));
+        thumbnail.setPadding(dp(2), dp(2), dp(2), dp(2));
+        LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(58), dp(58));
+        thumbLp.leftMargin = dp(6);
+        parent.addView(thumbnail, thumbLp);
+        thumbnail.setVisibility(View.GONE);
+        cropThumbnailViews.put(viewKey, thumbnail);
+        thumbnail.setOnClickListener(v -> {
+            Object tag = thumbnail.getTag();
+            if (!(tag instanceof Bitmap)) return;
+            ImageView enlarged = new ImageView(this);
+            enlarged.setImageBitmap((Bitmap) tag);
+            enlarged.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int maxWidth = Math.min(dp(340), Math.max(dp(220), cachedScreenW - dp(40)));
+            int maxHeight = Math.min(dp(560), Math.max(dp(280), cachedScreenH - dp(180)));
+            enlarged.setAdjustViewBounds(true);
+            enlarged.setMaxWidth(maxWidth);
+            enlarged.setMaxHeight(maxHeight);
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setView(enlarged)
+                    .setPositiveButton("關閉", null)
+                    .create();
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setType(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        : WindowManager.LayoutParams.TYPE_PHONE);
+            }
+            dialog.show();
+        });
+        if (dataUrl != null && !dataUrl.isEmpty()) updateCropThumbnail(viewKey, dataUrl);
     }
 
     private void addInfoBadges(LinearLayout parent, JSONObject item) {
