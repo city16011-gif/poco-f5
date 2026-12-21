@@ -235,7 +235,12 @@ public class MainActivity extends AppCompatActivity {
                     finishOverlaySync(syncGeneration);
                     return;
                 }
-                host.webView.evaluateJavascript(payload, value -> finishOverlaySync(syncGeneration));
+                host.webView.evaluateJavascript(payload, value -> {
+                    try {
+                    } finally {
+                        finishOverlaySync(syncGeneration);
+                    }
+                });
             } catch (Exception ignored) {
                 finishOverlaySync(syncGeneration);
             }
@@ -254,7 +259,11 @@ public class MainActivity extends AppCompatActivity {
             overlaySyncTimeoutRunnable = null;
             host = overlayHost;
             if (latestQueuedPayload != null) {
-                nextPayload = latestQueuedPayload;
+                if (host != null && host.webPageReady && host.webView != null) {
+                    nextPayload = latestQueuedPayload;
+                } else {
+                    pendingOverlayPayload = latestQueuedPayload;
+                }
                 latestQueuedPayload = null;
             } else if (pendingOverlayPayload != null && host != null && host.webPageReady && host.webView != null) {
                 nextPayload = pendingOverlayPayload;
