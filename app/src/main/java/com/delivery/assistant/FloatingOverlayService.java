@@ -51,6 +51,7 @@ import java.util.concurrent.Executors;
 
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
+    private static volatile String pendingImmediatePayload;
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
     private static volatile boolean appVisible = true;
 
@@ -348,7 +349,10 @@ public class FloatingOverlayService extends Service {
             return true;
         }
 
-        if (service == null) return false;
+        if (service == null) {
+            pendingImmediatePayload = payload == null ? "{}" : payload;
+            return false;
+        }
         return service.handler.post(() -> service.applyPayload(payload == null ? "{}" : payload));
     }
 
@@ -714,6 +718,9 @@ public class FloatingOverlayService extends Service {
         createNotificationChannel();
         startForegroundCompat();
         createOverlay();
+        String pending = pendingImmediatePayload;
+        pendingImmediatePayload = null;
+        if (pending != null) applyPayload(pending);
         restoreLatestSnapshot();
         handler.postDelayed(timerTicker, 1000);
         handler.postDelayed(screenshotHeartbeat, 45_000L);
