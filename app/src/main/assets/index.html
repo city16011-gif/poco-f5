@@ -2180,7 +2180,8 @@ function matchStackSignal(rawText) {
   const text = cleanOCR(rawText).normalize("NFKC");
   const hasPlusKmInParens = parseStackPlusKM(text) !== null;
   const hasPlusAmount = /(?:^|[^\d])\+\s*\d{2,3}(?![\d.])/i.test(text);
-  return hasPlusKmInParens || hasPlusAmount;
+  const hasPlusMinutes = parseMinuteSignal(text) !== null;
+  return hasPlusKmInParens || hasPlusAmount || hasPlusMinutes;
 }
 
 function hasStackPlusSign(text) {
@@ -2239,6 +2240,18 @@ function detectCanvasPlusSign(cvs) {
   } catch (_) {
     return false;
   }
+}
+
+function parseMinuteSignal(rawText) {
+  const text = String(rawText || "");
+  // 錨定在 + 號後完整吃掉數字（含小數），再接分鐘/分/min，避免只抓到尾數 1
+  const match = text.match(/(?:^|[^\d.+])\+\s*(\d+(?:\.\d+)?)\s*(?:分鐘|分|min\b)/i);
+  if (!match) return null;
+
+  const minutes = Number(match[1]);
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 60) return null;
+
+  return minutes;
 }
 
 function parseMinutes(text) {
@@ -2987,7 +3000,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     const bonusAmt = parseBaseBonus(raw, amt);
     const hasBonusKw = hasBonusCharKeyword(raw);
 
-    const parsedMins = parseMinutes(raw);
+    const parsedMins = parseMinuteSignal(raw) ?? parseMinutes(raw);
     const mins = parsedMins ?? null;
     const shopAddrVal = $("shopAddrInput") ? $("shopAddrInput").value.trim() : "";
     const custAddrVal = $("custAddrInput") ? $("custAddrInput").value.trim() : "";
