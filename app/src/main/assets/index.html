@@ -2818,7 +2818,10 @@ function setKmInputState(missing) {
 }
 
 function clearCurrentMainOrder(id) {
-  if (state.currentMainOrderId === id) state.currentMainOrderId = null;
+  if (state.currentMainOrderId === id) {
+    state.currentMainOrderId = null;
+    if (lastAutoOcrGroupId === id) lastAutoOcrGroupId = null;
+  }
 }
 
 function applyOcrGrouping(state, order, isStackSignal) {
@@ -3235,7 +3238,10 @@ function mergeSelected() {
     items
   };
   state.active = [stack, ...state.active.filter(x => !idSet.has(x.id))];
-  if (picked.some(x => x.id === state.currentMainOrderId)) state.currentMainOrderId = null;
+  if (picked.some(x => x.id === state.currentMainOrderId)) {
+    state.currentMainOrderId = null;
+    lastAutoOcrGroupId = null;
+  }
   selectedIds.clear();
   saveState();
   renderAll();
@@ -3469,7 +3475,10 @@ function cancelSub(stackId, subId) {
         cash: Number(onlyLeft.cash || 0),
         pickedAt: onlyLeft.pickedAt || null
       };
-      if (state.currentMainOrderId === stackId) state.currentMainOrderId = onlyLeft.id;
+      if (state.currentMainOrderId === stackId) {
+        state.currentMainOrderId = onlyLeft.id;
+        lastAutoOcrGroupId = onlyLeft.id;
+      }
     }
   }
   saveState();
@@ -4744,6 +4753,7 @@ function resetAll() {
   if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('idle');
   state.active = [];
   state.currentMainOrderId = null;
+  lastAutoOcrGroupId = null;
   state.completed = [];
   selectedIds.clear();
   saveState();
