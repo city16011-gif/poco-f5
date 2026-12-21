@@ -3968,18 +3968,19 @@ function syncLawSettlementArchiveBackup() {
   const retained = archived.filter(item =>
     item && Number(item.endExclusive || item.start || 0) > cutoffMs
   );
+  const archiveSignature = JSON.stringify(retained);
   const payload = JSON.stringify({
     backupType: "delivery-assistant-law-settlement-archive",
     backupVersion: 1,
     updatedAt: new Date().toISOString(),
     periods: retained
   }, null, 2);
-  if (payload === lawSettlementBackupLastPayload) return;
+  if (archiveSignature === lawSettlementBackupLastPayload) return;
   const bridge = window.AndroidBridge;
   if (!bridge || typeof bridge.saveBackupFile !== "function") return;
   const result = String(bridge.saveBackupFile("外送專法助手_已結算歷史備份.json", payload) || "").trim();
   if (result && !result.startsWith("儲存失敗")) {
-    lawSettlementBackupLastPayload = payload;
+    lawSettlementBackupLastPayload = archiveSignature;
     if (retained.length !== archived.length) {
       state.lawSettlementArchived = retained;
       saveState();
