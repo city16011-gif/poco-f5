@@ -5474,7 +5474,8 @@ function getCompletedActualLawDiffTotal() {
 }
 
 function syncNativeOverlay(force = false, resend = false) {
-  if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlay !== "function") return;
+  if (!window.AndroidBridge || (typeof window.AndroidBridge.updateOverlayImmediate !== "function"
+      && typeof window.AndroidBridge.updateOverlay !== "function")) return;
   const now = Date.now();
   const activeList = Array.isArray(state.active) ? state.active : [];
   let count = 0;
@@ -5559,10 +5560,15 @@ function syncNativeOverlay(force = false, resend = false) {
   try {
     if (textChanged) {
       if (!resend) nativeSnapshotVersion += 1;
-      window.AndroidBridge.updateOverlay(JSON.stringify({
+      const overlayPayload = JSON.stringify({
         version: nativeSnapshotVersion,
         ...payloadBody
-      }));
+      });
+      if (typeof window.AndroidBridge.updateOverlayImmediate === "function") {
+        window.AndroidBridge.updateOverlayImmediate(overlayPayload);
+      } else {
+        window.AndroidBridge.updateOverlay(overlayPayload);
+      }
       lastNativeOverlaySignature = signature;
       queueMicrotask(() => {
         try {
