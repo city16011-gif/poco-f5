@@ -52,7 +52,6 @@ import java.util.concurrent.Executors;
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
-    private static final int MAX_UNCLAIMED_IMAGES = 3;
     private static long pendingImagesSessionId = -1L;
     private static volatile boolean appVisible = true;
 
@@ -260,12 +259,6 @@ public class FloatingOverlayService extends Service {
                         if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
                         String key = imageBufferKey(sessionId, orderId);
                         if (pendingImages.containsKey(key)) continue;
-                        int unclaimedCount = 0;
-                        String sessionPrefix = sessionId + ":";
-                        for (String pendingKey : pendingImages.keySet()) {
-                            if (pendingKey.startsWith(sessionPrefix)) unclaimedCount++;
-                        }
-                        if (unclaimedCount >= MAX_UNCLAIMED_IMAGES) continue;
                         pendingImages.put(key, image);
                     }
                 }
