@@ -2912,11 +2912,11 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     const stackPlusKm = parseStackPlusKM(raw);
     const km = stackPlusKm ?? parseKM(raw);
     const normalizedRaw = cleanOCR(raw).normalize("NFKC");
-    if (/\+\s*\$\s*\d{2,3}(?![\d.])/i.test(normalizedRaw)) return;
+    const amountText = normalizedRaw.replace(/\+\s*\$\s*\d{2,3}(?![\d.])/ig, "");
     const detectedPlusAmount = /(?:^|[^\d])\+\s*\d{2,3}(?![\d.])/i.test(normalizedRaw);
     const detectedCashPay = hasCashPaymentKeyword(raw);
     const detectedStackCue = stackPlusKm !== null || detectedPlusAmount;
-    const amt = parseDollarAmount(raw);
+    const amt = parseDollarAmount(amountText);
     if (amt === null) {
       if (!autoMode) setStatus("未辨識到有效的 $ 金額，未建立訂單");
       return;
