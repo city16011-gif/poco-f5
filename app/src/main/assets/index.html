@@ -2535,6 +2535,8 @@ function applyBonusState(boxEl, order, ocrBonus) {
   if (isMatch) {
     setBonusReadonly(boxEl, boxBonus);
   } else {
+    const bonusBox = $("bonusBox");
+    if (bonusBox) bonusBox.classList.remove("hidden");
     enterBonusEdit(boxEl, order, syncOrderAndBubble);
   }
 }
