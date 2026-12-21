@@ -49,6 +49,10 @@ public class MainActivity extends AppCompatActivity {
 
     private static volatile MainActivity overlayHost;
     private static volatile long lastExpandedOverlaySyncRequestMs = 0L;
+    private static boolean overlaySyncInProgress = false;
+    private static long overlaySyncGeneration = 0L;
+    private static Runnable overlaySyncTimeoutRunnable;
+    private static final long OVERLAY_SYNC_TIMEOUT_MS = 5_000L;
     private static final Object overlayActionLock = new Object();
     private static final ArrayDeque<OverlayAction> pendingOverlayActions = new ArrayDeque<>();
     private volatile boolean webPageReady = false;
@@ -171,21 +175,52 @@ public class MainActivity extends AppCompatActivity {
         MainActivity host = overlayHost;
         if (host == null || !host.webPageReady) return;
         long now = System.currentTimeMillis();
+        final long syncGeneration;
+        final Runnable timeoutRunnable;
         synchronized (MainActivity.class) {
-            if (now - lastExpandedOverlaySyncRequestMs < 1000L) return;
+            if (overlaySyncInProgress || now - lastExpandedOverlaySyncRequestMs < 1000L) return;
             lastExpandedOverlaySyncRequestMs = now;
+            overlaySyncInProgress = true;
+            syncGeneration = ++overlaySyncGeneration;
+            timeoutRunnable = () -> finishOverlaySync(syncGeneration);
+            overlaySyncTimeoutRunnable = timeoutRunnable;
         }
-        host.mainHandler.post(() -> {
+        host.mainHandler.postDelayed(timeoutRunnable, OVERLAY_SYNC_TIMEOUT_MS);
+        boolean posted = host.mainHandler.post(() -> {
+            boolean callbackExpected = false;
             try {
                 if (host.webView != null && host.webPageReady) {
                     String script = resend
                             ? "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay(false, true);"
                             : "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay();";
-                    host.webView.evaluateJavascript(script, null);
+                    callbackExpected = true;
+                    host.webView.evaluateJavascript(script, value -> {
+                        try {
+                        } finally {
+                            finishOverlaySync(syncGeneration);
+                        }
+                    });
                 }
             } catch (Exception ignored) {
+            } finally {
+                if (!callbackExpected) finishOverlaySync(syncGeneration);
             }
         });
+        if (!posted) finishOverlaySync(syncGeneration);
+    }
+
+    private static void finishOverlaySync(long syncGeneration) {
+        Runnable timeoutRunnable;
+        synchronized (MainActivity.class) {
+            if (!overlaySyncInProgress || syncGeneration != overlaySyncGeneration) return;
+            overlaySyncInProgress = false;
+            timeoutRunnable = overlaySyncTimeoutRunnable;
+            overlaySyncTimeoutRunnable = null;
+        }
+        MainActivity host = overlayHost;
+        if (host != null && timeoutRunnable != null) {
+            host.mainHandler.removeCallbacks(timeoutRunnable);
+        }
     }
 
     public static void requestScreenshotRescanIfStale() {
