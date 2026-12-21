@@ -232,6 +232,56 @@ public class FloatingOverlayService extends Service {
         service.handler.post(() -> service.applyDynamicPayload(payload));
     }
 
+    public static void updateKmIfRunning(String orderId, String stackId, String subId, double km) {
+        FloatingOverlayService service = runningInstance;
+        if (service == null || !Double.isFinite(km) || km <= 0) return;
+        service.handler.post(() -> service.applyKmPatch(orderId, stackId, subId, km));
+    }
+
+    private void applyKmPatch(String orderId, String stackId, String subId, double km) {
+        JSONArray orders = latestPayload.optJSONArray("orders");
+        if (orders == null) return;
+        boolean changed = false;
+        for (int i = 0; i < orders.length(); i++) {
+            JSONObject order = orders.optJSONObject(i);
+            if (order == null) continue;
+            if (stackId == null || stackId.isEmpty()) {
+                if ("single".equals(order.optString("type"))
+                        && orderId != null && orderId.equals(order.optString("id"))
+                        && order.optDouble("km", 0) <= 0) {
+                    try { order.put("km", String.valueOf(km)); changed = true; } catch (Exception ignored) {}
+                }
+            } else if ("stack".equals(order.optString("type"))
+                    && stackId.equals(order.optString("id"))) {
+                JSONArray items = order.optJSONArray("items");
+                if (items == null) continue;
+                for (int j = 0; j < items.length(); j++) {
+                    JSONObject item = items.optJSONObject(j);
+                    if (item == null || subId == null || !subId.equals(item.optString("id"))
+                            || item.optDouble("km", 0) > 0) continue;
+                    try {
+                        item.put("km", String.valueOf(km));
+                        double totalKm = 0;
+                        for (int k = 0; k < items.length(); k++) {
+                            JSONObject pending = items.optJSONObject(k);
+                            if (pending != null) totalKm += pending.optDouble("km", 0);
+                        }
+                        order.put("km", String.format(Locale.US, "%.1f", totalKm));
+                        changed = true;
+                    } catch (Exception ignored) {
+                    }
+                    break;
+                }
+            }
+            if (changed) break;
+        }
+        if (!changed) return;
+        saveLatestSnapshot();
+        ordersDirty = true;
+        payloadDirty = true;
+        if (expanded && !appVisible) renderOverlay();
+    }
+
     private void applyDynamicPayload(String raw) {
         if (appVisible) return;
         try {
