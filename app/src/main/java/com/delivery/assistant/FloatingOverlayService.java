@@ -225,7 +225,11 @@ public class FloatingOverlayService extends Service {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
                 float threshold = 7f * getResources().getDisplayMetrics().density;
-                if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > threshold) {
+                boolean horizontalDrag = Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > threshold;
+                boolean verticalAtEdge = Math.abs(dy) > Math.abs(dx)
+                        && Math.abs(dy) > threshold
+                        && !canScrollVertically(dy < 0 ? 1 : -1);
+                if (horizontalDrag || verticalAtEdge) {
                     dragging = true;
                     if (dragTouchListener != null && dragDownEvent != null) {
                         dragTouchListener.onTouch(this, dragDownEvent);
