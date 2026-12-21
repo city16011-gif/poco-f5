@@ -2908,34 +2908,46 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     const useStack = Boolean(explicitStackIntent || detectedStackCue);
 
     if (amt !== null) {
-      if (useStack) {
-        // 自動 OCR 的夾單只掛到本輪最近辨識的獨立主單，不沿用其他既有夾單。
-        if (autoMode && !lastAutoOcrGroupId) {
+      if (autoMode) {
+        if (detectedStackCue) {
+          const currentGroup = lastAutoOcrGroupId
+            ? state.active.find(x => x.id === lastAutoOcrGroupId && (x.type === "single" || x.type === "stack"))
+            : null;
+          const currentCount = currentGroup
+            ? (currentGroup.type === "stack" ? (currentGroup.items || []).length : 1)
+            : 0;
+          if (currentGroup && currentCount < 5) {
+            lastAutoCreatedStackItemId = appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw, raw, currentGroup.id);
+            const updatedGroup = state.active.find(x => x.id === currentGroup.id && x.type === "stack");
+            if (updatedGroup) lastAutoOcrGroupId = updatedGroup.id;
+          } else {
+            // 沒有可掛載的最近主單，或該組已滿 5 筆：另開獨立單，避免跨組混入。
+            lastAutoCreatedOrderId = createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw, raw);
+            lastAutoOcrGroupId = lastAutoCreatedOrderId;
+            lastAutoCreatedStackItemId = null;
+          }
+        } else {
+          // 每遇到新的獨立單就建立新主單，並立即切換目前自動 OCR 分組。
           lastAutoCreatedOrderId = createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw, raw);
-        if (autoMode) lastAutoOcrGroupId = lastAutoCreatedOrderId;
           lastAutoOcrGroupId = lastAutoCreatedOrderId;
           lastAutoCreatedStackItemId = null;
-        } else {
-          // 若剛才選圖自動辨識已先建過同一張獨立單，先移除該自動獨立單再改併入夾疊單，避免重複
-          if (lastAutoCreatedOrderId) {
-            const dupIdx = state.active.findIndex(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
-            if (dupIdx >= 0) {
-              state.active.splice(dupIdx, 1);
-              selectedIds.delete(lastAutoCreatedOrderId);
-            }
-            lastAutoCreatedOrderId = null;
-          }
-          lastAutoCreatedStackItemId = appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw, raw, autoMode ? lastAutoOcrGroupId : null);
-          if (autoMode && lastAutoCreatedStackItemId) {
-            const autoGroup = state.active.find(x => x.type === "stack" && x.items.some(item => item.id === lastAutoCreatedStackItemId));
-            if (autoGroup) lastAutoOcrGroupId = autoGroup.id;
-          }
         }
-        if (detectedPlus && !asStack && !pendingStackAfterOCR) {
-          setStatus(`偵測到圖卡有「+」號，已自動歸類加入夾疊單：${amt}${bonusAmt ? `（報酬含加成${Number(bonusAmt).toFixed(2)}）` : ""} / ${km === null ? "公里待補填" : km + " km"}`);
+      } else if (useStack) {
+        // 手動夾單流程維持原本處理方式。
+        if (lastAutoCreatedOrderId) {
+          const dupIdx = state.active.findIndex(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
+          if (dupIdx >= 0) {
+            state.active.splice(dupIdx, 1);
+            selectedIds.delete(lastAutoCreatedOrderId);
+          }
+          lastAutoCreatedOrderId = null;
         }
+        lastAutoCreatedStackItemId = appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw, raw);
       } else {
         lastAutoCreatedOrderId = createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw, raw);
+      }
+      if (detectedPlus && !asStack && !pendingStackAfterOCR) {
+        setStatus(`偵測到圖卡有「+」號，已自動歸類加入夾疊單：${amt}${bonusAmt ? `（報酬含加成${Number(bonusAmt).toFixed(2)}）` : ""} / ${km === null ? "公里待補填" : km + " km"}`);
       }
     } else {
       setStatus(`已建立訂單：${amt}；${km === null ? "公里數未辨識，橘燈欄位可手動補填" : km + " km"}`);
@@ -2950,7 +2962,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
   } finally {
     busyOCR = false;
     pendingStackAfterOCR = false;
-    
+    if (autoMode) pendingStackAfterOCR = false;
   }
 }
 
@@ -3061,7 +3073,7 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
     : state.active.find(x => x.type === "stack");
   if (stack) {
     if (targetOrderId && stack.items.length >= 5) {
-      setStatus("此組夾單已達 5 筆上限");
+      setStatus("此組訂單已達 5 筆上限");
       return null;
     }
     stack.items.push(sub);
