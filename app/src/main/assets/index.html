@@ -5492,6 +5492,7 @@ function syncNativeOverlay(force = false, resend = false) {
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
         start: Number(x.start || now), picked: Boolean(x.pickedAt),
+        ocrCropDataUrl: String(x.ocrCropDataUrl || ""),
         minutes: Number(x.minutes || 0), bonus: Number(x.bonus || 0),
         hasBonusKeyword: Boolean(x.hasBonusKeyword), cash: Number(x.cash || 0),
         hasCashKeyword: Boolean(x.hasCashKeyword),
@@ -5526,6 +5527,7 @@ function syncNativeOverlay(force = false, resend = false) {
           id: String(sub.id), number: orderIndexMap.get(sub.id) || 1,
           amount: String(sub.amount), km: String(sub.km),
           start: Number(sub.start), picked: Boolean(sub.pickedAt),
+          ocrCropDataUrl: String(sub.ocrCropDataUrl || ""),
           bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
           cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
           fromPlus: Boolean(sub.fromPlus),
@@ -5576,54 +5578,6 @@ function syncNativeOverlay(force = false, resend = false) {
     return;
   }
 
-  const imageVersion = nativeSnapshotVersion;
-  const imageSessionId = Number(activeOcrSessionId || 0);
-  queueMicrotask(() => {
-    try {
-      const images = [];
-      for (const order of getSortedActiveList(activeList)) {
-        if (order.type === "single") {
-          const dataUrl = String(order.ocrCropDataUrl || "");
-          if (dataUrl) images.push({
-            type: "single", id: String(order.id),
-            orderId: String(order.id), dataUrl
-          });
-        } else if (order.type === "stack" && Array.isArray(order.items)) {
-          for (const sub of order.items) {
-            const dataUrl = String(sub.ocrCropDataUrl || "");
-            if (!sub.delivered && dataUrl) {
-              images.push({
-                type: "stack", stackId: String(order.id),
-                subId: String(sub.id), orderId: String(sub.id), dataUrl
-              });
-            }
-          }
-        }
-      }
-
-      const imageSignature = JSON.stringify(images);
-      if (imageSignature === lastNativeOverlayImageSignature) return;
-      if (!images.length) {
-        lastNativeOverlayImageSignature = imageSignature;
-        return;
-      }
-      window.AndroidBridge.updateOverlay(JSON.stringify({
-        channel: "bubble",
-        version: imageVersion,
-        sessionId: imageSessionId,
-        images
-      }));
-      window.AndroidBridge.updateOverlay(JSON.stringify({
-        channel: "card",
-        version: imageVersion,
-        sessionId: imageSessionId,
-        images
-      }));
-      lastNativeOverlayImageSignature = imageSignature;
-    } catch (err) {
-      console.warn("原生懸浮圖片同步失敗", err);
-    }
-  });
 }
 
 let lastOverlayDynamicJson = "";
