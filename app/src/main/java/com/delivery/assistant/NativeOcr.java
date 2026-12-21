@@ -125,10 +125,10 @@ public final class NativeOcr {
         firstRecognizer.process(image)
                 .addOnSuccessListener(callbackExecutor, firstResult -> {
                     String firstText = firstResult == null ? "" : firstResult.getText();
-                    runSecondRecognizer(image, callbackExecutor, callback, cropped, target, firstText);
+                    runSecondRecognizer(image, callbackExecutor, callback, cropped, target, firstText, enforceOrderScreenFilter);
                 })
                 .addOnFailureListener(callbackExecutor, error ->
-                        runSecondRecognizer(image, callbackExecutor, callback, cropped, target, ""));
+                        runSecondRecognizer(image, callbackExecutor, callback, cropped, target, "", enforceOrderScreenFilter));
     }
 
     // 背景補公里只辨識原始截圖指定 ROI，不執行完整訂單 OCR，也不改動原圖。
@@ -259,7 +259,8 @@ public final class NativeOcr {
             Callback callback,
             Bitmap cropped,
             Bitmap target,
-            String firstText
+            String firstText,
+            boolean enforceOrderScreenFilter
     ) {
         TextRecognizer recognizer = getSecondRecognizer();
 
