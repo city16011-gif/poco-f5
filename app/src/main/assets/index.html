@@ -5474,7 +5474,17 @@ function getCompletedActualLawDiffTotal() {
 }
 
 function syncNativeOverlay(force = false, resend = false) {
-  if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlay !== "function") return;
+  if (!window.AndroidBridge
+      || (typeof window.AndroidBridge.updateOverlayImmediate !== "function"
+          && typeof window.AndroidBridge.updateOverlay !== "function")) return;
+  const pushNativeOverlay = payload => {
+    const raw = JSON.stringify(payload);
+    if (typeof window.AndroidBridge.updateOverlayImmediate === "function") {
+      window.AndroidBridge.updateOverlayImmediate(raw);
+    } else {
+      window.AndroidBridge.updateOverlay(raw);
+    }
+  };
   const now = Date.now();
   const activeList = Array.isArray(state.active) ? state.active : [];
   let count = 0;
@@ -5559,10 +5569,10 @@ function syncNativeOverlay(force = false, resend = false) {
   try {
     if (textChanged) {
       if (!resend) nativeSnapshotVersion += 1;
-      window.AndroidBridge.updateOverlay(JSON.stringify({
+      pushNativeOverlay({
         version: nativeSnapshotVersion,
         ...payloadBody
-      }));
+      });
       lastNativeOverlaySignature = signature;
       queueMicrotask(() => {
         try {
@@ -5577,9 +5587,8 @@ function syncNativeOverlay(force = false, resend = false) {
 
   const imageVersion = nativeSnapshotVersion;
   const imageSessionId = Number(activeOcrSessionId || 0);
-  queueMicrotask(() => {
-    try {
-      const images = [];
+  try {
+    const images = [];
       for (const order of getSortedActiveList(activeList)) {
         if (order.type === "single") {
           const dataUrl = String(order.ocrCropDataUrl || "");
@@ -5606,16 +5615,15 @@ function syncNativeOverlay(force = false, resend = false) {
         lastNativeOverlayImageSignature = imageSignature;
         return;
       }
-      window.AndroidBridge.updateOverlay(JSON.stringify({
+      pushNativeOverlay({
         version: imageVersion,
         sessionId: imageSessionId,
         images
-      }));
-      lastNativeOverlayImageSignature = imageSignature;
-    } catch (err) {
-      console.warn("原生懸浮圖片同步失敗", err);
-    }
-  });
+      });
+    lastNativeOverlayImageSignature = imageSignature;
+  } catch (err) {
+    console.warn("原生懸浮圖片同步失敗", err);
+  }
 }
 
 let lastOverlayDynamicJson = "";
