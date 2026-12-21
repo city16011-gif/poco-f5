@@ -243,8 +243,7 @@ public class FloatingOverlayService extends Service {
                     String orderId = image.optString("orderId",
                             image.optString("id", image.optString("subId", "")));
                     if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
-                    pendingImages.putIfAbsent(imageBufferKey(version, sessionId, orderId),
-                            new JSONObject(image.toString()));
+                    pendingImages.putIfAbsent(imageBufferKey(version, sessionId, orderId), image);
                 }
             }
             FloatingOverlayService service = runningInstance;
