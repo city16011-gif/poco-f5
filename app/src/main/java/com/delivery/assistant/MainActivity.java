@@ -868,20 +868,34 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void updateOverlay(String payload) {
+            boolean instanceNull = !FloatingOverlayService.isRunning();
+            boolean queued = FloatingOverlayService.updateImmediately(payload);
+            String channel = "";
+            String orderId = "";
             try {
                 org.json.JSONObject snapshot = new org.json.JSONObject(payload == null ? "{}" : payload);
-                if ("bubble".equals(snapshot.optString("channel", ""))) {
-                    org.json.JSONArray orders = snapshot.optJSONArray("orders");
-                    org.json.JSONObject first = orders != null && orders.length() > 0
-                            ? orders.optJSONObject(0) : null;
-                    String orderId = first == null ? "" : first.optString("id", "");
-                    android.util.Log.i("FloatingOverlayPush",
-                            "orderId=" + orderId + " runningInstance=" + FloatingOverlayService.isRunning());
+                channel = snapshot.optString("channel", "");
+                org.json.JSONArray orders = snapshot.optJSONArray("orders");
+                org.json.JSONObject first = orders != null && orders.length() > 0
+                        ? orders.optJSONObject(0) : null;
+                if (first != null) {
+                    orderId = first.optString("id", "");
+                    if ("stack".equals(first.optString("type", ""))) {
+                        org.json.JSONArray items = first.optJSONArray("items");
+                        org.json.JSONObject sub = items != null && items.length() > 0
+                                ? items.optJSONObject(0) : null;
+                        if (sub != null) orderId = sub.optString("id", orderId);
+                    }
                 }
             } catch (Exception ignored) {
             }
-            if (FloatingOverlayService.updateImmediately(payload)) return;
-            mainHandler.post(() -> startFloatingOverlay(payload));
+            android.util.Log.i("FloatingOverlayPush",
+                    "orderId=" + orderId
+                            + " instanceNull=" + instanceNull
+                            + " bubbleWritten=" + "bubble".equals(channel)
+                            + " cardWritten=" + "card".equals(channel)
+                            + " queued=" + queued);
+            if (!queued) mainHandler.post(() -> startFloatingOverlay(payload));
         }
 
         @JavascriptInterface
