@@ -5545,7 +5545,7 @@ function syncNativeOverlay(force = false, resend = false) {
     };
   });
 
-  // 先送純文字包；圖片陣列與 Base64 簽章延後到微任務，避免拖慢懸浮球第一拍。
+  // 訂單文字先送，圖片資料緊接著同步送出，不等待定時器。
   const payloadBody = {
     sessionId: Number(activeOcrSessionId || 0),
     count,
@@ -5589,37 +5589,37 @@ function syncNativeOverlay(force = false, resend = false) {
   const imageSessionId = Number(activeOcrSessionId || 0);
   try {
     const images = [];
-      for (const order of getSortedActiveList(activeList)) {
-        if (order.type === "single") {
-          const dataUrl = String(order.ocrCropDataUrl || "");
-          if (dataUrl) images.push({
-            type: "single", id: String(order.id),
-            orderId: String(order.id), dataUrl
-          });
-        } else if (order.type === "stack" && Array.isArray(order.items)) {
-          for (const sub of order.items) {
-            const dataUrl = String(sub.ocrCropDataUrl || "");
-            if (!sub.delivered && dataUrl) {
-              images.push({
-                type: "stack", stackId: String(order.id),
-                subId: String(sub.id), orderId: String(sub.id), dataUrl
-              });
-            }
+    for (const order of getSortedActiveList(activeList)) {
+      if (order.type === "single") {
+        const dataUrl = String(order.ocrCropDataUrl || "");
+        if (dataUrl) images.push({
+          type: "single", id: String(order.id),
+          orderId: String(order.id), dataUrl
+        });
+      } else if (order.type === "stack" && Array.isArray(order.items)) {
+        for (const sub of order.items) {
+          const dataUrl = String(sub.ocrCropDataUrl || "");
+          if (!sub.delivered && dataUrl) {
+            images.push({
+              type: "stack", stackId: String(order.id),
+              subId: String(sub.id), orderId: String(sub.id), dataUrl
+            });
           }
         }
       }
+    }
 
-      const imageSignature = JSON.stringify(images);
-      if (imageSignature === lastNativeOverlayImageSignature) return;
-      if (!images.length) {
-        lastNativeOverlayImageSignature = imageSignature;
-        return;
-      }
-      pushNativeOverlay({
-        version: imageVersion,
-        sessionId: imageSessionId,
-        images
-      });
+    const imageSignature = JSON.stringify(images);
+    if (imageSignature === lastNativeOverlayImageSignature) return;
+    if (!images.length) {
+      lastNativeOverlayImageSignature = imageSignature;
+      return;
+    }
+    pushNativeOverlay({
+      version: imageVersion,
+      sessionId: imageSessionId,
+      images
+    });
     lastNativeOverlayImageSignature = imageSignature;
   } catch (err) {
     console.warn("原生懸浮圖片同步失敗", err);
