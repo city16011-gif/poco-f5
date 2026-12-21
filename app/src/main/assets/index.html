@@ -1410,6 +1410,7 @@ let state = {
   active: [],
   completed: [],
   lawSettlementPayments: {},
+  lawSettlementArchived: [],
   settings: { hourlyRate: 245, floorPay: 45, kmRateTarget: 18, platform: "uber" },
   deliveredOcrImageKeys: []
 };
@@ -1610,6 +1611,9 @@ function loadState() {
     if (Array.isArray(parsed.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = parsed.deliveredOcrImageKeys;
     if (parsed.lawSettlementPayments && typeof parsed.lawSettlementPayments === "object" && !Array.isArray(parsed.lawSettlementPayments)) {
       state.lawSettlementPayments = parsed.lawSettlementPayments;
+    }
+    if (Array.isArray(parsed.lawSettlementArchived)) {
+      state.lawSettlementArchived = parsed.lawSettlementArchived;
     }
     if (parsed.settings && typeof parsed.settings === "object") {
       state.settings = {
@@ -3954,6 +3958,70 @@ function renderPeriodStats() {
 
 const LAW_SETTLEMENT_ANCHOR = new Date(2026, 10, 23).getTime();
 const LAW_SETTLEMENT_DAYS = 14;
+let lawSettlementBackupLastPayload = "";
+
+function syncLawSettlementArchiveBackup() {
+  const archived = Array.isArray(state.lawSettlementArchived) ? state.lawSettlementArchived : [];
+  if (!archived.length) return;
+  const payload = JSON.stringify({
+    backupType: "delivery-assistant-law-settlement-archive",
+    backupVersion: 1,
+    updatedAt: new Date().toISOString(),
+    periods: archived
+  }, null, 2);
+  if (payload === lawSettlementBackupLastPayload) return;
+  const bridge = window.AndroidBridge;
+  if (!bridge || typeof bridge.saveBackupFile !== "function") return;
+  const result = String(bridge.saveBackupFile("外送專法助手_已結算歷史備份.json", payload) || "").trim();
+  if (result && !result.startsWith("儲存失敗")) {
+    lawSettlementBackupLastPayload = payload;
+  } else {
+    console.warn("已結算歷史自動備份失敗", result || "未取得儲存路徑");
+  }
+}
+
+function archiveOldLawSettlementPeriods(records, periods) {
+  const oldPeriods = periods.slice(6);
+  if (!oldPeriods.length) {
+    syncLawSettlementArchiveBackup();
+    return;
+  }
+  const archived = Array.isArray(state.lawSettlementArchived) ? state.lawSettlementArchived : [];
+  const knownKeys = new Set(archived.map(item => item && item.key).filter(Boolean));
+  const payments = state.lawSettlementPayments && typeof state.lawSettlementPayments === "object"
+    ? state.lawSettlementPayments : {};
+  let changed = false;
+
+  oldPeriods.forEach(period => {
+    if (knownKeys.has(period.key)) return;
+    const periodRecords = records.filter(record => {
+      const ts = getDoneTimestamp(record);
+      return ts >= period.start && ts < period.endExclusive;
+    });
+    const appDiff = periodRecords.reduce((sum, record) => sum + calcRecordLawDiff(record), 0);
+    const entered = Object.prototype.hasOwnProperty.call(payments, period.key) && payments[period.key] !== ""
+      ? Number(payments[period.key]) : null;
+    archived.push({
+      key: period.key,
+      start: period.start,
+      endExclusive: period.endExclusive,
+      payDate: period.payDate,
+      orderCount: periodRecords.length,
+      appDiff: Number(appDiff.toFixed(2)),
+      actualPaid: entered == null || !Number.isFinite(entered) ? null : entered
+    });
+    delete payments[period.key];
+    knownKeys.add(period.key);
+    changed = true;
+  });
+
+  if (changed) {
+    archived.sort((a, b) => Number(a.start) - Number(b.start));
+    state.lawSettlementArchived = archived;
+    saveState();
+  }
+  syncLawSettlementArchiveBackup();
+}
 
 function getLawSettlementPeriods(nowMs = Date.now()) {
   const periods = [];
@@ -3981,8 +4049,9 @@ function formatSettlementDate(ts) {
 
 function renderLawSettlementStats(records, nowMs = Date.now()) {
   const periods = getLawSettlementPeriods(nowMs);
+  archiveOldLawSettlementPeriods(records, periods);
   const currentPeriods = periods.slice(0, 2);
-  const archivedPeriods = periods.slice(2);
+  const archivedPeriods = periods.slice(2, 6);
   const payments = state.lawSettlementPayments && typeof state.lawSettlementPayments === "object"
     ? state.lawSettlementPayments : {};
 
@@ -4549,6 +4618,7 @@ function importJSON(e) {
       state.completed = restored.completed;
       if (Array.isArray(restored.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = restored.deliveredOcrImageKeys;
       if (restored.lawSettlementPayments && typeof restored.lawSettlementPayments === "object") state.lawSettlementPayments = restored.lawSettlementPayments;
+      if (Array.isArray(restored.lawSettlementArchived)) state.lawSettlementArchived = restored.lawSettlementArchived;
       if (restored.settings) state.settings = { ...state.settings, ...restored.settings };
       if (d && d.backupType === "delivery-assistant-full-backup" && Array.isArray(d.dailyStatsSnapshots)) {
         localStorage.setItem(DAILY_STATS_SNAPSHOT_KEY, JSON.stringify(d.dailyStatsSnapshots));
