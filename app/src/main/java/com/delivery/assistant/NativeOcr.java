@@ -213,6 +213,20 @@ public final class NativeOcr {
                 || darkRatio >= DARK_CARD_DARK_RATIO;
     }
 
+    // 金額以外還必須出現外送訂單畫面線索，避免一般截圖中的金額誤開單。
+    private boolean hasOrderScreenFeatures(String text) {
+        if (text == null || text.trim().isEmpty()) return false;
+        String normalized = text.toLowerCase(java.util.Locale.ROOT);
+        return normalized.contains("uber eats")
+                || normalized.contains("外送")
+                || normalized.contains("訂單")
+                || normalized.contains("取餐")
+                || normalized.contains("送達")
+                || normalized.contains("公里")
+                || normalized.matches("(?s).*\\bkm\\b.*")
+                || normalized.contains("現金");
+    }
+
     private boolean hasValidDollarAmount(String text) {
         if (text == null || text.trim().isEmpty()) return false;
 
@@ -246,7 +260,8 @@ public final class NativeOcr {
                             ? secondTask.getResult().getText() : "";
 
                     String candidate = (firstText + "\n" + secondText).trim();
-                    String filtered = hasValidDollarAmount(candidate) ? candidate : "";
+                    String filtered = hasValidDollarAmount(candidate)
+                            && hasOrderScreenFeatures(candidate) ? candidate : "";
 
                     finish(cropped, target, callback, filtered);
                 });
