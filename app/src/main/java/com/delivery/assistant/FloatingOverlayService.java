@@ -378,9 +378,10 @@ public class FloatingOverlayService extends Service {
                 );
                 screenshotWakeLock.setReferenceCounted(false);
             }
-            if (!screenshotWakeLock.isHeld()) {
-                screenshotWakeLock.acquire(10_000L);
+            if (screenshotWakeLock.isHeld()) {
+                screenshotWakeLock.release();
             }
+            screenshotWakeLock.acquire(10_000L);
         } catch (Exception e) {
             Log.w("SCREENSHOT_WAKE", "Unable to acquire short wake lock", e);
         }
