@@ -1256,9 +1256,10 @@ header h1 {
         </label>
         <div id="bonusBox" class="ocr-bonus-box hidden">
           <label class="input-box">
-            加成（辨識錯誤可修改）
-            <input id="bonusInput" type="number" step="1" min="1" max="200" placeholder="輸入加成數字">
+            加成
+            <input id="bonusInput" class="locked-ocr-field" type="number" step="1" min="1" max="200" placeholder="辨識加成" readonly>
           </label>
+          <button type="button" id="bonusEditBtn" class="ghost small">修改</button>
         </div>
 </div>
 
@@ -2442,8 +2443,12 @@ function hasMoneyMarker(text) {
 function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
   const box = $("bonusBox");
   const inp = $("bonusInput");
+  const editBtn = $("bonusEditBtn");
   if (!box || !inp) return;
   const value = Number(bonusAmt);
+  inp.readOnly = true;
+  inp.classList.add("locked-ocr-field");
+  if (editBtn) editBtn.textContent = "修改";
   if (Number.isFinite(value) && value > 0) {
     inp.value = String(Math.round(value));
     box.classList.remove("hidden");
@@ -5361,11 +5366,61 @@ checkAndArchivePreviousMonth();
 startStatsBoundaryWatcher();
 lockPortraitOrientation();
 
+if ($("bonusEditBtn") && $("bonusInput")) {
+  $("bonusEditBtn").addEventListener("click", () => {
+    const inp = $("bonusInput");
+    if (inp.readOnly) {
+      inp.readOnly = false;
+      inp.classList.remove("locked-ocr-field");
+      $("bonusEditBtn").textContent = "完成";
+      inp.focus();
+      inp.select();
+      return;
+    }
+
+    const raw = String(inp.value || "").trim();
+    const value = raw === "" ? null : Number(raw);
+    if (value !== null && (!Number.isInteger(value) || value < 1 || value > 200)) {
+      setStatus("加成請輸入 1～200 的整數");
+      inp.focus();
+      return;
+    }
+
+    let updated = false;
+    if (lastAutoCreatedStackItemId) {
+      const group = state.active.find(x => x.type === "stack" &&
+        Array.isArray(x.items) && x.items.some(i => i.id === lastAutoCreatedStackItemId));
+      const item = group && group.items.find(i => i.id === lastAutoCreatedStackItemId);
+      if (item) {
+        item.bonus = value;
+        item.hasBonusKeyword = value !== null;
+        updated = true;
+      }
+    } else if (lastAutoCreatedOrderId) {
+      const item = state.active.find(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
+      if (item) {
+        item.bonus = value;
+        item.hasBonusKeyword = value !== null;
+        updated = true;
+      }
+    }
+
+    if (updated) {
+      saveState();
+      renderAll();
+    }
+    inp.readOnly = true;
+    inp.classList.add("locked-ocr-field");
+    $("bonusEditBtn").textContent = "修改";
+  });
+}
+
 if ($("bonusInput")) {
   $("bonusInput").addEventListener("input", () => {
+    if ($("bonusInput").readOnly) return;
     const raw = String($("bonusInput").value || "").trim();
     const value = raw === "" ? null : Number(raw);
-    if (value !== null && (!Number.isFinite(value) || value < 1 || value > 200)) return;
+    if (value !== null && (!Number.isInteger(value) || value < 1 || value > 200)) return;
 
     let updated = false;
     if (lastAutoCreatedStackItemId) {
