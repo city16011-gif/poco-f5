@@ -61,6 +61,17 @@ public final class NativeOcr {
     }
 
     public void recognize(Bitmap source, Executor callbackExecutor, Callback callback) {
+        recognize(source, callbackExecutor, callback, true);
+    }
+
+    // 手動選圖不受自動截圖的卡片外觀／訂單關鍵字門檻限制；
+    // 是否建立訂單仍由既有金額解析規則決定。
+    public void recognizeManual(Bitmap source, Executor callbackExecutor, Callback callback) {
+        recognize(source, callbackExecutor, callback, false);
+    }
+
+    private void recognize(Bitmap source, Executor callbackExecutor, Callback callback,
+                           boolean enforceOrderScreenFilter) {
         if (source == null || source.isRecycled()) {
             callback.onComplete("", null);
             return;
@@ -86,7 +97,7 @@ public final class NativeOcr {
 
             cropped = Bitmap.createBitmap(source, 0, cropTop, width, cropHeight);
 
-            if (!isOrderCardRegion(cropped)) {
+            if (enforceOrderScreenFilter && !isOrderCardRegion(cropped)) {
                 if (!cropped.isRecycled()) cropped.recycle();
                 callback.onComplete("", null);
                 return;
@@ -258,8 +269,9 @@ public final class NativeOcr {
                             ? secondTask.getResult().getText() : "";
 
                     String candidate = (firstText + "\n" + secondText).trim();
-                    String filtered = hasValidDollarAmount(candidate)
-                            && hasOrderScreenFeatures(candidate) ? candidate : "";
+                    String filtered = !enforceOrderScreenFilter
+                            || (hasValidDollarAmount(candidate) && hasOrderScreenFeatures(candidate))
+                            ? candidate : "";
 
                     finish(cropped, target, callback, filtered);
                 });
