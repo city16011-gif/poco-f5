@@ -677,25 +677,45 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public String saveBackupFile(String fileName, String jsonContent) {
             Uri savedUri = null;
+            boolean createdNew = false;
             String folder = android.os.Environment.DIRECTORY_DOWNLOADS + "/外送助手備份";
             String safeName = (fileName == null || fileName.trim().isEmpty())
                     ? "外送專法助手備份.json"
                     : fileName.replaceAll("[\\\\/:*?\\\"<>|]", "_");
             try {
-                android.content.ContentValues values = new android.content.ContentValues();
-                values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
-                values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
-                values.put(MediaStore.Downloads.RELATIVE_PATH, folder);
-                savedUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                String selection = MediaStore.Downloads.DISPLAY_NAME + " = ? AND "
+                        + MediaStore.Downloads.RELATIVE_PATH + " = ?";
+                String[] selectionArgs = new String[]{safeName, folder + "/"};
+                try (Cursor cursor = getContentResolver().query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        new String[]{MediaStore.Downloads._ID},
+                        selection,
+                        selectionArgs,
+                        MediaStore.Downloads._ID + " DESC")) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        long id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID));
+                        savedUri = Uri.withAppendedPath(
+                                MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                    }
+                }
+
+                if (savedUri == null) {
+                    android.content.ContentValues values = new android.content.ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, folder);
+                    savedUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    createdNew = true;
+                }
                 if (savedUri == null) return "儲存失敗：無法建立檔案";
-                try (java.io.OutputStream output = getContentResolver().openOutputStream(savedUri)) {
+                try (java.io.OutputStream output = getContentResolver().openOutputStream(savedUri, "wt")) {
                     if (output == null) throw new java.io.IOException("無法開啟輸出串流");
                     output.write((jsonContent == null ? "" : jsonContent).getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     output.flush();
                 }
                 return folder + "/" + safeName;
             } catch (Exception e) {
-                if (savedUri != null) {
+                if (createdNew && savedUri != null) {
                     try { getContentResolver().delete(savedUri, null, null); } catch (Exception ignored) {}
                 }
                 return "儲存失敗：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
