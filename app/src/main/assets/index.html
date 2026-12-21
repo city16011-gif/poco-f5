@@ -5473,7 +5473,7 @@ function getCompletedActualLawDiffTotal() {
   }, 0);
 }
 
-function syncNativeOverlay(force = false) {
+function syncNativeOverlay(force = false, resend = false) {
   if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlay !== "function") return;
   const now = Date.now();
   const activeList = Array.isArray(state.active) ? state.active : [];
@@ -5551,14 +5551,14 @@ function syncNativeOverlay(force = false) {
   };
 
   const signature = JSON.stringify(payloadBody);
-  const textChanged = force || signature !== lastNativeOverlaySignature;
+  const textChanged = force || resend || signature !== lastNativeOverlaySignature;
   if (!textChanged && !force) {
     // 即使文字沒變，也允許稍後補送新取得的圖片。
   }
 
   try {
     if (textChanged) {
-      nativeSnapshotVersion += 1;
+      if (!resend) nativeSnapshotVersion += 1;
       window.AndroidBridge.updateOverlay(JSON.stringify({
         version: nativeSnapshotVersion,
         ...payloadBody
