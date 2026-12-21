@@ -2962,7 +2962,6 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
   } finally {
     busyOCR = false;
     pendingStackAfterOCR = false;
-    if (autoMode) pendingStackAfterOCR = false;
   }
 }
 
@@ -3073,7 +3072,7 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
     : state.active.find(x => x.type === "stack");
   if (stack) {
     if (targetOrderId && stack.items.length >= 5) {
-      setStatus("此組訂單已達 5 筆上限");
+      setStatus("此組夾單已達 5 筆上限");
       return null;
     }
     stack.items.push(sub);
