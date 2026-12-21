@@ -1062,6 +1062,9 @@ header h1 {
 .stats-period-box { background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-width:0; }
 .stats-period-box small { display:block; font-size:12px; line-height:1.3; color:var(--muted); }
 .stats-period-box strong { display:block; margin-top:4px; font-size:16px; font-weight:700; line-height:1.25; color:var(--text); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.stats-period-box.bonus-period-box { background:#fef3c7; border:1.5px solid #f59e0b; }
+.stats-period-box.bonus-period-box small { color:#92400e; font-weight:700; }
+.stats-period-box.bonus-period-box strong { color:#f59e0b; }
 .stats-period-box strong.val-pos { color:#60a5fa; }
 .stats-period-box strong.val-neg { color:#f87171; }
 .stats-period-box strong.val-income-positive { color:#34d399; }
@@ -4193,7 +4196,7 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true) {
   const lawCls = s.lawDiff > 0 ? "val-pos" : "";
   const hasBonus = showBonus && Number(s.bonus) > 0;
   const bonusBoxHtml = hasBonus
-    ? `<div class="stats-period-box"><small>加成金額（獨立統計，不重複計入收入）</small><strong>${s.bonus.toFixed(2)}</strong></div>`
+    ? `<div class="stats-period-box bonus-period-box"><small>加成總金額</small><strong>${s.bonus.toFixed(2)}</strong></div>`
     : "";
   return `
     <div class="stats-period-range">區間：${rangeLabel}</div>
