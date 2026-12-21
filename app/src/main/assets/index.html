@@ -3962,12 +3962,17 @@ let lawSettlementBackupLastPayload = "";
 
 function syncLawSettlementArchiveBackup() {
   const archived = Array.isArray(state.lawSettlementArchived) ? state.lawSettlementArchived : [];
-  if (!archived.length) return;
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - 2);
+  const cutoffMs = cutoff.getTime();
+  const retained = archived.filter(item =>
+    item && Number(item.endExclusive || item.start || 0) > cutoffMs
+  );
   const payload = JSON.stringify({
     backupType: "delivery-assistant-law-settlement-archive",
     backupVersion: 1,
     updatedAt: new Date().toISOString(),
-    periods: archived
+    periods: retained
   }, null, 2);
   if (payload === lawSettlementBackupLastPayload) return;
   const bridge = window.AndroidBridge;
@@ -3975,6 +3980,10 @@ function syncLawSettlementArchiveBackup() {
   const result = String(bridge.saveBackupFile("外送專法助手_已結算歷史備份.json", payload) || "").trim();
   if (result && !result.startsWith("儲存失敗")) {
     lawSettlementBackupLastPayload = payload;
+    if (retained.length !== archived.length) {
+      state.lawSettlementArchived = retained;
+      saveState();
+    }
   } else {
     console.warn("已結算歷史自動備份失敗", result || "未取得儲存路徑");
   }
