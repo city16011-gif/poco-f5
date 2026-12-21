@@ -131,7 +131,7 @@ public class MainActivity extends AppCompatActivity {
     private final AtomicReference<PendingScreenshotOcr> pendingScreenshotOcr = new AtomicReference<>();
     private final AtomicReference<ActiveScreenshotOcr> activeScreenshotOcr = new AtomicReference<>();
     private final AtomicBoolean screenshotOcrRunning = new AtomicBoolean(false);
-    private static final long SCREENSHOT_OCR_TIMEOUT_MS = 12_000L;
+    private static final long SCREENSHOT_OCR_TIMEOUT_MS = 3_000L;
     private long activityCreatedAtSec = 0L;
 
     private static final int REQUEST_OVERLAY_PERMISSION = 5502;
