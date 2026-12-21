@@ -355,7 +355,9 @@ public class FloatingOverlayService extends Service {
             service.pendingPayload = payload == null ? "{}" : payload;
             if (!service.payloadUpdatePosted) {
                 service.payloadUpdatePosted = true;
-                service.handler.post(service.applyPendingPayload);
+                if (!service.handler.post(service.applyPendingPayload)) {
+                    service.payloadUpdatePosted = false;
+                }
             }
         }
         return true;
