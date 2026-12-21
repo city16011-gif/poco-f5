@@ -196,7 +196,7 @@ public class FloatingOverlayService extends Service {
             if (!appVisible) {
                 try { MainActivity.requestBackgroundOverlaySync(); } catch (Exception ignored) {}
             }
-            handler.postDelayed(this, 1_500L);
+            handler.postDelayed(this, 1_000L);
         }
     };
 
@@ -693,7 +693,7 @@ public class FloatingOverlayService extends Service {
         restoreLatestSnapshot();
         handler.postDelayed(timerTicker, 1000);
         handler.postDelayed(screenshotHeartbeat, 45_000L);
-        handler.postDelayed(overlaySyncHeartbeat, 1_500L);
+        handler.postDelayed(overlaySyncHeartbeat, 1_000L);
     }
 
     @Override
