@@ -678,33 +678,36 @@ public class MainActivity extends AppCompatActivity {
         public String saveBackupFile(String fileName, String jsonContent) {
             Uri savedUri = null;
             boolean createdNew = false;
-            String folder = android.os.Environment.DIRECTORY_DOWNLOADS + "/外送助手備份";
+            String folder = android.os.Environment.DIRECTORY_DOCUMENTS;
             String safeName = (fileName == null || fileName.trim().isEmpty())
-                    ? "外送專法助手備份.json"
+                    ? "外送專法助手_已結算歷史備份.json"
                     : fileName.replaceAll("[\\\\/:*?\\\"<>|]", "_");
+            Uri collection = MediaStore.Files.getContentUri("external");
             try {
-                String selection = MediaStore.Downloads.DISPLAY_NAME + " = ? AND "
-                        + MediaStore.Downloads.RELATIVE_PATH + " = ?";
+                if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+                    return "儲存失敗：此 Android 版本不支援自動寫入 Documents 資料夾";
+                }
+                String selection = MediaStore.Files.FileColumns.DISPLAY_NAME + " = ? AND "
+                        + MediaStore.Files.FileColumns.RELATIVE_PATH + " = ?";
                 String[] selectionArgs = new String[]{safeName, folder + "/"};
                 try (Cursor cursor = getContentResolver().query(
-                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                        new String[]{MediaStore.Downloads._ID},
+                        collection,
+                        new String[]{MediaStore.Files.FileColumns._ID},
                         selection,
                         selectionArgs,
-                        MediaStore.Downloads._ID + " DESC")) {
+                        MediaStore.Files.FileColumns._ID + " DESC")) {
                     if (cursor != null && cursor.moveToFirst()) {
-                        long id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID));
-                        savedUri = Uri.withAppendedPath(
-                                MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                        long id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID));
+                        savedUri = Uri.withAppendedPath(collection, String.valueOf(id));
                     }
                 }
 
                 if (savedUri == null) {
                     android.content.ContentValues values = new android.content.ContentValues();
-                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
-                    values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, folder);
-                    savedUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.Files.FileColumns.MIME_TYPE, "application/json");
+                    values.put(MediaStore.Files.FileColumns.RELATIVE_PATH, folder);
+                    savedUri = getContentResolver().insert(collection, values);
                     createdNew = true;
                 }
                 if (savedUri == null) return "儲存失敗：無法建立檔案";
