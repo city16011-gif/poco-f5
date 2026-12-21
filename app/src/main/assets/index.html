@@ -2548,29 +2548,35 @@ function requestBonusRescan(order) {
     const sessionId = activeOcrSessionId;
     const requestId = `bonus_rescan_${sessionId}_${Date.now()}`;
     const requests = window.manualNativeOcrRequests = window.manualNativeOcrRequests || {};
+    let settled = false;
+    const finish = (text) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      delete requests[requestId];
+      resolve(text || "");
+    };
+    const timeoutId = setTimeout(() => finish(""), 10000);
     requests[requestId] = {
       bonusOnly: true,
       sessionId,
-      resolve
+      resolve: finish
     };
 
     const reader = new FileReader();
     reader.onload = () => {
       if (sessionId !== activeOcrSessionId || !requests[requestId]) {
-        delete requests[requestId];
-        resolve("");
+        finish("");
         return;
       }
       try {
         bridge.recognizeManualImage(String(reader.result || ""), requestId, sessionId);
       } catch (_) {
-        delete requests[requestId];
-        resolve("");
+        finish("");
       }
     };
     reader.onerror = () => {
-      delete requests[requestId];
-      resolve("");
+      finish("");
     };
     reader.readAsDataURL(fileObj);
   });
