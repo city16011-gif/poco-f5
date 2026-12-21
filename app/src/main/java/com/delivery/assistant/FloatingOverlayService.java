@@ -132,6 +132,9 @@ public class FloatingOverlayService extends Service {
     private final Map<String, String> renderedOrderSnapshots = new HashMap<>();
     private final Set<String> lockedImageKeys = new HashSet<>();
     private final ExecutorService imageDecodeExecutor = Executors.newSingleThreadExecutor();
+    // 球體與小卡各自接收、排序資料；只有最後更新 Android 畫面時才交回主執行緒。
+    private final ExecutorService bubbleReceiveExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService cardReceiveExecutor = Executors.newSingleThreadExecutor();
     private final Object payloadLock = new Object();
     private String pendingPayload;
     private boolean payloadUpdatePosted = false;
@@ -335,35 +338,45 @@ public class FloatingOverlayService extends Service {
         try { incoming = new JSONObject(payload == null ? "{}" : payload); }
         catch (Exception ignored) { return false; }
 
-        // 圖片快照依通道分開保存；原有圖片暫存與鎖定流程維持不變。
-        if (incoming.has("images")) {
-            FloatingOverlayService imageService = runningInstance;
-            String imageChannel = incoming.optString("channel", "");
-            if (imageService != null && "bubble".equals(imageChannel)) imageService.lastBubbleImages.putAll(readImageSnapshot(incoming));
-            if (imageService != null && "card".equals(imageChannel)) imageService.lastCardImages.putAll(readImageSnapshot(incoming));
-            JSONArray images = incoming.optJSONArray("images");
-            if (images != null) {
-                for (int i = 0; i < images.length(); i++) {
-                    JSONObject image = images.optJSONObject(i);
-                    if (image == null) continue;
-                    String orderId = image.optString("orderId",
-                            image.optString("id", image.optString("subId", "")));
-                    if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
-                    pendingImages.putIfAbsent(imageBufferKey(orderId), image);
-                }
-            }
-            FloatingOverlayService service = runningInstance;
-            if (service != null) service.handler.post(service::applyBufferedImages);
-            return true;
-        }
-
         FloatingOverlayService service = runningInstance;
         if (service == null) return false;
         String channel = incoming.optString("channel", "");
-        if ("bubble".equals(channel) || "card".equals(channel)) {
-            service.handler.post(() -> service.applyChannelSnapshot(incoming, channel));
+        ExecutorService receiver = "bubble".equals(channel)
+                ? service.bubbleReceiveExecutor
+                : ("card".equals(channel) ? service.cardReceiveExecutor : null);
+
+        if (incoming.has("images")) {
+            Runnable receiveImages = () -> {
+                Map<String, JSONObject> snapshot = readImageSnapshot(incoming);
+                if ("bubble".equals(channel)) service.lastBubbleImages.putAll(snapshot);
+                if ("card".equals(channel)) service.lastCardImages.putAll(snapshot);
+                JSONArray images = incoming.optJSONArray("images");
+                if (images != null) {
+                    for (int i = 0; i < images.length(); i++) {
+                        JSONObject image = images.optJSONObject(i);
+                        if (image == null) continue;
+                        String orderId = image.optString("orderId",
+                                image.optString("id", image.optString("subId", "")));
+                        if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
+                        pendingImages.putIfAbsent(imageBufferKey(orderId), image);
+                    }
+                }
+                service.handler.post(service::applyBufferedImages);
+            };
+            if (receiver != null) receiver.execute(receiveImages);
+            else receiveImages.run();
             return true;
         }
+
+        if (receiver != null) {
+            // 每個通道先在自己的背景佇列接收與複製，不再共用舊的 pendingPayload 排隊鎖。
+            receiver.execute(() -> {
+                JSONObject snapshot = new JSONObject(incoming.toString());
+                service.handler.post(() -> service.applyChannelSnapshot(snapshot, channel));
+            });
+            return true;
+        }
+
         synchronized (service.payloadLock) {
             service.pendingPayload = payload == null ? "{}" : payload;
             if (!service.payloadUpdatePosted) {
@@ -389,15 +402,14 @@ public class FloatingOverlayService extends Service {
         return result;
     }
 
-    private void applyChannelSnapshot(JSONObject incoming, String channel) {
-        JSONObject snapshot = new JSONObject(incoming.toString());
+    private void applyChannelSnapshot(JSONObject snapshot, String channel) {
         if ("bubble".equals(channel)) {
             lastBubbleSnapshot = snapshot;
             if (!appVisible) applyBallQuickState(snapshot);
             return;
         }
         lastCardSnapshot = snapshot;
-        applyPayload(snapshot.toString());
+        applyPayload(snapshot, false);
     }
 
     public static void updateDynamicIfRunning(String payload) {
@@ -487,7 +499,10 @@ public class FloatingOverlayService extends Service {
         final JSONObject incoming;
         try { incoming = new JSONObject(raw == null ? "{}" : raw); }
         catch (Exception ignored) { return; }
+        applyPayload(incoming, true);
+    }
 
+    private void applyPayload(JSONObject incoming, boolean updateBubble) {
         long incomingVersion = incoming.optLong("version", -1L);
         long incomingSessionId = incoming.optLong("sessionId", -1L);
         // 新版次可切換 session；同版次只接受相同 session，舊版次一律丟棄。
@@ -511,7 +526,7 @@ public class FloatingOverlayService extends Service {
         applyBufferedImages();
         if (appVisible) return;
 
-        applyBallQuickState(latestPayload);
+        if (updateBubble) applyBallQuickState(latestPayload);
         if (expanded) renderOverlay();
     }
 
