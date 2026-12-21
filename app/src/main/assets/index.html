@@ -4426,7 +4426,7 @@ document.addEventListener("click", e => {
   const input = box && box.querySelector("[data-tip-summary-input]");
   if (!dateKey || !input) return;
   const raw = input.value.trim();
-  if (raw === "" || !/^\\d+$/.test(raw)) {
+  if (raw === "" || !/^\d+$/.test(raw)) {
     input.focus();
     input.setCustomValidity("請輸入 0 或正整數");
     input.reportValidity();
