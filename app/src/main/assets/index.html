@@ -1068,7 +1068,7 @@ header h1 {
 .stats-period-box.bonus-period-box strong { color:#92400e; }
 .stats-period-box.bonus-summary-box .bonus-summary-row { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px; }
 .stats-period-box.bonus-summary-box .bonus-summary-row strong { margin:0; cursor:pointer; }
-.stats-period-box.bonus-summary-box .bonus-summary-row input { box-sizing:border-box; min-width:0; flex:1 1 auto; width:1%; height:28px; padding:4px 6px; border:1px solid #d97706; border-radius:6px; background:#fff7ed; color:#78350f; font-size:14px; font-weight:700; text-align:right; }
+.stats-period-box.bonus-summary-box .bonus-summary-row input { min-width:0; flex:1 1 auto; width:1%; padding:5px 6px; border:1px solid #d97706; border-radius:6px; background:#fff7ed; color:#78350f; font-size:16px; font-weight:700; }
 .stats-period-box.bonus-summary-box .bonus-summary-row button { flex:0 0 auto; padding:5px 8px; font-size:12px; }
 .bonus-summary-confirmed { flex:0 0 auto; color:#166534; font-size:11px; font-weight:700; white-space:nowrap; }
 .stats-period-box strong.val-pos { color:#60a5fa; }
@@ -4318,17 +4318,15 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
       : `<div class="stats-period-box bonus-period-box"><small>加成總金額</small><strong>$${Number(s.bonus).toFixed(2)}</strong></div>`)
     : "";
   const autoTipTotal = Number(s.tip) || 0;
-  const isDailyTip = String(bonusPeriodKey || "").startsWith("day:");
-  const tipDateKey = isDailyTip ? bonusPeriodKey.slice(4) : "";
-  const manualTip = isDailyTip ? getDailyManualTipValue(tipDateKey) : null;
-  const tipTotal = manualTip == null ? autoTipTotal : manualTip;
+  const tipState = bonusPeriodKey ? getTipSummaryView(bonusPeriodKey, autoTipTotal) : { value:autoTipTotal, manual:false };
+  const tipTotal = Number(tipState.value) || 0;
   const actualIncome = Number(s.income || 0) + Number(s.lawDiff || 0) + tipTotal;
-  const tipBoxHtml = isDailyTip
-    ? `<div class="stats-period-box bonus-summary-box" data-tip-summary="${tipDateKey}">
+  const tipBoxHtml = bonusPeriodKey
+    ? `<div class="stats-period-box" data-tip-summary="${bonusPeriodKey}">
         <small>小費合計</small>
-        <div class="bonus-summary-row">
-          <input type="number" inputmode="numeric" min="0" step="1" placeholder="$0" data-tip-summary-input value="${tipTotal}">
-          <button type="button" class="small ok" data-tip-summary-save="${tipDateKey}">存</button>
+        <div class="tip-summary-row">
+          <strong data-tip-summary-edit="${bonusPeriodKey}">$${tipTotal.toFixed(2)}</strong>
+          ${tipState.manual ? '<span class="bonus-summary-confirmed">已手動</span>' : '<span class="muted">點擊修改</span>'}
         </div>
       </div>`
     : `<div class="stats-period-box"><small>小費合計</small><strong>$${tipTotal.toFixed(2)}</strong></div>`;
@@ -4392,16 +4390,17 @@ function readTipSummaryValues() {
   }
 }
 
-function getDailyManualTipValue(dateKey) {
-  const saved = readTipSummaryValues()[dateKey];
-  const value = saved && typeof saved === "object" && Object.prototype.hasOwnProperty.call(saved, "value")
-    ? Number(saved.value) : Number(saved);
-  return Number.isFinite(value) && value >= 0 ? value : null;
+function getTipSummaryView(periodKey, autoTotal) {
+  const saved = readTipSummaryValues()[periodKey];
+  if (saved && saved.manual === true && Number.isFinite(Number(saved.value)) && Number(saved.value) >= 0) {
+    return { value:Number(saved.value), manual:true };
+  }
+  return { value:autoTotal, manual:false };
 }
 
-function saveTipSummaryValue(dateKey, value) {
+function saveTipSummaryValue(periodKey, value) {
   const all = readTipSummaryValues();
-  all[dateKey] = value;
+  all[periodKey] = { value, manual:true };
   try {
     localStorage.setItem(TIP_SUMMARY_STORAGE_KEY, JSON.stringify(all));
   } catch (err) {
@@ -4409,33 +4408,64 @@ function saveTipSummaryValue(dateKey, value) {
   }
 }
 
-function applyDailyManualTip(summary, dateKey) {
-  const manualTip = getDailyManualTipValue(dateKey);
-  if (manualTip == null) return summary;
-  const delta = manualTip - Number(summary.tip || 0);
-  summary.tip = manualTip;
-  summary.actualIncome += delta;
-  summary.net += delta;
-  return summary;
-}
+document.addEventListener("input", e => {
+  const input = e.target.closest("[data-tip-summary-input]");
+  if (!input) return;
+  const raw = input.value.trim();
+  if (raw === "" || !/^(?:\d+)(?:\.\d{1,2})?$/.test(raw)) return;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) return;
+  const periodKey = input.closest("[data-tip-summary]")?.getAttribute("data-tip-summary");
+  if (!periodKey) return;
+  const box = input.closest("[data-tip-summary]");
+  const prior = Number(box.dataset.liveTipValue);
+  const currentTip = Number.isFinite(prior) ? prior : Number(box.querySelector("[data-tip-summary-edit]")?.textContent.replace(/[^\d.]/g, "")) || 0;
+  const panel = box.closest(".stats-period-grid");
+  const netEl = panel?.querySelector(`[data-tip-net="${periodKey}"]`);
+  const incomeEl = panel?.querySelector(`[data-tip-income="${periodKey}"]`);
+  if (!netEl || !incomeEl) return;
+  const delta = value - currentTip;
+  const income = (Number(incomeEl.textContent) || 0) + delta;
+  const net = (Number(netEl.textContent) || 0) + delta;
+  incomeEl.textContent = income.toFixed(2);
+  netEl.textContent = net.toFixed(2);
+  netEl.className = net < 0 ? "val-neg" : (net > 0 ? "val-income-positive" : "");
+  box.dataset.liveTipValue = String(value);
+  saveTipSummaryValue(periodKey, value);
+});
 
 document.addEventListener("click", e => {
-  const saveTarget = e.target.closest("[data-tip-summary-save]");
-  if (!saveTarget) return;
-  const dateKey = saveTarget.getAttribute("data-tip-summary-save");
-  const box = saveTarget.closest("[data-tip-summary]");
+  const box = e.target.closest("[data-tip-summary]");
+  if (box && !box.querySelector("[data-tip-summary-input]")) {
+    const periodKey = box.getAttribute("data-tip-summary");
+    const editTarget = box.querySelector("[data-tip-summary-edit]");
+    if (!periodKey || !editTarget) return;
+    const currentValue = editTarget.textContent.replace(/[^\d.]/g, "");
+    box.dataset.liveTipValue = currentValue;
+    const row = box.querySelector(".tip-summary-row");
+    if (!row) return;
+    row.innerHTML = `<input type="number" min="0" step="0.01" inputmode="decimal" data-tip-summary-input value="${currentValue}" aria-label="修改小費合計"><button type="button" class="small ok" data-tip-summary-confirm="${periodKey}">確認</button>`;
+    const input = row.querySelector("[data-tip-summary-input]");
+    if (input) { input.focus(); input.select(); }
+    return;
+  }
+
+  const confirmTarget = e.target.closest("[data-tip-summary-confirm]");
+  if (!confirmTarget) return;
+  const periodKey = confirmTarget.getAttribute("data-tip-summary-confirm");
+  const box = document.querySelector(`[data-tip-summary="${periodKey}"]`);
   const input = box && box.querySelector("[data-tip-summary-input]");
-  if (!dateKey || !input) return;
+  if (!input) return;
   const raw = input.value.trim();
-  if (raw === "" || !/^\d+$/.test(raw)) {
+  if (raw === "" || !/^(?:\d+)(?:\.\d{1,2})?$/.test(raw)) {
     input.focus();
-    input.setCustomValidity("請輸入 0 或正整數");
+    input.setCustomValidity("請輸入 0 或正數（最多兩位小數）");
     input.reportValidity();
     return;
   }
   const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 0) return;
-  saveTipSummaryValue(dateKey, value);
+  if (!Number.isFinite(value) || value < 0) return;
+  saveTipSummaryValue(periodKey, value);
   renderStats();
 });
 
@@ -4507,17 +4537,14 @@ function refreshDailyStatsSnapshots(nowMs = Date.now()) {
 
 function getDailyStatsSummary(dateKey, snapshots, list, nowMs = Date.now()) {
   const range = getDateRangeForKey(dateKey);
-  let summary;
   if (dateKey !== fmtYMD(nowMs) && snapshots[dateKey] && snapshots[dateKey].summary) {
-    summary = { ...snapshots[dateKey].summary };
-  } else {
-    const dayList = list.filter(r => {
-      const ts = getDoneTimestamp(r);
-      return ts >= range.start && ts <= range.end;
-    });
-    summary = calcPeriodSummary(dayList, range.start, range.end, list);
+    return snapshots[dateKey].summary;
   }
-  return applyDailyManualTip(summary, dateKey);
+  const dayList = list.filter(r => {
+    const ts = getDoneTimestamp(r);
+    return ts >= range.start && ts <= range.end;
+  });
+  return calcPeriodSummary(dayList, range.start, range.end, list);
 }
 
 function sumDailyStatsRange(startMs, endMs, snapshots, list, nowMs = Date.now()) {
@@ -4547,7 +4574,7 @@ function renderPeriodStats() {
     const ts = getDoneTimestamp(r);
     return ts >= todayRange.start && ts <= todayRange.end;
   });
-  const daySum = applyDailyManualTip(calcPeriodSummary(dayList, todayRange.start, todayRange.end, list), fmtYMD(nowMs));
+  const daySum = calcPeriodSummary(dayList, todayRange.start, todayRange.end, list);
   const week = sumDailyStatsRange(b.startOfWeek, nowMs, snapshots, list, nowMs);
   const month = sumDailyStatsRange(b.startOfMonth, nowMs, snapshots, list, nowMs);
 
@@ -4560,7 +4587,7 @@ function renderPeriodStats() {
     $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel, true, "week:" + fmtYMD(b.startOfWeek));
   }
   if ($("metaMonth")) {
-    $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 · $${month.summary.income.toFixed(0)}`;
+    $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 · ${month.summary.income.toFixed(0)}`;
     $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel, true, "month:" + monthKey(new Date(b.startOfMonth).getFullYear(), new Date(b.startOfMonth).getMonth()));
   }
   renderLawSettlementStats(list, nowMs);
@@ -4705,7 +4732,7 @@ function renderLawSettlementStats(records, nowMs = Date.now()) {
         <div class="stats-period-grid">
           <div class="stats-period-box">
             <small>APP 專法差額</small>
-            <strong>$${appDiff.toFixed(2)}</strong>
+            <strong>${appDiff.toFixed(2)}</strong>
           </div>
           <div class="stats-period-box">
             <small>Uber 實際入帳（手動輸入）</small>
