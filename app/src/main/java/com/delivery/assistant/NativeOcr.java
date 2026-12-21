@@ -64,10 +64,9 @@ public final class NativeOcr {
         recognize(source, callbackExecutor, callback, true);
     }
 
-    // 手動選圖不受自動截圖的卡片外觀／訂單關鍵字門檻限制；
-    // 是否建立訂單仍由既有金額解析規則決定。
+    // 手動選圖與自動截圖共用小白單／小黑單前置過濾。
     public void recognizeManual(Bitmap source, Executor callbackExecutor, Callback callback) {
-        recognize(source, callbackExecutor, callback, false);
+        recognize(source, callbackExecutor, callback, true);
     }
 
     private void recognize(Bitmap source, Executor callbackExecutor, Callback callback,
