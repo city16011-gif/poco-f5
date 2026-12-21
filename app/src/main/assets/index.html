@@ -2831,6 +2831,16 @@ function clearCurrentMainOrder(id) {
   }
 }
 
+function getStackPendingStart(stack) {
+  const pending = Array.isArray(stack?.items)
+    ? stack.items.filter(item => !item.delivered)
+    : [];
+  const starts = pending
+    .map(item => Number(item.start))
+    .filter(start => Number.isFinite(start) && start > 0);
+  return starts.length ? Math.min(...starts) : Number(stack?.start || Date.now());
+}
+
 function findJoinableMainGroup(currentMainOrderId, maxCount = 5) {
   if (!currentMainOrderId || !Array.isArray(state.active)) return null;
   const group = state.active.find(item =>
@@ -2842,8 +2852,9 @@ function findJoinableMainGroup(currentMainOrderId, maxCount = 5) {
   if (group.type === "single") return group;
 
   const orders = Array.isArray(group.items) ? group.items : [];
+  const originalMain = orders[0];
   const hasOpenOrder = orders.some(order => !order.delivered);
-  if (!hasOpenOrder || orders.length >= maxCount) return null;
+  if (!originalMain || originalMain.delivered || !hasOpenOrder || orders.length >= maxCount) return null;
   return group;
 }
 
@@ -3420,6 +3431,7 @@ function deliverSub(stackId, subId) {
   if (!sub) return;
   const now = Date.now();
   sub.delivered = true;
+  if (stk.items[0]?.id === sub.id) clearCurrentMainOrder(stackId);
   lockDeliveredOcrImage(sub);
   recordDone(sub, now, "stack", stackId);
   const rec = state.completed[0];
@@ -3633,7 +3645,7 @@ function renderActive() {
             <strong style="color:#fde047;">#${i + 1} &#36;${sub.amount}</strong>
           </div>
           <div class="row">
-            ${sub.delivered ? `<span class="badge">已送達</span>` : `${cashTagHtml(sub)} ${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || x.start, now), 0, "t-sub-lawdiff-" + x.id + "-" + sub.id)}`}
+            ${sub.delivered ? `<span class="badge">已送達</span>` : `${cashTagHtml(sub)} ${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || getStackPendingStart(x), now), 0, "t-sub-lawdiff-" + x.id + "-" + sub.id)}`}
           </div>
         </div>
         <div class="row" style="margin-top:4px;gap:8px;">
@@ -3667,7 +3679,7 @@ function renderActive() {
           </div>
         </div>
         <div class="timer-inline-row">
-          <div class="timer-main" id="t-stk-${x.id}">${fmtHMS(secDiff(x.start, now))}</div>
+          <div class="timer-main" id="t-stk-${x.id}">${fmtHMS(secDiff(getStackPendingStart(x), now))}</div>
           
         </div>
         ${subsHtml}
@@ -3738,7 +3750,7 @@ function renderStackTab() {
           <strong>#${subIdx + 1} ${sub.amount}</strong>
         </div>
         <div class="row">
-          ${sub.delivered ? `<span class="badge">已送達</span>` : `${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || s.start, now), 0, "t-sub-sp-lawdiff-" + s.id + "-" + sub.id)}`}
+          ${sub.delivered ? `<span class="badge">已送達</span>` : `${pickedBadge(sub.pickedAt)} ${lawDiffBySecBadge(sub.amount, secDiff(sub.start || getStackPendingStart(s), now), 0, "t-sub-sp-lawdiff-" + s.id + "-" + sub.id)}`}
         </div>
       </div>
       ${(sub.shopAddr || sub.custAddr) ? `<div class="muted" style="margin-top:2px;">店家名：<strong>${sub.shopAddr || "未辨識"}</strong> → 客戶住址：<strong>${sub.custAddr || "未辨識"}</strong></div>` : ""}
@@ -3769,7 +3781,7 @@ function renderStackTab() {
         
       </div>
       <div class="timer-inline-row">
-        <div class="timer-main" id="t-sp-${s.id}">${fmtHMS(secDiff(s.start, now))}</div>
+        <div class="timer-main" id="t-sp-${s.id}">${fmtHMS(secDiff(getStackPendingStart(s), now))}</div>
         
       </div>
       <div class="muted" style="margin-top:4px;">剩餘 ${pending.length} / ${s.items.length} 筆未送達</div>
@@ -4952,7 +4964,7 @@ function syncNativeOverlay(force = false) {
       type: "stack", id: String(x.id), pending: pending.length,
       amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
       km: pending.reduce((sum, i) => sum + Number(i.km || 0), 0).toFixed(1),
-      start: Number(x.start || now),
+      start: Number(getStackPendingStart(x) || now),
       cash: Number(pending.reduce((sum, i) => sum + Number(i.cash || 0), 0)),
       hasCashKeyword: pending.some(i => Boolean(i.hasCashKeyword)),
       items: pending.map(sub => {
@@ -5140,7 +5152,7 @@ setInterval(() => {
       if (s) s.textContent = stageText(x.start, x.pickedAt, now);
       updateLiveOrderDiffEl("t-single-lawdiff-" + x.id, x.amount, elapsed, x.multiplier || 1);
     } else {
-      const stkElapsed = secDiff(x.start, now);
+      const stkElapsed = secDiff(getStackPendingStart(x), now);
       const stk = $("t-stk-" + x.id);
       const fstk = $("f-stk-" + x.id);
       if (fstk) fstk.textContent = fmtHMS(stkElapsed);
@@ -5154,7 +5166,7 @@ setInterval(() => {
         const txt = stageText(sub.start, sub.pickedAt, now);
         if (el) el.textContent = txt;
         if (elSp) elSp.textContent = txt;
-        const subSec = secDiff(sub.start || x.start, now);
+        const subSec = secDiff(sub.start || getStackPendingStart(x), now);
         updateLiveOrderDiffEl("t-sub-lawdiff-" + x.id + "-" + sub.id, sub.amount, subSec, sub.multiplier || 1);
         updateLiveOrderDiffEl("t-sub-sp-lawdiff-" + x.id + "-" + sub.id, sub.amount, subSec, sub.multiplier || 1);
       });
