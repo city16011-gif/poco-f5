@@ -2526,6 +2526,19 @@ function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
   }
 }
 
+function applyBonusState(boxEl, order, ocrBonus) {
+  const validOcr = Number.isFinite(ocrBonus) && ocrBonus > 0 && ocrBonus <= 200 ? ocrBonus : null;
+  const boxBonus = Number.isFinite(order.bonus) && order.bonus > 0 && order.bonus <= 200 ? order.bonus : null;
+
+  const isMatch = validOcr !== null && boxBonus !== null && validOcr === boxBonus;
+
+  if (isMatch) {
+    setBonusReadonly(boxEl, boxBonus);
+  } else {
+    enterBonusEdit(boxEl, order, syncOrderAndBubble);
+  }
+}
+
 function syncOrderAndBubble(order) {
   if (!order || order.id == null) return;
   const orderId = String(order.id);
@@ -3170,6 +3183,10 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       lastAutoCreatedStackItemId = null;
       currentBonusEditOrder = groupedMain || null;
       lastAutoOcrGroupId = groupedMain ? groupedMain.id : null;
+    }
+
+    if (currentBonusEditOrder) {
+      applyBonusState($("bonusValueBox"), currentBonusEditOrder, bonusAmt);
     }
 
     if (detectedStackCue) {
