@@ -204,7 +204,7 @@ public class FloatingOverlayService extends Service {
     private final Runnable overlaySyncHeartbeat = new Runnable() {
         @Override public void run() {
             if (!appVisible) {
-                try { MainActivity.requestBackgroundOverlaySync(); } catch (Exception ignored) {}
+                try { MainActivity.requestBackgroundOverlaySync(FloatingOverlayService.this); } catch (Exception ignored) {}
             }
             handler.postDelayed(this, 1_000L);
         }
