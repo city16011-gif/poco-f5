@@ -876,7 +876,6 @@ public class FloatingOverlayService extends Service {
             root.setBackground(expanded ? getPanelBg() : null);
             int pad = expanded ? dp(1) : 0;
             root.setPadding(pad, pad, pad, pad);
-            forceLayoutSync = true;
         }
         // 只在實際尺寸不同時更新視窗，避免展開或封包更新時重複 updateViewLayout。
         syncWindowLayoutIfNeeded();
