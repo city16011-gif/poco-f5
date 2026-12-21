@@ -4256,9 +4256,9 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
       <div class="stats-period-box"><small>完成金額（收入）</small><strong>$${s.income.toFixed(2)}</strong></div>
       ${bonusBoxHtml}
       <div class="stats-period-box"><small>小費合計</small><strong>${s.tip.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>實際收入（收入＋專法差額＋小費）</small><strong>${s.actualIncome.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>總收入（收入＋專法差額＋小費）</small><strong>${s.actualIncome.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>收取現金</small><strong>$${s.cash.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>實際收入 - 現金（總額）</small><strong class="${netCls}">$ ${s.net.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>收入 - 現金</small><strong class="${netCls}">$ ${s.net.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+$${s.lawDiff.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>${formatWorkDuration(s.workSec)}</strong></div>
     </div>
