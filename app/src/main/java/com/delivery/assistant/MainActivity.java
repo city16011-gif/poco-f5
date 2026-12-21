@@ -770,7 +770,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             final Bitmap source = bitmap;
-            nativeOcr.recognize(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
+            nativeOcr.recognizeManual(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
                 if (!source.isRecycled()) source.recycle();
                 if (sessionId != activeOcrSessionId.get()) return;
                 deliverManualOcrResult(requestId, sessionId, rawText, croppedDataUrl);
