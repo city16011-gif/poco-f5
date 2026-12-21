@@ -332,8 +332,6 @@ public class FloatingOverlayService extends Service {
         final JSONObject incoming;
         try { incoming = new JSONObject(payload); } catch (Exception ignored) { return false; }
         if (!incoming.optString("channel", "").isEmpty()) return false;
-        JSONArray orders = incoming.optJSONArray("orders");
-        if (orders == null) return false;
         JSONObject firstOrder = orders.length() > 0 ? orders.optJSONObject(0) : null;
         String orderId = firstOrder == null ? "" : firstOrder.optString("id", "");
 
@@ -370,7 +368,6 @@ public class FloatingOverlayService extends Service {
         try { incoming = new JSONObject(raw); } catch (Exception ignored) { return false; }
 
         String channel = incoming.optString("channel", "");
-        if (channel.isEmpty() && !incoming.has("orders")) return false;
         FloatingOverlayService service = runningInstance;
         boolean written = false;
         if (channel.isEmpty()) {
@@ -611,8 +608,6 @@ public class FloatingOverlayService extends Service {
     }
 
     private void applyPayload(JSONObject incoming, boolean updateBubble) {
-        // onPause 既有的 {} 啟動訊號不是訂單快照，不可清空最新訂單或待送單槽。
-        if (incoming == null || !incoming.has("orders")) return;
         long incomingVersion = incoming.optLong("version", -1L);
         long incomingSessionId = incoming.optLong("sessionId", -1L);
         // 新版次可切換 session；同版次只接受相同 session，舊版次一律丟棄。
