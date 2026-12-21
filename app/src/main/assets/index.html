@@ -2831,26 +2831,41 @@ function clearCurrentMainOrder(id) {
   }
 }
 
-function applyOcrGrouping(state, order, isStackSignal) {
+function findJoinableMainGroup(currentMainOrderId, maxCount = 5) {
+  if (!currentMainOrderId || !Array.isArray(state.active)) return null;
+  const group = state.active.find(item =>
+    item.id === currentMainOrderId &&
+    (item.type === "single" || item.type === "stack")
+  );
+  if (!group) return null;
+
+  if (group.type === "single") return group;
+
+  const orders = Array.isArray(group.items) ? group.items : [];
+  const hasOpenOrder = orders.some(order => !order.delivered);
+  if (!hasOpenOrder || orders.length >= maxCount) return null;
+  return group;
+}
+
+function applyOcrGrouping(order, { source = "manual", rawText = "" } = {}) {
   const MAX_GROUP_COUNT = 5;
-
+  const isStackSignal = matchStackSignal(rawText);
   try {
-    const currentMain = state.currentMainOrderId
-      ? state.active.find(g => g.id === state.currentMainOrderId && (g.type === "single" || g.type === "stack"))
-      : null;
-    const currentCount = currentMain
-      ? (currentMain.type === "stack" ? (Array.isArray(currentMain.items) ? currentMain.items.length : 0) : 1)
-      : 0;
+    const currentMain = findJoinableMainGroup(state.currentMainOrderId, MAX_GROUP_COUNT);
 
-    if (isStackSignal && currentMain && currentCount < MAX_GROUP_COUNT) {
+    if (isStackSignal && currentMain) {
       const subId = appendStackItem(
         order.amount, order.km, order.minutes, order.cash,
         order.shopAddr, order.custAddr, true, order.bonus,
-        order.hasCashKeyword, order.hasBonusKeyword, order.rawText,
+        order.hasCashKeyword, order.hasBonusKeyword, rawText,
         currentMain.id
       );
       const updatedMain = subId
-        ? state.active.find(g => g.type === "stack" && Array.isArray(g.items) && g.items.some(item => item.id === subId))
+        ? state.active.find(group =>
+            group.type === "stack" &&
+            Array.isArray(group.items) &&
+            group.items.some(item => item.id === subId)
+          )
         : null;
       if (updatedMain) {
         state.currentMainOrderId = updatedMain.id;
@@ -2861,13 +2876,13 @@ function applyOcrGrouping(state, order, isStackSignal) {
     const newId = createSingle(
       order.amount, order.km, order.minutes, order.cash,
       order.shopAddr, order.custAddr, order.bonus,
-      order.hasCashKeyword, order.hasBonusKeyword, order.rawText
+      order.hasCashKeyword, order.hasBonusKeyword, rawText
     );
-    const newMain = state.active.find(g => g.id === newId && g.type === "single") || null;
+    const newMain = state.active.find(group => group.id === newId && group.type === "single") || null;
     state.currentMainOrderId = newMain ? newMain.id : null;
     return newMain;
   } finally {
-    pendingStackAfterOCR = false;
+    if (source === "auto") pendingStackAfterOCR = false;
   }
 }
 
@@ -2959,7 +2974,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     setBonusFieldState(bonusAmt, hasBonusKw);
 
 
-    const groupedMain = applyOcrGrouping(state, {
+    const groupedMain = applyOcrGrouping({
       amount: amt,
       km,
       minutes: mins,
@@ -2968,9 +2983,11 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       custAddr: custAddrVal,
       bonus: bonusAmt,
       hasCashKeyword: detectedCashPay,
-      hasBonusKeyword: hasBonusKw,
+      hasBonusKeyword: hasBonusKw
+    }, {
+      source: autoMode ? "auto" : "manual",
       rawText: raw
-    }, detectedStackCue);
+    });
 
     if (groupedMain && groupedMain.type === "stack") {
       lastAutoCreatedOrderId = null;
@@ -2996,7 +3013,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     setStatus("OCR 失敗：" + (err.message || err));
   } finally {
     busyOCR = false;
-    pendingStackAfterOCR = false;
+    if (autoMode) pendingStackAfterOCR = false;
   }
 }
 
