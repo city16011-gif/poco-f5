@@ -4412,9 +4412,10 @@ function saveTipSummaryValue(dateKey, value) {
 function applyDailyManualTip(summary, dateKey) {
   const manualTip = getDailyManualTipValue(dateKey);
   if (manualTip == null) return summary;
+  const delta = manualTip - Number(summary.tip || 0);
   summary.tip = manualTip;
-  summary.actualIncome = Number(summary.income || 0) + Number(summary.lawDiff || 0) + manualTip;
-  summary.net = summary.actualIncome - Number(summary.cash || 0);
+  summary.actualIncome += delta;
+  summary.net += delta;
   return summary;
 }
 
