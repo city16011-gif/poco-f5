@@ -52,7 +52,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
-    private static final ConcurrentLinkedQueue<String> pendingImmediatePayloads = new ConcurrentLinkedQueue<>();
+    private static volatile String pendingImmediatePayload;
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
     private static volatile boolean appVisible = true;
 
@@ -343,21 +343,20 @@ public class FloatingOverlayService extends Service {
         String raw = payload == null ? "{}" : payload;
         try { new JSONObject(raw); } catch (Exception ignored) { return false; }
         if (runningInstance == null) {
-            pendingImmediatePayloads.offer(raw);
+            pendingImmediatePayload = raw;
             return false;
         }
         if (updateIfRunning(raw)) return true;
-        pendingImmediatePayloads.offer(raw);
+        pendingImmediatePayload = raw;
         return false;
     }
 
     private void consumePendingImmediatePayload() {
-        String pending;
-        while ((pending = pendingImmediatePayloads.poll()) != null) {
-            if (!updateIfRunning(pending)) {
-                pendingImmediatePayloads.offer(pending);
-                break;
-            }
+        String pending = pendingImmediatePayload;
+        if (pending == null) return;
+        pendingImmediatePayload = null;
+        if (!updateIfRunning(pending) && pendingImmediatePayload == null) {
+            pendingImmediatePayload = pending;
         }
     }
 
