@@ -55,6 +55,7 @@ import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -65,6 +66,7 @@ public class FloatingOverlayService extends Service {
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
     private static volatile boolean appVisible = true;
     private static volatile long lastScreenshotEventMs = 0L;
+    private final ConcurrentLinkedQueue<Uri> pendingScreenshotEvents = new ConcurrentLinkedQueue<>();
 
     private ContentObserver screenshotObserver;
     private boolean screenshotObserverRegistered = false;
@@ -351,6 +353,20 @@ public class FloatingOverlayService extends Service {
         }
     }
 
+    public static void flushPendingScreenshotEvents() {
+        FloatingOverlayService service = runningInstance;
+        if (service == null) return;
+        service.handler.post(() -> {
+            Uri pending;
+            while ((pending = service.pendingScreenshotEvents.poll()) != null) {
+                if (!MainActivity.onScreenshotChangedFromService(pending)) {
+                    service.pendingScreenshotEvents.add(pending);
+                    break;
+                }
+            }
+        });
+    }
+
     private void acquireScreenshotWakeLock() {
         try {
             PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
@@ -387,7 +403,9 @@ public class FloatingOverlayService extends Service {
                 super.onChange(selfChange, uri);
                 lastScreenshotEventMs = System.currentTimeMillis();
                 acquireScreenshotWakeLock();
-                MainActivity.onScreenshotChangedFromService(uri);
+                if (!MainActivity.onScreenshotChangedFromService(uri)) {
+                    pendingScreenshotEvents.add(uri);
+                }
             }
         };
         try {
