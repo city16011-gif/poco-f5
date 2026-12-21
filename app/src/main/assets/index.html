@@ -3434,7 +3434,7 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
     pickedAt: null
   });
   // 訂單資料一成立就先推送原生懸浮球，不等儲存與主畫面重繪。
-  notifyNativeOverlayImmediately();
+  notifyNativeOverlayImmediately(true);
   lastNativeOcrCropDataUrl = null;
   lastCurrentOcrImageKey = "";
   saveState();
