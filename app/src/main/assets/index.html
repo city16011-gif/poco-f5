@@ -4237,15 +4237,17 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
   const hasBonus = showBonus && autoBonusTotal > 0;
   const bonusState = bonusPeriodKey ? getBonusSummaryView(bonusPeriodKey, autoBonusTotal) : { value:autoBonusTotal, confirmed:true };
   const bonusBoxHtml = hasBonus
-    ? `<div class="stats-period-box bonus-period-box bonus-summary-box" data-bonus-summary="${bonusPeriodKey}" data-auto-total="${autoBonusTotal}">
-        <small>加成總金額</small>
-        <div class="bonus-summary-row">
-          <strong data-bonus-summary-edit="${bonusPeriodKey}">$ ${bonusState.value}</strong>
-          ${bonusState.confirmed
-            ? '<span class="bonus-summary-confirmed">已確認</span>'
-            : `<button type="button" class="small ok" data-bonus-summary-confirm="${bonusPeriodKey}">確認</button>`}
-        </div>
-      </div>`
+    ? (bonusPeriodKey
+      ? `<div class="stats-period-box bonus-period-box bonus-summary-box" data-bonus-summary="${bonusPeriodKey}" data-auto-total="${autoBonusTotal}">
+          <small>加成總金額</small>
+          <div class="bonus-summary-row">
+            <strong data-bonus-summary-edit="${bonusPeriodKey}">$${bonusState.value}</strong>
+            ${bonusState.confirmed
+              ? '<span class="bonus-summary-confirmed">已確認</span>'
+              : `<button type="button" class="small ok" data-bonus-summary-confirm="${bonusPeriodKey}">確認</button>`}
+          </div>
+        </div>`
+      : `<div class="stats-period-box bonus-period-box"><small>加成總金額</small><strong>$${Number(s.bonus).toFixed(2)}</strong></div>`)
     : "";
   return `
     <div class="stats-period-range">區間：${rangeLabel}</div>
