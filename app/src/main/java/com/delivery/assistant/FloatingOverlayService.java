@@ -48,9 +48,11 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
+    private static final AtomicReference<String> pendingImmediatePayload = new AtomicReference<>();
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
     private static volatile boolean appVisible = true;
 
@@ -331,6 +333,27 @@ public class FloatingOverlayService extends Service {
 
     private static String imageBufferKey(String orderId) {
         return orderId;
+    }
+
+    public static boolean isRunning() {
+        return runningInstance != null;
+    }
+
+    public static boolean updateImmediately(String payload) {
+        String raw = payload == null ? "{}" : payload;
+        try { new JSONObject(raw); } catch (Exception ignored) { return false; }
+        if (runningInstance == null) {
+            pendingImmediatePayload.set(raw);
+            return false;
+        }
+        if (updateIfRunning(raw)) return true;
+        pendingImmediatePayload.set(raw);
+        return false;
+    }
+
+    private void consumePendingImmediatePayload() {
+        String pending = pendingImmediatePayload.getAndSet(null);
+        if (pending != null) applyPayload(pending);
     }
 
     public static boolean updateIfRunning(String payload) {
@@ -748,6 +771,7 @@ public class FloatingOverlayService extends Service {
         startForegroundCompat();
         createOverlay();
         restoreLatestSnapshot();
+        consumePendingImmediatePayload();
         handler.postDelayed(timerTicker, 1000);
         handler.postDelayed(screenshotHeartbeat, 45_000L);
         handler.postDelayed(overlaySyncHeartbeat, 1_000L);
@@ -755,6 +779,7 @@ public class FloatingOverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        consumePendingImmediatePayload();
         if (intent != null) {
             String raw = intent.getStringExtra(EXTRA_PAYLOAD);
             if (raw != null) applyPayload(raw);

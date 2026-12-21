@@ -429,10 +429,7 @@ public class MainActivity extends AppCompatActivity {
         screenshotObserver = new ContentObserver(mainHandler) {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
-                android.util.Log.d(
-                        "OCR_OBS",
-                        "onChange uri=" + uri + " host=" + (overlayHost != null)
-                );
+                android.util.Log.d("OCR_OBS", "screenshot trigger entered; runningInstance=" + FloatingOverlayService.isRunning());
                 super.onChange(selfChange, uri);
                 lastScreenshotObserverCallbackMs = System.currentTimeMillis();
                 long generation = activeOcrSessionId.get();
@@ -733,7 +730,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void updateOverlay(String payload) {
-            if (FloatingOverlayService.updateIfRunning(payload)) return;
+            if (FloatingOverlayService.updateImmediately(payload)) return;
             mainHandler.post(() -> startFloatingOverlay(payload));
         }
 
