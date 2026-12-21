@@ -48,6 +48,7 @@ import java.util.concurrent.TimeUnit;
 public class MainActivity extends AppCompatActivity {
 
     private static volatile MainActivity overlayHost;
+    private static volatile long lastExpandedOverlaySyncRequestMs = 0L;
     private static final Object overlayActionLock = new Object();
     private static final ArrayDeque<OverlayAction> pendingOverlayActions = new ArrayDeque<>();
     private volatile boolean webPageReady = false;
@@ -156,6 +157,26 @@ public class MainActivity extends AppCompatActivity {
 
     private long cancelOcrSession() {
         return activeOcrSessionId.incrementAndGet();
+    }
+
+    public static void requestExpandedOverlaySync() {
+        MainActivity host = overlayHost;
+        if (host == null || !host.webPageReady) return;
+        long now = System.currentTimeMillis();
+        synchronized (MainActivity.class) {
+            if (now - lastExpandedOverlaySyncRequestMs < 1500L) return;
+            lastExpandedOverlaySyncRequestMs = now;
+        }
+        host.mainHandler.post(() -> {
+            try {
+                if (host.webView != null && host.webPageReady) {
+                    host.webView.evaluateJavascript(
+                            "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay(false, true);",
+                            null);
+                }
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     public static void requestScreenshotRescanIfStale() {
