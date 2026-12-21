@@ -3173,7 +3173,7 @@ function repickImageForReOCR() {
   triggerPickImage(shouldStack);
 }
 
-async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "") {
+async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "", originalScreenshotDataUrl = "") {
   if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
   const effectiveStack = autoMode ? false : Boolean(asStack);
   if (busyOCR) {
@@ -3277,6 +3277,33 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
       lastAutoOcrGroupId = groupedMain ? groupedMain.id : null;
     }
 
+    // 只有第一輪 OCR 完全沒讀到公里，才對這筆訂單啟動一次背景補抓。
+    if (autoMode && km === null && originalScreenshotDataUrl && window.AndroidBridge
+        && typeof window.AndroidBridge.recognizeBackgroundKm === "function" && groupedMain) {
+      const isStackOrder = groupedMain.type === "stack";
+      const targetSub = isStackOrder ? groupedMain.items[groupedMain.items.length - 1] : null;
+      const backfillOrderId = isStackOrder ? "" : String(groupedMain.id);
+      const backfillStackId = isStackOrder ? String(groupedMain.id) : "";
+      const backfillSubId = targetSub ? String(targetSub.id) : "";
+      if (!isStackOrder || backfillSubId) {
+        const backfillSessionId = Number(sessionId || activeOcrSessionId);
+        setTimeout(() => {
+          if (backfillSessionId !== activeOcrSessionId) return;
+          try {
+            window.AndroidBridge.recognizeBackgroundKm(
+              originalScreenshotDataUrl,
+              backfillOrderId,
+              backfillStackId,
+              backfillSubId,
+              backfillSessionId
+            );
+          } catch (error) {
+            console.warn("背景公里補抓未能啟動", error);
+          }
+        }, 100);
+      }
+    }
+
     if (currentBonusEditOrder) {
       await handleBonusFlow(
         $("bonusValueBox"),
@@ -3304,6 +3331,32 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     if (autoMode) pendingStackAfterOCR = false;
   }
 }
+
+window.handleBackgroundKmResult = function(orderId, stackId, subId, km, sessionId) {
+  const value = Number(km);
+  if (!Number.isFinite(value) || value <= 0 || Number(sessionId) !== activeOcrSessionId) return;
+
+  let target = null;
+  if (stackId && subId) {
+    const group = state.active.find(item => item.type === "stack" && String(item.id) === String(stackId));
+    target = group && Array.isArray(group.items)
+      ? group.items.find(item => String(item.id) === String(subId))
+      : null;
+  } else if (orderId) {
+    target = state.active.find(item => item.type === "single" && String(item.id) === String(orderId)) || null;
+  }
+  // 只補原本漏讀的公里；若已由其他途徑填入，就不覆蓋。
+  if (!target || (Number(target.km) > 0)) return;
+
+  target.km = value;
+  saveState();
+  renderActive();
+  if (window.AndroidBridge && typeof window.AndroidBridge.updateOverlayKm === "function") {
+    window.AndroidBridge.updateOverlayKm(
+      String(orderId || ""), String(stackId || ""), String(subId || ""), value
+    );
+  }
+};
 
 function readForm() {
   const amount = Number($("amountInput").value);
@@ -5805,7 +5858,10 @@ if ($("cashInput")) {
       }
 
       const modeHint = currentCropBox && currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
-      await runOCR(asStack, opts.nativeOcrText || null, true, requestSessionId, opts.nativeOcrCropDataUrl || null, imgKey);
+      const originalScreenshotDataUrl = typeof inputSource === "string" && inputSource.startsWith("data:image/")
+        ? inputSource : "";
+      await runOCR(asStack, opts.nativeOcrText || null, true, requestSessionId,
+        opts.nativeOcrCropDataUrl || null, imgKey, originalScreenshotDataUrl);
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       return { ok: true, asStack };
     } catch (err) {
