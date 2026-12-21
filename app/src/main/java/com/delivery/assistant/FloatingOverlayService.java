@@ -833,6 +833,55 @@ public class FloatingOverlayService extends Service {
         }
     }
 
+    private void preserveCropImages(JSONObject previous, JSONObject incoming) {
+        if (previous == null || incoming == null) return;
+        JSONArray oldOrders = previous.optJSONArray("orders");
+        JSONArray newOrders = incoming.optJSONArray("orders");
+        if (oldOrders == null || newOrders == null) return;
+        Map<String, String> cropById = new HashMap<>();
+        for (int i = 0; i < oldOrders.length(); i++) {
+            JSONObject oldOrder = oldOrders.optJSONObject(i);
+            if (oldOrder == null) continue;
+            if ("single".equals(oldOrder.optString("type", "single"))) {
+                String id = oldOrder.optString("id", "");
+                String crop = oldOrder.optString("ocrCropDataUrl", "");
+                if (!id.isEmpty() && !crop.isEmpty()) cropById.put(id, crop);
+            } else if ("stack".equals(oldOrder.optString("type", ""))) {
+                JSONArray oldItems = oldOrder.optJSONArray("items");
+                if (oldItems == null) continue;
+                for (int j = 0; j < oldItems.length(); j++) {
+                    JSONObject oldItem = oldItems.optJSONObject(j);
+                    if (oldItem == null) continue;
+                    String id = oldItem.optString("id", "");
+                    String crop = oldItem.optString("ocrCropDataUrl", "");
+                    if (!id.isEmpty() && !crop.isEmpty()) cropById.put(id, crop);
+                }
+            }
+        }
+        if (cropById.isEmpty()) return;
+        for (int i = 0; i < newOrders.length(); i++) {
+            JSONObject newOrder = newOrders.optJSONObject(i);
+            if (newOrder == null) continue;
+            if ("single".equals(newOrder.optString("type", "single"))) {
+                String id = newOrder.optString("id", "");
+                if (newOrder.optString("ocrCropDataUrl", "").isEmpty() && cropById.containsKey(id)) {
+                    try { newOrder.put("ocrCropDataUrl", cropById.get(id)); } catch (Exception ignored) {}
+                }
+            } else if ("stack".equals(newOrder.optString("type", ""))) {
+                JSONArray newItems = newOrder.optJSONArray("items");
+                if (newItems == null) continue;
+                for (int j = 0; j < newItems.length(); j++) {
+                    JSONObject newItem = newItems.optJSONObject(j);
+                    if (newItem == null) continue;
+                    String id = newItem.optString("id", "");
+                    if (newItem.optString("ocrCropDataUrl", "").isEmpty() && cropById.containsKey(id)) {
+                        try { newItem.put("ocrCropDataUrl", cropById.get(id)); } catch (Exception ignored) {}
+                    }
+                }
+            }
+        }
+    }
+
     private void applyPayload(String raw) {
         final JSONObject incoming;
         try { incoming = new JSONObject(raw == null ? "{}" : raw); }
@@ -856,6 +905,7 @@ public class FloatingOverlayService extends Service {
             latestSnapshotVersion = incomingVersion;
         }
         latestSnapshotSessionId = incomingSessionId;
+        preserveCropImages(latestPayload, incoming);
         latestPayload = incoming;
         saveLatestSnapshot();
         payloadDirty = true;
