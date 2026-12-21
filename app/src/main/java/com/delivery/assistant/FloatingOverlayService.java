@@ -346,7 +346,13 @@ public class FloatingOverlayService extends Service {
         final JSONObject incoming;
         try { incoming = new JSONObject(payload); } catch (Exception ignored) { return false; }
         if (!incoming.optString("channel", "").isEmpty()) return false;
+        JSONArray orders = incoming.optJSONArray("orders");
+        if (orders == null || orders.length() == 0) return false;
+        JSONObject firstOrder = orders.optJSONObject(0);
+        String orderId = firstOrder == null ? "" : firstOrder.optString("id", "");
+        if (orderId.isEmpty()) return false;
 
+        // 單槽只接受非空訂單快照；新單覆蓋舊單，空快照不能清掉待送資料。
         pendingImmediatePayload.set(payload);
         FloatingOverlayService service = runningInstance;
         if (service != null) {
@@ -427,8 +433,26 @@ public class FloatingOverlayService extends Service {
     }
 
     private void consumePendingImmediatePayload() {
-        String pending = pendingImmediatePayload.getAndSet(null);
-        if (pending != null) applyPayload(pending);
+        String pending = pendingImmediatePayload.get();
+        if (pending == null) return;
+        String orderId = "";
+        try {
+            JSONArray orders = new JSONObject(pending).optJSONArray("orders");
+            if (orders != null && orders.length() > 0) {
+                JSONObject first = orders.optJSONObject(0);
+                if (first != null) orderId = first.optString("id", "");
+            }
+        } catch (Exception ignored) {
+        }
+        Log.d("OVERLAY_FLUSH", "orderId=" + orderId
+                + " instanceNull=" + (runningInstance == null)
+                + " rootReady=" + (root != null));
+        if (root == null) createOverlay();
+        applyPayload(pending);
+        if (!pendingImmediatePayload.compareAndSet(pending, null)) {
+            // flush 期間若有更新單槽，立刻接續最新一筆，不留在佇列等待。
+            handler.post(this::consumePendingImmediatePayload);
+        }
     }
 
     public static boolean updateIfRunning(String payload) {
