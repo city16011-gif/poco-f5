@@ -433,6 +433,11 @@ public class FloatingOverlayService extends Service {
             return true;
         }
 
+        if (channel.isEmpty()) {
+            // 新訂單完整快照走直接主執行緒推送，不經球／小卡分流佇列。
+            return service.handler.post(() -> service.applyPayload(incoming, true));
+        }
+
         synchronized (service.payloadLock) {
             service.pendingPayload = payload == null ? "{}" : payload;
             if (!service.payloadUpdatePosted) {
