@@ -1065,6 +1065,11 @@ header h1 {
 .stats-period-box.bonus-period-box { background:#fef3c7; border:1.5px solid #f59e0b; }
 .stats-period-box.bonus-period-box small { color:#92400e; font-weight:700; }
 .stats-period-box.bonus-period-box strong { color:#92400e; }
+.stats-period-box.bonus-summary-box .bonus-summary-row { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px; }
+.stats-period-box.bonus-summary-box .bonus-summary-row strong { margin:0; cursor:pointer; }
+.stats-period-box.bonus-summary-box .bonus-summary-row input { min-width:0; flex:1 1 auto; width:1%; padding:5px 6px; border:1px solid #d97706; border-radius:6px; background:#fff7ed; color:#78350f; font-size:16px; font-weight:700; }
+.stats-period-box.bonus-summary-box .bonus-summary-row button { flex:0 0 auto; padding:5px 8px; font-size:12px; }
+.bonus-summary-confirmed { flex:0 0 auto; color:#166534; font-size:11px; font-weight:700; white-space:nowrap; }
 .stats-period-box strong.val-pos { color:#60a5fa; }
 .stats-period-box strong.val-neg { color:#f87171; }
 .stats-period-box strong.val-income-positive { color:#34d399; }
@@ -4191,12 +4196,56 @@ function groupByDay(list, workList = list) {
     });
 }
 
-function buildPeriodHtml(s, rangeLabel, showBonus = true) {
+const BONUS_SUMMARY_STORAGE_KEY = "deliveryAssistantBonusSummaryConfirmV1";
+
+function readBonusSummaryConfirmations() {
+  try {
+    const value = JSON.parse(localStorage.getItem(BONUS_SUMMARY_STORAGE_KEY) || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function getBonusSummaryView(periodKey, autoTotal) {
+  const saved = readBonusSummaryConfirmations()[periodKey];
+  if (saved && saved.confirmed === true && Number(saved.autoTotal) === autoTotal
+      && Number.isInteger(Number(saved.value)) && Number(saved.value) >= 0) {
+    return { value:Number(saved.value), confirmed:true };
+  }
+  return { value:autoTotal, confirmed:false };
+}
+
+function confirmBonusSummary(periodKey, autoTotal, value) {
+  const all = readBonusSummaryConfirmations();
+  all[periodKey] = {
+    autoTotal,
+    value,
+    confirmed:true
+  };
+  try {
+    localStorage.setItem(BONUS_SUMMARY_STORAGE_KEY, JSON.stringify(all));
+  } catch (err) {
+    console.warn("統計加成確認狀態儲存失敗", err);
+  }
+}
+
+function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
   const netCls = s.net < 0 ? "val-neg" : (s.net > 0 ? "val-income-positive" : "");
   const lawCls = s.lawDiff > 0 ? "val-pos" : "";
-  const hasBonus = showBonus && Number(s.bonus) > 0;
+  const autoBonusTotal = Math.round(Number(s.bonus) || 0);
+  const hasBonus = showBonus && autoBonusTotal > 0;
+  const bonusState = bonusPeriodKey ? getBonusSummaryView(bonusPeriodKey, autoBonusTotal) : { value:autoBonusTotal, confirmed:true };
   const bonusBoxHtml = hasBonus
-    ? `<div class="stats-period-box bonus-period-box"><small>加成總金額</small><strong>${s.bonus.toFixed(2)}</strong></div>`
+    ? `<div class="stats-period-box bonus-period-box bonus-summary-box" data-bonus-summary="${bonusPeriodKey}" data-auto-total="${autoBonusTotal}">
+        <small>加成總金額</small>
+        <div class="bonus-summary-row">
+          <strong data-bonus-summary-edit="${bonusPeriodKey}">$ ${bonusState.value}</strong>
+          ${bonusState.confirmed
+            ? '<span class="bonus-summary-confirmed">已確認</span>'
+            : `<button type="button" class="small ok" data-bonus-summary-confirm="${bonusPeriodKey}">確認</button>`}
+        </div>
+      </div>`
     : "";
   return `
     <div class="stats-period-range">區間：${rangeLabel}</div>
@@ -4213,6 +4262,39 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true) {
     </div>
   `;
 }
+
+document.addEventListener("click", e => {
+  const editTarget = e.target.closest("[data-bonus-summary-edit]");
+  if (editTarget) {
+    const periodKey = editTarget.getAttribute("data-bonus-summary-edit");
+    const box = document.querySelector(`[data-bonus-summary="${periodKey}"]`);
+    if (!box || box.querySelector("[data-bonus-summary-input]") || box.querySelector(".bonus-summary-confirmed")) return;
+    const currentValue = editTarget.textContent.replace(/[^\\d]/g, "");
+    const row = box.querySelector(".bonus-summary-row");
+    if (!row) return;
+    row.innerHTML = `<input type="number" min="0" step="1" inputmode="numeric" data-bonus-summary-input value="${currentValue}" aria-label="修改加成總金額"><button type="button" class="small ok" data-bonus-summary-confirm="${periodKey}">確認</button>`;
+    const input = row.querySelector("[data-bonus-summary-input]");
+    if (input) { input.focus(); input.select(); }
+    return;
+  }
+
+  const confirmTarget = e.target.closest("[data-bonus-summary-confirm]");
+  if (!confirmTarget) return;
+  const periodKey = confirmTarget.getAttribute("data-bonus-summary-confirm");
+  const box = document.querySelector(`[data-bonus-summary="${periodKey}"]`);
+  if (!box) return;
+  const autoTotal = Number(box.getAttribute("data-auto-total"));
+  const input = box.querySelector("[data-bonus-summary-input]");
+  const raw = input ? input.value.trim() : String(autoTotal);
+  if (!/^\\d+$/.test(raw)) {
+    if (input) { input.focus(); input.setCustomValidity("請輸入 0 或正整數"); input.reportValidity(); }
+    return;
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 0) return;
+  confirmBonusSummary(periodKey, autoTotal, value);
+  renderStats();
+});
 
 const DAILY_STATS_SNAPSHOT_KEY = "deliveryAssistantDailyStatsSnapshotsV1";
 
@@ -4325,15 +4407,15 @@ function renderPeriodStats() {
 
   if ($("metaDay")) {
     $("metaDay").textContent = `${b.dayLabel} · ${daySum.count}筆 · $${daySum.income.toFixed(0)}`;
-    $("panelDay").innerHTML = buildPeriodHtml(daySum, b.dayLabel);
+    $("panelDay").innerHTML = buildPeriodHtml(daySum, b.dayLabel, true, "day:" + fmtYMD(nowMs));
   }
   if ($("metaWeek")) {
     $("metaWeek").textContent = `${b.weekLabel} · ${week.summary.count}筆 · $${week.summary.income.toFixed(0)}`;
-    $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel);
+    $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel, true, "week:" + fmtYMD(b.startOfWeek));
   }
   if ($("metaMonth")) {
     $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 · ${month.summary.income.toFixed(0)}`;
-    $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel);
+    $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel, true, "month:" + monthKey(new Date(b.startOfMonth).getFullYear(), new Date(b.startOfMonth).getMonth()));
   }
   renderLawSettlementStats(list, nowMs);
 }
