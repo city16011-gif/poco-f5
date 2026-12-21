@@ -19,6 +19,7 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
+import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -287,11 +288,28 @@ public class MainActivity extends AppCompatActivity {
 
     private static void pushBackgroundOverlaySnapshot(Context context, String payload) {
         if (payload == null || payload.isEmpty()) return;
+        String orderId = "";
+        try {
+            org.json.JSONObject snapshot = new org.json.JSONObject(payload);
+            org.json.JSONArray orders = snapshot.optJSONArray("orders");
+            if (orders != null && orders.length() > 0) {
+                org.json.JSONObject first = orders.optJSONObject(0);
+                if (first != null) orderId = first.optString("id", "");
+            }
+        } catch (Exception ignored) {
+        }
         Context appContext = context != null ? context.getApplicationContext() : overlayApplicationContext;
         synchronized (MainActivity.class) {
             if (appContext != null) overlayApplicationContext = appContext;
         }
-        // 新單快照不受 WebView 同步鎖影響；建立訂單當下直接喚醒／更新原生懸浮服務。
+        if (!orderId.isEmpty()) {
+            MainActivity host = overlayHost;
+            Log.d("OVERLAY_PUSH", "open orderId=" + orderId
+                    + " serviceInstanceNull=" + !FloatingOverlayService.isRunning()
+                    + " hostNull=" + (host == null)
+                    + " webReady=" + (host != null && host.webPageReady));
+        }
+        // 新單完整快照直接走原生背景喚醒，不等待 Activity／WebView 同步鎖。
         deliverBackgroundOverlaySnapshot(appContext, payload);
     }
 
