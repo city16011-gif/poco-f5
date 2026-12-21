@@ -333,12 +333,11 @@ public class FloatingOverlayService extends Service {
         try { incoming = new JSONObject(payload); } catch (Exception ignored) { return false; }
         if (!incoming.optString("channel", "").isEmpty()) return false;
         JSONArray orders = incoming.optJSONArray("orders");
-        if (orders == null || orders.length() == 0) return false;
-        JSONObject firstOrder = orders.optJSONObject(0);
+        if (orders == null) return false;
+        JSONObject firstOrder = orders.length() > 0 ? orders.optJSONObject(0) : null;
         String orderId = firstOrder == null ? "" : firstOrder.optString("id", "");
-        if (orderId.isEmpty()) return false;
 
-        // 單槽只接受非空訂單快照；新單覆蓋舊單，空快照不能清掉待送資料。
+        // 接受含 orders 的完整快照，包含最後一單取消後的空清單；單純 {} 喚醒訊號仍會被拒絕。
         pendingImmediatePayload.set(payload);
         FloatingOverlayService service = runningInstance;
         if (service != null) {
