@@ -347,14 +347,26 @@ public class FloatingOverlayService extends Service {
 
         String channel = incoming.optString("channel", "");
         FloatingOverlayService service = runningInstance;
-        boolean written = service != null && updateIfRunning(raw);
-        if (!written) {
-            // 球／小卡分通道送達時，服務尚未就緒只保留一份完整快照，避免後送的 card 覆蓋 bubble。
-            try {
-                incoming.remove("channel");
-                pendingImmediatePayload.set(incoming.toString());
-            } catch (Exception ignored) {
-                pendingImmediatePayload.set(raw);
+        boolean written = false;
+        if (channel.isEmpty()) {
+            // 完整新單快照先保留最新一筆；服務未就緒時由啟動流程接手，已就緒則立即套用。
+            pendingImmediatePayload.set(raw);
+            if (service != null) {
+                written = service.handler.post(() -> {
+                    if (service != runningInstance) return;
+                    service.applyPayload(incoming, true);
+                    pendingImmediatePayload.compareAndSet(raw, null);
+                });
+            }
+        } else {
+            written = service != null && updateIfRunning(raw);
+            if (!written) {
+                try {
+                    incoming.remove("channel");
+                    pendingImmediatePayload.set(incoming.toString());
+                } catch (Exception ignored) {
+                    pendingImmediatePayload.set(raw);
+                }
             }
         }
 
