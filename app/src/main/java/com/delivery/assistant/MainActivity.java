@@ -180,6 +180,11 @@ public class MainActivity extends AppCompatActivity {
         String orderId = "";
         try {
             org.json.JSONObject snapshot = new org.json.JSONObject(payload);
+            // 圖片通道必須直接交給懸浮球服務；完整快照入口會拒絕帶 channel 的圖片資料。
+            if (!snapshot.optString("channel", "").isEmpty()) {
+                FloatingOverlayService.updateIfRunning(payload);
+                return;
+            }
             org.json.JSONArray orders = snapshot.optJSONArray("orders");
             if (orders != null && orders.length() > 0) {
                 org.json.JSONObject first = orders.optJSONObject(0);
