@@ -52,7 +52,10 @@ public class MainActivity extends AppCompatActivity {
     private static boolean overlaySyncInProgress = false;
     private static long overlaySyncGeneration = 0L;
     private static Runnable overlaySyncTimeoutRunnable;
-    private static final long OVERLAY_SYNC_TIMEOUT_MS = 5_000L;
+    private static final long OVERLAY_SYNC_TIMEOUT_MS = 900L;
+    private static String pendingOverlayPayload;
+    private static String latestQueuedPayload;
+    private static long lastOverlayWakeAttemptMs = 0L;
     private static final Object overlayActionLock = new Object();
     private static final ArrayDeque<OverlayAction> pendingOverlayActions = new ArrayDeque<>();
     private volatile boolean webPageReady = false;
@@ -164,22 +167,59 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public static void requestExpandedOverlaySync() {
-        requestOverlaySync(true);
+        requestOverlaySync(true, null);
     }
 
-    public static void requestBackgroundOverlaySync() {
-        requestOverlaySync(false);
+    public static void requestBackgroundOverlaySync(android.content.Context context) {
+        requestOverlaySync(false, context);
     }
 
-    private static void requestOverlaySync(boolean resend) {
+    private static void requestOverlaySync(boolean resend, android.content.Context context) {
+        String payload = resend
+                ? "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay(false, true);"
+                : "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay();";
         MainActivity host = overlayHost;
-        if (host == null || !host.webPageReady) return;
-        long now = System.currentTimeMillis();
+        boolean wakeHost = false;
+        synchronized (MainActivity.class) {
+            if (host == null || !host.webPageReady || host.webView == null) {
+                pendingOverlayPayload = payload;
+                long now = System.currentTimeMillis();
+                if (context != null && now - lastOverlayWakeAttemptMs >= 5_000L) {
+                    lastOverlayWakeAttemptMs = now;
+                    wakeHost = true;
+                }
+            } else if (overlaySyncInProgress) {
+                latestQueuedPayload = payload;
+                return;
+            } else {
+                pendingOverlayPayload = null;
+            }
+        }
+
+        if (wakeHost) {
+            try {
+                Intent intent = new Intent(context, MainActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                context.startActivity(intent);
+            } catch (Exception ignored) {
+            }
+        }
+        if (host == null || !host.webPageReady || host.webView == null) return;
+        startOverlaySync(host, payload);
+    }
+
+    private static void startOverlaySync(MainActivity host, String payload) {
         final long syncGeneration;
         final Runnable timeoutRunnable;
         synchronized (MainActivity.class) {
-            if (overlaySyncInProgress || now - lastExpandedOverlaySyncRequestMs < 1000L) return;
-            lastExpandedOverlaySyncRequestMs = now;
+            if (overlaySyncInProgress) {
+                latestQueuedPayload = payload;
+                return;
+            }
+            if (host != overlayHost || !host.webPageReady || host.webView == null) {
+                pendingOverlayPayload = payload;
+                return;
+            }
             overlaySyncInProgress = true;
             syncGeneration = ++overlaySyncGeneration;
             timeoutRunnable = () -> finishOverlaySync(syncGeneration);
@@ -187,23 +227,17 @@ public class MainActivity extends AppCompatActivity {
         }
         host.mainHandler.postDelayed(timeoutRunnable, OVERLAY_SYNC_TIMEOUT_MS);
         boolean posted = host.mainHandler.post(() -> {
-            boolean callbackExpected = false;
             try {
-                if (host.webView != null && host.webPageReady) {
-                    String script = resend
-                            ? "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay(false, true);"
-                            : "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay();";
-                    callbackExpected = true;
-                    host.webView.evaluateJavascript(script, value -> {
-                        try {
-                        } finally {
-                            finishOverlaySync(syncGeneration);
-                        }
-                    });
+                if (host.webView == null || !host.webPageReady) {
+                    synchronized (MainActivity.class) {
+                        pendingOverlayPayload = payload;
+                    }
+                    finishOverlaySync(syncGeneration);
+                    return;
                 }
+                host.webView.evaluateJavascript(payload, value -> finishOverlaySync(syncGeneration));
             } catch (Exception ignored) {
-            } finally {
-                if (!callbackExpected) finishOverlaySync(syncGeneration);
+                finishOverlaySync(syncGeneration);
             }
         });
         if (!posted) finishOverlaySync(syncGeneration);
@@ -211,16 +245,43 @@ public class MainActivity extends AppCompatActivity {
 
     private static void finishOverlaySync(long syncGeneration) {
         Runnable timeoutRunnable;
+        String nextPayload = null;
+        MainActivity host;
         synchronized (MainActivity.class) {
             if (!overlaySyncInProgress || syncGeneration != overlaySyncGeneration) return;
             overlaySyncInProgress = false;
             timeoutRunnable = overlaySyncTimeoutRunnable;
             overlaySyncTimeoutRunnable = null;
+            host = overlayHost;
+            if (latestQueuedPayload != null) {
+                nextPayload = latestQueuedPayload;
+                latestQueuedPayload = null;
+            } else if (pendingOverlayPayload != null && host != null && host.webPageReady && host.webView != null) {
+                nextPayload = pendingOverlayPayload;
+                pendingOverlayPayload = null;
+            }
         }
-        MainActivity host = overlayHost;
         if (host != null && timeoutRunnable != null) {
             host.mainHandler.removeCallbacks(timeoutRunnable);
         }
+        if (nextPayload != null && host != null) startOverlaySync(host, nextPayload);
+    }
+
+    private static void flushPendingOverlaySync() {
+        MainActivity host = overlayHost;
+        if (host == null || !host.webPageReady || host.webView == null) return;
+        String payload = null;
+        synchronized (MainActivity.class) {
+            if (overlaySyncInProgress) return;
+            if (latestQueuedPayload != null) {
+                payload = latestQueuedPayload;
+                latestQueuedPayload = null;
+            } else if (pendingOverlayPayload != null) {
+                payload = pendingOverlayPayload;
+                pendingOverlayPayload = null;
+            }
+        }
+        if (payload != null) startOverlaySync(host, payload);
     }
 
     public static void requestScreenshotRescanIfStale() {
@@ -375,6 +436,7 @@ public class MainActivity extends AppCompatActivity {
                 webPageReady = true;
                 registerScreenshotObserverIfPermitted();
                 view.evaluateJavascript("if (window.syncNativeOverlay) window.syncNativeOverlay();", null);
+                flushPendingOverlaySync();
                 flushPendingOverlayActions();
             }
         });
