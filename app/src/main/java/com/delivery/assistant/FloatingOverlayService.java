@@ -246,10 +246,9 @@ public class FloatingOverlayService extends Service {
         try { incoming = new JSONObject(payload == null ? "{}" : payload); }
         catch (Exception ignored) { return false; }
 
-        // 圖片封包共用原入口，按版本、工作階段、訂單 ID 分開暫存。
+        // 圖片封包共用原入口，只按工作階段與訂單 ID 暫存。
         if (incoming.has("images")) {
             JSONArray images = incoming.optJSONArray("images");
-            long version = incoming.optLong("version", -1L);
             long sessionId = incoming.optLong("sessionId", -1L);
             if (images != null && preparePendingImageSession(sessionId)) {
                 synchronized (pendingImages) {
