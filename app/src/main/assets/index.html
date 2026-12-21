@@ -2862,8 +2862,9 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     // 公里辨識不到仍照常開單，欄位亮橘燈並可在之後手動補填。
     const stackPlusKm = parseStackPlusKM(raw);
     const km = stackPlusKm ?? parseKM(raw);
+    const detectedPlusAmount = /(?:^|[^\\d])\\+\\s*\\$?\\s*\\d{2,3}(?![\\d.])/i.test(cleanOCR(raw).normalize("NFKC"));
     const detectedCashPay = hasCashPaymentKeyword(raw);
-    const detectedStackCue = hasStackCue(raw) || stackPlusKm !== null;
+    const detectedStackCue = stackPlusKm !== null || detectedPlusAmount;
     const amt = parseDollarAmount(raw);
     if (amt === null) {
       if (!autoMode) setStatus("未辨識到有效的 $ 金額，未建立訂單");
@@ -2902,7 +2903,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
 
 
     const explicitStackIntent = Boolean(asStack || pendingStackAfterOCR);
-    const detectedPlus = hasStackCue(raw);
+    const detectedPlus = detectedStackCue;
     const useStack = Boolean(explicitStackIntent || detectedStackCue);
 
     if (amt !== null) {
