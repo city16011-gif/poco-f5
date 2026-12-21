@@ -83,6 +83,9 @@ public class MainActivity extends AppCompatActivity {
     };
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final NativeOcr nativeOcr = new NativeOcr();
+    // 背景補公里使用獨立 OCR 與佇列，不占用自動截圖／開單佇列。
+    private final NativeOcr kmBackfillOcr = new NativeOcr();
+    private final ExecutorService kmBackfillExecutor = Executors.newSingleThreadExecutor();
     private final Executor ocrCallbackExecutor = command -> mainHandler.post(command);
     private final AtomicLong activeOcrSessionId = new AtomicLong(0L);
     private long activityCreatedAtSec = 0L;
@@ -675,6 +678,46 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void recognizeBackgroundKm(String dataUrl, String orderId, String stackId, String subId, long sessionId) {
+            if (dataUrl == null || dataUrl.isEmpty() || sessionId != activeOcrSessionId.get()) return;
+            try {
+                kmBackfillExecutor.execute(() -> {
+                    Bitmap bitmap = null;
+                    try {
+                        int comma = dataUrl.indexOf(',');
+                        if (comma < 0) return;
+                        byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+                        bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    } catch (Exception ignored) {
+                    }
+                    if (bitmap == null) return;
+                    final Bitmap source = bitmap;
+                    if (sessionId != activeOcrSessionId.get()) {
+                        if (!source.isRecycled()) source.recycle();
+                        return;
+                    }
+                    kmBackfillOcr.recognizeKmOnly(source, ocrCallbackExecutor, km -> {
+                        if (!source.isRecycled()) source.recycle();
+                        if (km <= 0 || sessionId != activeOcrSessionId.get() || webView == null) return;
+                        String safeOrderId = org.json.JSONObject.quote(orderId == null ? "" : orderId);
+                        String safeStackId = org.json.JSONObject.quote(stackId == null ? "" : stackId);
+                        String safeSubId = org.json.JSONObject.quote(subId == null ? "" : subId);
+                        String js = "if(window.handleBackgroundKmResult)window.handleBackgroundKmResult("
+                                + safeOrderId + "," + safeStackId + "," + safeSubId + ","
+                                + km + "," + sessionId + ");";
+                        webView.evaluateJavascript(js, null);
+                    });
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void updateOverlayKm(String orderId, String stackId, String subId, double km) {
+            FloatingOverlayService.updateKmIfRunning(orderId, stackId, subId, km);
+        }
+
+        @JavascriptInterface
         public String saveBackupFile(String fileName, String jsonContent) {
             Uri savedUri = null;
             boolean createdNew = false;
@@ -798,7 +841,9 @@ public class MainActivity extends AppCompatActivity {
         }
         screenshotObserverRegistered = false;
         ioExecutor.shutdownNow();
+        kmBackfillExecutor.shutdownNow();
         nativeOcr.close();
+        kmBackfillOcr.close();
         webPageReady = false;
         if (overlayHost == this) overlayHost = null;
         super.onDestroy();
