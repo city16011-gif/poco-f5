@@ -234,21 +234,17 @@ public class FloatingOverlayService extends Service {
         try { incoming = new JSONObject(payload == null ? "{}" : payload); }
         catch (Exception ignored) { return false; }
 
-        // 圖片封包共用原入口，只按工作階段與訂單 ID 暫存。
+        // 圖片封包共用原入口，只依訂單 ID 暫存。
         if (incoming.has("images")) {
             JSONArray images = incoming.optJSONArray("images");
             if (images != null) {
-                synchronized (pendingImages) {
-                    for (int i = 0; i < images.length(); i++) {
-                        JSONObject image = images.optJSONObject(i);
-                        if (image == null) continue;
-                        String orderId = image.optString("orderId",
-                                image.optString("id", image.optString("subId", "")));
-                        if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
-                        String key = imageBufferKey(orderId);
-                        if (pendingImages.containsKey(key)) continue;
-                        pendingImages.put(key, image);
-                    }
+                for (int i = 0; i < images.length(); i++) {
+                    JSONObject image = images.optJSONObject(i);
+                    if (image == null) continue;
+                    String orderId = image.optString("orderId",
+                            image.optString("id", image.optString("subId", "")));
+                    if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
+                    pendingImages.putIfAbsent(imageBufferKey(orderId), image);
                 }
             }
             FloatingOverlayService service = runningInstance;
@@ -364,7 +360,7 @@ public class FloatingOverlayService extends Service {
                     && incomingSessionId != latestSnapshotSessionId)) {
             return;
         }
-        if (incomingSessionId != latestSnapshotSessionId) {
+        if (incomingVersion != latestSnapshotVersion || incomingSessionId != latestSnapshotSessionId) {
             lockedImageKeys.clear();
         }
         if (incomingVersion > latestSnapshotVersion) {
