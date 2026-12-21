@@ -3337,24 +3337,38 @@ window.handleBackgroundKmResult = function(orderId, stackId, subId, km, sessionI
   if (!Number.isFinite(value) || value <= 0 || Number(sessionId) !== activeOcrSessionId) return;
 
   let target = null;
-  if (stackId && subId) {
-    const group = state.active.find(item => item.type === "stack" && String(item.id) === String(stackId));
+  let patchOrderId = String(orderId || "");
+  let patchStackId = String(stackId || "");
+  let patchSubId = String(subId || "");
+  if (patchStackId && patchSubId) {
+    const group = state.active.find(item => item.type === "stack" && String(item.id) === patchStackId);
     target = group && Array.isArray(group.items)
-      ? group.items.find(item => String(item.id) === String(subId))
+      ? group.items.find(item => String(item.id) === patchSubId)
       : null;
-  } else if (orderId) {
-    target = state.active.find(item => item.type === "single" && String(item.id) === String(orderId)) || null;
+  } else if (patchOrderId) {
+    target = state.active.find(item => item.type === "single" && String(item.id) === patchOrderId) || null;
+    // 原獨立單若在補抓完成前被併入夾疊單，仍要回填原本那筆子單。
+    if (!target) {
+      for (const group of state.active) {
+        if (group.type !== "stack" || !Array.isArray(group.items)) continue;
+        target = group.items.find(item => String(item.id) === patchOrderId) || null;
+        if (target) {
+          patchOrderId = "";
+          patchStackId = String(group.id);
+          patchSubId = String(target.id);
+          break;
+        }
+      }
+    }
   }
-  // 只補原本漏讀的公里；若已由其他途徑填入，就不覆蓋。
-  if (!target || (Number(target.km) > 0)) return;
+  // 只補仍在進行中且原本漏讀的公里；已送達或已手動填入就不覆蓋。
+  if (!target || target.delivered || Number(target.km) > 0) return;
 
   target.km = value;
   saveState();
   renderActive();
   if (window.AndroidBridge && typeof window.AndroidBridge.updateOverlayKm === "function") {
-    window.AndroidBridge.updateOverlayKm(
-      String(orderId || ""), String(stackId || ""), String(subId || ""), value
-    );
+    window.AndroidBridge.updateOverlayKm(patchOrderId, patchStackId, patchSubId, value);
   }
 };
 
