@@ -1259,7 +1259,7 @@ header h1 {
             加成
             <input id="bonusInput" class="locked-ocr-field" type="number" step="1" min="1" max="200" placeholder="辨識加成" readonly>
           </label>
-          <button type="button" id="bonusEditBtn" class="ghost small">修改</button>
+          <button type="button" id="bonusEditBtn" class="ghost small hidden">完成</button>
         </div>
 </div>
 
@@ -2448,7 +2448,10 @@ function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
   const value = Number(bonusAmt);
   inp.readOnly = true;
   inp.classList.add("locked-ocr-field");
-  if (editBtn) editBtn.textContent = "修改";
+  if (editBtn) {
+    editBtn.textContent = "完成";
+    editBtn.classList.add("hidden");
+  }
   if (Number.isFinite(value) && value > 0) {
     inp.value = String(Math.round(value));
     box.classList.remove("hidden");
@@ -2456,6 +2459,55 @@ function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
     inp.value = "";
     box.classList.toggle("hidden", !hasBonusKw);
   }
+}
+
+function getLatestBonusOrder() {
+  if (lastAutoCreatedStackItemId) {
+    const group = state.active.find(x => x.type === "stack" &&
+      Array.isArray(x.items) && x.items.some(i => i.id === lastAutoCreatedStackItemId));
+    return group && group.items.find(i => i.id === lastAutoCreatedStackItemId) || null;
+  }
+  if (lastAutoCreatedOrderId) {
+    return state.active.find(x => x.type === "single" && x.id === lastAutoCreatedOrderId) || null;
+  }
+  return null;
+}
+
+function enterCurrentBonusEdit() {
+  const inp = $("bonusInput");
+  const editBtn = $("bonusEditBtn");
+  if (!inp || !editBtn || !inp.readOnly) return;
+  inp.readOnly = false;
+  inp.classList.remove("locked-ocr-field");
+  editBtn.classList.remove("hidden");
+  inp.focus();
+  inp.select();
+}
+
+function completeCurrentBonusEdit() {
+  const inp = $("bonusInput");
+  const editBtn = $("bonusEditBtn");
+  if (!inp || !editBtn || inp.readOnly) return;
+  const raw = String(inp.value || "").trim();
+  const value = raw === "" ? null : Number(raw);
+  if (value !== null && (!Number.isInteger(value) || value < 1 || value > 200)) {
+    setStatus("加成請輸入 1～200 的整數");
+    inp.focus();
+    return;
+  }
+
+  const order = getLatestBonusOrder();
+  if (order) {
+    order.bonus = value;
+    order.hasBonusKeyword = value !== null || Boolean(order.hasBonusKeyword);
+    saveState();
+    renderAll();
+  }
+
+  inp.value = value == null ? "" : String(value);
+  inp.readOnly = true;
+  inp.classList.add("locked-ocr-field");
+  editBtn.classList.add("hidden");
 }
 
 function setCashFieldVisible(visible, focusInput = false) {
@@ -5366,85 +5418,18 @@ checkAndArchivePreviousMonth();
 startStatsBoundaryWatcher();
 lockPortraitOrientation();
 
-if ($("bonusEditBtn") && $("bonusInput")) {
-  $("bonusEditBtn").addEventListener("click", () => {
-    const inp = $("bonusInput");
-    if (inp.readOnly) {
-      inp.readOnly = false;
-      inp.classList.remove("locked-ocr-field");
-      $("bonusEditBtn").textContent = "完成";
-      inp.focus();
-      inp.select();
-      return;
+if ($("bonusInput")) {
+  $("bonusInput").addEventListener("click", enterCurrentBonusEdit);
+  $("bonusInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !$("bonusInput").readOnly) {
+      e.preventDefault();
+      completeCurrentBonusEdit();
     }
-
-    const raw = String(inp.value || "").trim();
-    const value = raw === "" ? null : Number(raw);
-    if (value !== null && (!Number.isInteger(value) || value < 1 || value > 200)) {
-      setStatus("加成請輸入 1～200 的整數");
-      inp.focus();
-      return;
-    }
-
-    let updated = false;
-    if (lastAutoCreatedStackItemId) {
-      const group = state.active.find(x => x.type === "stack" &&
-        Array.isArray(x.items) && x.items.some(i => i.id === lastAutoCreatedStackItemId));
-      const item = group && group.items.find(i => i.id === lastAutoCreatedStackItemId);
-      if (item) {
-        item.bonus = value;
-        item.hasBonusKeyword = value !== null;
-        updated = true;
-      }
-    } else if (lastAutoCreatedOrderId) {
-      const item = state.active.find(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
-      if (item) {
-        item.bonus = value;
-        item.hasBonusKeyword = value !== null;
-        updated = true;
-      }
-    }
-
-    if (updated) {
-      saveState();
-      renderAll();
-    }
-    inp.readOnly = true;
-    inp.classList.add("locked-ocr-field");
-    $("bonusEditBtn").textContent = "修改";
   });
 }
 
-if ($("bonusInput")) {
-  $("bonusInput").addEventListener("input", () => {
-    if ($("bonusInput").readOnly) return;
-    const raw = String($("bonusInput").value || "").trim();
-    const value = raw === "" ? null : Number(raw);
-    if (value !== null && (!Number.isInteger(value) || value < 1 || value > 200)) return;
-
-    let updated = false;
-    if (lastAutoCreatedStackItemId) {
-      const group = state.active.find(x => x.type === "stack" &&
-        Array.isArray(x.items) && x.items.some(i => i.id === lastAutoCreatedStackItemId));
-      const item = group && group.items.find(i => i.id === lastAutoCreatedStackItemId);
-      if (item) {
-        item.bonus = value;
-        item.hasBonusKeyword = value !== null;
-        updated = true;
-      }
-    } else if (lastAutoCreatedOrderId) {
-      const item = state.active.find(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
-      if (item) {
-        item.bonus = value;
-        item.hasBonusKeyword = value !== null;
-        updated = true;
-      }
-    }
-    if (updated) {
-      saveState();
-      renderAll();
-    }
-  });
+if ($("bonusEditBtn")) {
+  $("bonusEditBtn").addEventListener("click", completeCurrentBonusEdit);
 }
 
 if ($("cashInput")) {
