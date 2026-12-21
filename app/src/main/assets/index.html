@@ -2496,7 +2496,10 @@ function enterBonusEdit(boxEl, order, onSync) {
     if (typeof onSync === "function") onSync(order);
   };
 
-  doneBtn.addEventListener("click", commit);
+  doneBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    commit();
+  });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
