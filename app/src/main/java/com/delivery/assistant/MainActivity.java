@@ -1,9 +1,6 @@
 package com.delivery.assistant;
 
 import android.Manifest;
-import android.app.AppOpsManager;
-import android.app.usage.UsageEvents;
-import android.app.usage.UsageStatsManager;
 import android.content.ContentResolver;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -440,45 +437,6 @@ public class MainActivity extends AppCompatActivity {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    private boolean hasUsageStatsAccess() {
-        try {
-            AppOpsManager appOps = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
-            int mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    android.os.Process.myUid(), getPackageName());
-            return mode == AppOpsManager.MODE_ALLOWED;
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    // 只允許 Uber Driver 位於最近前景時進入自動截圖 OCR；不使用無障礙服務。
-    private boolean isUberDriverRecentlyForeground() {
-        if (!hasUsageStatsAccess()) return false;
-        try {
-            UsageStatsManager usage = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
-            if (usage == null) return false;
-            long now = System.currentTimeMillis();
-            UsageEvents events = usage.queryEvents(now - 24L * 60L * 60L * 1000L, now);
-            if (events == null) return false;
-            UsageEvents.Event event = new UsageEvents.Event();
-            String latestForegroundPackage = null;
-            while (events.hasNextEvent()) {
-                events.getNextEvent(event);
-                int type = event.getEventType();
-                if (type == UsageEvents.Event.MOVE_TO_FOREGROUND
-                        || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                        && type == UsageEvents.Event.ACTIVITY_RESUMED)) {
-                    latestForegroundPackage = event.getPackageName();
-                }
-            }
-            if (latestForegroundPackage == null) return false;
-            String pkg = latestForegroundPackage.toLowerCase(java.util.Locale.ROOT);
-            return pkg.contains("uber") && (pkg.contains("driver") || pkg.contains("eats"));
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
     private void registerScreenshotObserverIfPermitted() {
         if (screenshotObserver != null || !hasImageReadPermission()) return;
         seedExistingScreenshotIds();
@@ -487,10 +445,6 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onChange(boolean selfChange, Uri uri) {
                 super.onChange(selfChange, uri);
-                if (!isUberDriverRecentlyForeground()) {
-                    android.util.Log.d("OCR_OBS", "skip screenshot: Uber Driver is not foreground");
-                    return;
-                }
                 lastScreenshotObserverCallbackMs = System.currentTimeMillis();
                 long generation = activeOcrSessionId.get();
                 ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri, generation));
@@ -562,7 +516,6 @@ public class MainActivity extends AppCompatActivity {
                     int pathCol = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH);
                     while (cursor.moveToNext()) {
                         if (generation != activeOcrSessionId.get()) return;
-                        if (!isUberDriverRecentlyForeground()) return;
                         String id = cursor.getString(idCol);
                         String name = cursor.getString(nameCol);
                         String relPath = pathCol >= 0 ? cursor.getString(pathCol) : "";
@@ -624,8 +577,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkLatestScreenshotAndPush(Uri changedUri, long generation) {
-        if (generation != activeOcrSessionId.get() || !hasImageReadPermission()
-                || !isUberDriverRecentlyForeground()) return;
+        if (generation != activeOcrSessionId.get() || !hasImageReadPermission()) return;
         ContentResolver resolver = getContentResolver();
         Uri collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
         String[] projection = new String[]{
