@@ -807,7 +807,7 @@ input.km-missing-field {
 .ocr-bonus-pill-box {
   width: 100%;
   min-height: 42px;
-  padding: 8px 12px;
+  padding: 6px 8px;
   border-radius: 9px;
   background: #fef3c7;
   color: #92400e;
@@ -818,8 +818,27 @@ input.km-missing-field {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   user-select: none;
-  pointer-events: none;
+  cursor: pointer;
+}
+.ocr-bonus-pill-box input {
+  min-width: 0;
+  flex: 1 1 auto;
+  width: 1%;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255,255,255,.55);
+  color: #78350f;
+  font-size: 17px;
+  font-weight: 800;
+}
+.ocr-bonus-pill-box button {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 13px;
 }
 
 /* 隱藏 APP 標題 */
@@ -1255,11 +1274,8 @@ header h1 {
           <input id="minInput" type="number" step="1" min="1" max="60" placeholder="輸入分鐘">
         </label>
         <div id="bonusBox" class="ocr-bonus-box hidden">
-          <label class="input-box">
-            加成
-            <input id="bonusInput" class="locked-ocr-field" type="number" step="1" min="1" max="200" placeholder="辨識加成" readonly>
-          </label>
-          <button type="button" id="bonusEditBtn" class="ghost small hidden">完成</button>
+          <label>加成</label>
+          <div id="bonusValueBox" class="ocr-bonus-pill-box" role="button" tabindex="0"></div>
         </div>
 </div>
 
@@ -2440,25 +2456,81 @@ function hasMoneyMarker(text) {
   return /\$|(?:預估報酬|預估收入|行程費用|基本報酬|總計|報酬|金額|費用)/i.test(s);
 }
 
+function setBonusReadonly(boxEl, bonusValue) {
+  if (!boxEl) return;
+  boxEl.dataset.editing = "0";
+  boxEl.textContent = bonusValue == null ? "" : String(bonusValue);
+}
+
+function enterBonusEdit(boxEl, order, onSync) {
+  if (!boxEl || !order || boxEl.dataset.editing === "1") return;
+  boxEl.dataset.editing = "1";
+
+  const current = order.bonus ?? "";
+  boxEl.innerHTML = "";
+
+  const input = document.createElement("input");
+  input.type = "number";
+  input.min = "1";
+  input.max = "200";
+  input.step = "1";
+  input.value = current;
+  input.inputMode = "numeric";
+
+  const doneBtn = document.createElement("button");
+  doneBtn.type = "button";
+  doneBtn.textContent = "完成";
+
+  const commit = () => {
+    const raw = String(input.value || "").trim();
+    const parsed = raw === "" ? null : Number(raw);
+    const nextBonus = parsed !== null && Number.isInteger(parsed) && parsed > 0 && parsed <= 200
+      ? parsed : null;
+    if (raw !== "" && nextBonus === null) {
+      setStatus("加成請輸入 1～200 的整數");
+      input.focus();
+      return;
+    }
+    order.bonus = nextBonus;
+    order.hasBonusKeyword = nextBonus !== null || Boolean(order.hasBonusKeyword);
+    setBonusReadonly(boxEl, nextBonus ?? "");
+    if (typeof onSync === "function") onSync(order);
+  };
+
+  doneBtn.addEventListener("click", commit);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") commit();
+  });
+
+  boxEl.append(input, doneBtn);
+  input.focus();
+  input.select();
+}
+
 function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
   const box = $("bonusBox");
-  const inp = $("bonusInput");
-  const editBtn = $("bonusEditBtn");
-  if (!box || !inp) return;
+  const valueBox = $("bonusValueBox");
+  if (!box || !valueBox) return;
   const value = Number(bonusAmt);
-  inp.readOnly = true;
-  inp.classList.add("locked-ocr-field");
-  if (editBtn) {
-    editBtn.textContent = "完成";
-    editBtn.classList.add("hidden");
-  }
   if (Number.isFinite(value) && value > 0) {
-    inp.value = String(Math.round(value));
+    setBonusReadonly(valueBox, Math.round(value));
     box.classList.remove("hidden");
   } else {
-    inp.value = "";
+    setBonusReadonly(valueBox, "");
     box.classList.toggle("hidden", !hasBonusKw);
   }
+}
+
+function syncEditedBonusOrder(order) {
+  saveState();
+  renderAll();
+}
+
+function handleBonusValueBoxActivate() {
+  const valueBox = $("bonusValueBox");
+  const order = getLatestBonusOrder();
+  if (!valueBox || !order) return;
+  enterBonusEdit(valueBox, order, syncEditedBonusOrder);
 }
 
 function getLatestBonusOrder() {
@@ -2471,43 +2543,6 @@ function getLatestBonusOrder() {
     return state.active.find(x => x.type === "single" && x.id === lastAutoCreatedOrderId) || null;
   }
   return null;
-}
-
-function enterCurrentBonusEdit() {
-  const inp = $("bonusInput");
-  const editBtn = $("bonusEditBtn");
-  if (!inp || !editBtn || !inp.readOnly) return;
-  inp.readOnly = false;
-  inp.classList.remove("locked-ocr-field");
-  editBtn.classList.remove("hidden");
-  inp.focus();
-  inp.select();
-}
-
-function completeCurrentBonusEdit() {
-  const inp = $("bonusInput");
-  const editBtn = $("bonusEditBtn");
-  if (!inp || !editBtn || inp.readOnly) return;
-  const raw = String(inp.value || "").trim();
-  const value = raw === "" ? null : Number(raw);
-  if (value !== null && (!Number.isInteger(value) || value < 1 || value > 200)) {
-    setStatus("加成請輸入 1～200 的整數");
-    inp.focus();
-    return;
-  }
-
-  const order = getLatestBonusOrder();
-  if (order) {
-    order.bonus = value;
-    order.hasBonusKeyword = value !== null || Boolean(order.hasBonusKeyword);
-    saveState();
-    renderAll();
-  }
-
-  inp.value = value == null ? "" : String(value);
-  inp.readOnly = true;
-  inp.classList.add("locked-ocr-field");
-  editBtn.classList.add("hidden");
 }
 
 function setCashFieldVisible(visible, focusInput = false) {
@@ -5418,18 +5453,14 @@ checkAndArchivePreviousMonth();
 startStatsBoundaryWatcher();
 lockPortraitOrientation();
 
-if ($("bonusInput")) {
-  $("bonusInput").addEventListener("click", enterCurrentBonusEdit);
-  $("bonusInput").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !$("bonusInput").readOnly) {
+if ($("bonusValueBox")) {
+  $("bonusValueBox").addEventListener("click", handleBonusValueBoxActivate);
+  $("bonusValueBox").addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && $("bonusValueBox").dataset.editing !== "1") {
       e.preventDefault();
-      completeCurrentBonusEdit();
+      handleBonusValueBoxActivate();
     }
   });
-}
-
-if ($("bonusEditBtn")) {
-  $("bonusEditBtn").addEventListener("click", completeCurrentBonusEdit);
 }
 
 if ($("cashInput")) {
