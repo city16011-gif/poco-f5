@@ -5463,10 +5463,9 @@ function syncNativeOverlay(force = false) {
       });
     }
 
-    // 第二包沿用剛才文字包的版本號與 OCR 工作階段，只補圖片。
-    if (images.length > 0 && typeof window.AndroidBridge.updateOverlayImages === "function"
-        && (textChanged || imagesChanged)) {
-      window.AndroidBridge.updateOverlayImages(JSON.stringify({
+    // 沿用同一個入口，先送訂單文字，再送同版本的圖片資料。
+    if (images.length > 0 && (textChanged || imagesChanged)) {
+      window.AndroidBridge.updateOverlay(JSON.stringify({
         version: nativeSnapshotVersion,
         sessionId: Number(activeOcrSessionId || 0),
         images
