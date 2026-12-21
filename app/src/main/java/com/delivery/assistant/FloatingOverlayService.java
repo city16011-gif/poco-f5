@@ -205,6 +205,7 @@ public class FloatingOverlayService extends Service {
         private int touchSlop;
         private boolean dragEnabled;
         private boolean dragging;
+        private int maxHeightPx;
 
         DragRootLayout(Context context) {
             super(context);
@@ -261,6 +262,34 @@ public class FloatingOverlayService extends Service {
                 resetDrag();
             }
             return true;
+        }
+
+        void setMaxHeightPx(int heightPx) {
+            int next = Math.max(1, heightPx);
+            if (maxHeightPx == next) return;
+            maxHeightPx = next;
+            requestLayout();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (maxHeightPx > 0) {
+                int size = MeasureSpec.getSize(heightMeasureSpec);
+                int mode = MeasureSpec.getMode(heightMeasureSpec);
+                if (mode == MeasureSpec.UNSPECIFIED || size > maxHeightPx) {
+                    heightMeasureSpec = MeasureSpec.makeMeasureSpec(
+                            maxHeightPx, MeasureSpec.AT_MOST);
+                }
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+    }
+
+    private static class MaxHeightScrollView extends ScrollView {
+        private int maxHeightPx;
+
+        MaxHeightScrollView(Context context) {
+            super(context);
         }
 
         void setMaxHeightPx(int heightPx) {
