@@ -371,8 +371,11 @@ public class FloatingOverlayService extends Service {
         if (receiver != null) {
             // 每個通道先在自己的背景佇列接收與複製，不再共用舊的 pendingPayload 排隊鎖。
             receiver.execute(() -> {
-                JSONObject snapshot = new JSONObject(incoming.toString());
-                service.handler.post(() -> service.applyChannelSnapshot(snapshot, channel));
+                try {
+                    JSONObject snapshot = new JSONObject(incoming.toString());
+                    service.handler.post(() -> service.applyChannelSnapshot(snapshot, channel));
+                } catch (Exception ignored) {
+                }
             });
             return true;
         }
@@ -1528,6 +1531,9 @@ public class FloatingOverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        bubbleReceiveExecutor.shutdownNow();
+        cardReceiveExecutor.shutdownNow();
+        imageDecodeExecutor.shutdownNow();
         handler.removeCallbacks(timerTicker);
         handler.removeCallbacks(screenshotHeartbeat);
         if (runningInstance == this) runningInstance = null;
