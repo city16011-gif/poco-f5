@@ -4415,7 +4415,7 @@ function settleTipSummaryInput(input, save) {
     const box = input.closest("[data-tip-summary]");
     const periodKey = box?.getAttribute("data-tip-summary");
     const raw = input.value.trim();
-    if (save && box && periodKey && /^(?:\\d+)(?:\\.\\d{1,2})?$/.test(raw)) {
+    if (save && box && periodKey && /^(?:\d+)(?:\.\d{1,2})?$/.test(raw)) {
       const value = Number(raw);
       if (Number.isFinite(value) && value >= 0) saveTipSummaryValue(periodKey, value);
     }
@@ -4430,7 +4430,7 @@ document.addEventListener("input", e => {
   if (!input || input.dataset.settled === "1") return;
   try {
     const raw = input.value.trim();
-    if (raw === "" || !/^(?:\\d+)(?:\\.\\d{1,2})?$/.test(raw)) return;
+    if (raw === "" || !/^(?:\d+)(?:\.\d{1,2})?$/.test(raw)) return;
     const value = Number(raw);
     if (!Number.isFinite(value) || value < 0) return;
     const box = input.closest("[data-tip-summary]");
@@ -4443,8 +4443,8 @@ document.addEventListener("input", e => {
     const incomeEl = panel?.querySelector('[data-tip-income="' + periodKey + '"]');
     if (!netEl || !incomeEl) return;
     const delta = value - currentTip;
-    const income = (Number(incomeEl.textContent.replace(/[^\\d.-]/g, "")) || 0) + delta;
-    const net = (Number(netEl.textContent.replace(/[^\\d.-]/g, "")) || 0) + delta;
+    const income = (Number(incomeEl.textContent.replace(/[^\d.-]/g, "")) || 0) + delta;
+    const net = (Number(netEl.textContent.replace(/[^\d.-]/g, "")) || 0) + delta;
     incomeEl.textContent = "$" + income.toFixed(2);
     netEl.textContent = "$" + net.toFixed(2);
     netEl.className = net < 0 ? "val-neg" : (net > 0 ? "val-income-positive" : "");
@@ -4461,7 +4461,7 @@ document.addEventListener("click", e => {
     const box = editTarget.closest("[data-tip-summary]");
     if (!box || box.querySelector("[data-tip-summary-input]")) return;
     const periodKey = box.getAttribute("data-tip-summary");
-    const currentValue = editTarget.textContent.replace(/[^\\d.]/g, "");
+    const currentValue = editTarget.textContent.replace(/[^\d.]/g, "");
     if (!periodKey) return;
     box.dataset.originalValue = currentValue;
     box.dataset.liveTipValue = currentValue;
