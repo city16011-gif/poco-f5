@@ -225,8 +225,8 @@ public class FloatingOverlayService extends Service {
         }
     }
 
-    private static String imageBufferKey(long sessionId, String orderId) {
-        return sessionId + ":" + orderId;
+    private static String imageBufferKey(String orderId) {
+        return orderId;
     }
 
     public static boolean updateIfRunning(String payload) {
@@ -237,8 +237,7 @@ public class FloatingOverlayService extends Service {
         // 圖片封包共用原入口，只按工作階段與訂單 ID 暫存。
         if (incoming.has("images")) {
             JSONArray images = incoming.optJSONArray("images");
-            long sessionId = incoming.optLong("sessionId", -1L);
-            if (images != null && sessionId >= 0L) {
+            if (images != null) {
                 synchronized (pendingImages) {
                     for (int i = 0; i < images.length(); i++) {
                         JSONObject image = images.optJSONObject(i);
@@ -246,7 +245,7 @@ public class FloatingOverlayService extends Service {
                         String orderId = image.optString("orderId",
                                 image.optString("id", image.optString("subId", "")));
                         if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
-                        String key = imageBufferKey(sessionId, orderId);
+                        String key = imageBufferKey(orderId);
                         if (pendingImages.containsKey(key)) continue;
                         pendingImages.put(key, image);
                     }
@@ -406,7 +405,7 @@ public class FloatingOverlayService extends Service {
     }
 
     private void applyBufferedImageToItem(JSONObject item, String type, String orderId) {
-        String key = imageBufferKey(latestSnapshotSessionId, orderId);
+        String key = imageBufferKey(orderId);
         if (lockedImageKeys.contains(key)) {
             pendingImages.remove(key);
             return;
@@ -1223,7 +1222,7 @@ public class FloatingOverlayService extends Service {
         if (dataUrl != null && !dataUrl.isEmpty()) {
             int separator = viewKey.indexOf(':');
             String orderId = separator >= 0 ? viewKey.substring(separator + 1) : viewKey;
-            lockedImageKeys.add(imageBufferKey(latestSnapshotSessionId, orderId));
+            lockedImageKeys.add(imageBufferKey(orderId));
         }
         thumbnail.setOnClickListener(v -> {
             Object tag = thumbnail.getTag();
