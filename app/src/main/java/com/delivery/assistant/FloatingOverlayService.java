@@ -916,7 +916,13 @@ public class FloatingOverlayService extends Service {
                 if (snapshot.equals(renderedOrderSnapshots.get(key))) continue;
 
                 View oldCard = content.getChildAt(i);
-                clearOrderViewRegistrations(order, oldCard);
+                try {
+                    String oldSnapshot = renderedOrderSnapshots.get(key);
+                    JSONObject oldOrder = oldSnapshot == null ? order : new JSONObject(oldSnapshot);
+                    clearOrderViewRegistrations(oldOrder, oldCard);
+                } catch (Exception ignored) {
+                    clearOrderViewRegistrations(order, oldCard);
+                }
                 content.removeViewAt(i);
                 addOrder(order, cardDrag);
                 View newCard = content.getChildAt(content.getChildCount() - 1);
