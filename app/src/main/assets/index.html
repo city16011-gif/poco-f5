@@ -2613,13 +2613,10 @@ async function handleBonusFlow(boxEl, order, rawText, rescanOnce, onSync) {
     }
   }
 
-  // 3. 重掃後仍對不齊或超出範圍：開原框手改，改完同步並壓回唯讀
-  const bonusBox = $("bonusBox");
-  if (bonusBox) bonusBox.classList.remove("hidden");
-  enterBonusEdit(boxEl, order, (updatedOrder) => {
-    if (typeof onSync === "function") onSync(updatedOrder);
-    setBonusReadonly(boxEl, updatedOrder.bonus ?? "");
-  });
+  // 3. 重掃後仍對不齊或超出範圍：不自動跳輸入框，維持唯讀（留空或保留原值）
+  order.bonus = boxBonus;
+  order._bonusNeedsCheck = true;
+  setBonusReadonly(boxEl, boxBonus ?? "");
 }
 
 function syncOrderAndBubble(order) {
