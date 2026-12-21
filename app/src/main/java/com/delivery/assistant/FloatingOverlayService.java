@@ -6,6 +6,11 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.database.ContentObserver;
+import android.net.Uri;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -18,10 +23,13 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
+import android.provider.MediaStore;
 import android.util.DisplayMetrics;
 import android.util.Base64;
 import android.util.Log;
+import androidx.core.content.ContextCompat;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -56,6 +64,12 @@ public class FloatingOverlayService extends Service {
     private static final AtomicReference<String> pendingImmediatePayload = new AtomicReference<>();
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
     private static volatile boolean appVisible = true;
+    private static volatile long lastScreenshotEventMs = 0L;
+
+    private ContentObserver screenshotObserver;
+    private boolean screenshotObserverRegistered = false;
+    private BroadcastReceiver screenWakeReceiver;
+    private PowerManager.WakeLock screenshotWakeLock;
 
     public static void setAppVisible(boolean visible) {
         appVisible = visible;
@@ -324,6 +338,89 @@ public class FloatingOverlayService extends Service {
 
     public static boolean isRunning() {
         return runningInstance != null;
+    }
+
+    public static long getLastScreenshotEventMs() {
+        return lastScreenshotEventMs;
+    }
+
+    public static void ensureScreenshotObserverRegistered() {
+        FloatingOverlayService service = runningInstance;
+        if (service != null) {
+            service.handler.post(service::registerScreenshotObserverIfPermitted);
+        }
+    }
+
+    private void acquireScreenshotWakeLock() {
+        try {
+            PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
+            if (powerManager == null) return;
+            if (screenshotWakeLock == null) {
+                screenshotWakeLock = powerManager.newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK,
+                        "DeliveryAssistant:ScreenshotOcr"
+                );
+                screenshotWakeLock.setReferenceCounted(false);
+            }
+            if (!screenshotWakeLock.isHeld()) {
+                screenshotWakeLock.acquire(10_000L);
+            }
+        } catch (Exception e) {
+            Log.w("SCREENSHOT_WAKE", "Unable to acquire short wake lock", e);
+        }
+    }
+
+    private boolean hasImageReadPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_MEDIA_IMAGES)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        return ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void registerScreenshotObserverIfPermitted() {
+        if (screenshotObserverRegistered || !hasImageReadPermission()) return;
+        screenshotObserver = new ContentObserver(handler) {
+            @Override
+            public void onChange(boolean selfChange, Uri uri) {
+                super.onChange(selfChange, uri);
+                lastScreenshotEventMs = System.currentTimeMillis();
+                acquireScreenshotWakeLock();
+                MainActivity.onScreenshotChangedFromService(uri);
+            }
+        };
+        try {
+            getContentResolver().registerContentObserver(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    true,
+                    screenshotObserver
+            );
+            screenshotObserverRegistered = true;
+            lastScreenshotEventMs = System.currentTimeMillis();
+        } catch (Exception e) {
+            screenshotObserver = null;
+            screenshotObserverRegistered = false;
+            Log.e("SCREENSHOT_OBSERVER", "Registration failed", e);
+        }
+    }
+
+    private void registerScreenWakeReceiver() {
+        if (screenWakeReceiver != null) return;
+        screenWakeReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                String action = intent != null ? intent.getAction() : null;
+                if (Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
+                    acquireScreenshotWakeLock();
+                    MainActivity.onScreenWokenUpFromService();
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        ContextCompat.registerReceiver(this, screenWakeReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
     }
 
     // 背景完整快照專用：先存最新快照，再直接啟動／喚醒原生懸浮服務，不經 Activity。
@@ -847,6 +944,8 @@ public class FloatingOverlayService extends Service {
         createNotificationChannel();
         startForegroundCompat();
         createOverlay();
+        registerScreenshotObserverIfPermitted();
+        registerScreenWakeReceiver();
         restoreLatestSnapshot();
         consumePendingImmediatePayload();
         handler.postDelayed(timerTicker, 1000);
@@ -856,6 +955,8 @@ public class FloatingOverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        registerScreenshotObserverIfPermitted();
+        registerScreenWakeReceiver();
         consumePendingImmediatePayload();
         if (intent != null) {
             String raw = intent.getStringExtra(EXTRA_PAYLOAD);
@@ -1639,6 +1740,18 @@ public class FloatingOverlayService extends Service {
         imageDecodeExecutor.shutdownNow();
         handler.removeCallbacks(timerTicker);
         handler.removeCallbacks(screenshotHeartbeat);
+        if (screenshotObserver != null) {
+            try { getContentResolver().unregisterContentObserver(screenshotObserver); } catch (Exception ignored) {}
+            screenshotObserver = null;
+        }
+        screenshotObserverRegistered = false;
+        if (screenWakeReceiver != null) {
+            try { unregisterReceiver(screenWakeReceiver); } catch (Exception ignored) {}
+            screenWakeReceiver = null;
+        }
+        if (screenshotWakeLock != null && screenshotWakeLock.isHeld()) {
+            try { screenshotWakeLock.release(); } catch (Exception ignored) {}
+        }
         MainActivity.setOverlayActive(false);
         if (root != null && windowManager != null) {
             try { windowManager.removeView(root); } catch (Exception ignored) {}
