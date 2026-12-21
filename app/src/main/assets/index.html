@@ -2459,47 +2459,49 @@ function hasMoneyMarker(text) {
 function setBonusReadonly(boxEl, bonusValue) {
   if (!boxEl) return;
   boxEl.dataset.editing = "0";
-  boxEl.textContent = bonusValue == null ? "" : String(bonusValue);
+  boxEl.replaceChildren();
+  const value = document.createTextNode(bonusValue == null ? "" : String(bonusValue));
+  boxEl.appendChild(value);
 }
 
 function enterBonusEdit(boxEl, order, onSync) {
   if (!boxEl || !order || boxEl.dataset.editing === "1") return;
   boxEl.dataset.editing = "1";
-
-  const current = order.bonus ?? "";
-  boxEl.innerHTML = "";
+  boxEl.replaceChildren();
 
   const input = document.createElement("input");
   input.type = "number";
   input.min = "1";
   input.max = "200";
   input.step = "1";
-  input.value = current;
   input.inputMode = "numeric";
+  input.value = order.bonus == null ? "" : String(order.bonus);
 
   const doneBtn = document.createElement("button");
   doneBtn.type = "button";
   doneBtn.textContent = "完成";
 
+  let committed = false;
   const commit = () => {
+    if (committed) return;
+    committed = true;
     const raw = String(input.value || "").trim();
     const parsed = raw === "" ? null : Number(raw);
-    const nextBonus = parsed !== null && Number.isInteger(parsed) && parsed > 0 && parsed <= 200
+    const nextBonus = parsed !== null && Number.isInteger(parsed) && parsed >= 1 && parsed <= 200
       ? parsed : null;
-    if (raw !== "" && nextBonus === null) {
-      setStatus("加成請輸入 1～200 的整數");
-      input.focus();
-      return;
-    }
+
     order.bonus = nextBonus;
     order.hasBonusKeyword = nextBonus !== null || Boolean(order.hasBonusKeyword);
-    setBonusReadonly(boxEl, nextBonus ?? "");
+    setBonusReadonly(boxEl, nextBonus);
     if (typeof onSync === "function") onSync(order);
   };
 
   doneBtn.addEventListener("click", commit);
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") commit();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commit();
+    }
   });
 
   boxEl.append(input, doneBtn);
@@ -2521,7 +2523,21 @@ function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
   }
 }
 
-function syncEditedBonusOrder(order) {
+function syncOrderAndBubble(order) {
+  if (!order || order.id == null) return;
+  const orderId = String(order.id);
+  let liveOrder = state.active.find(x => x.type === "single" && String(x.id) === orderId) || null;
+  if (!liveOrder) {
+    for (const group of state.active) {
+      if (group.type !== "stack" || !Array.isArray(group.items)) continue;
+      liveOrder = group.items.find(item => String(item.id) === orderId) || null;
+      if (liveOrder) break;
+    }
+  }
+  if (!liveOrder) return;
+
+  liveOrder.bonus = order.bonus == null ? null : Number(order.bonus);
+  liveOrder.hasBonusKeyword = Boolean(order.hasBonusKeyword || liveOrder.bonus != null);
   saveState();
   renderAll();
 }
@@ -2530,24 +2546,28 @@ function handleBonusValueBoxActivate() {
   const valueBox = $("bonusValueBox");
   const order = getLatestBonusOrder();
   if (!valueBox || !order) return;
-  enterBonusEdit(valueBox, order, syncEditedBonusOrder);
+  enterBonusEdit(valueBox, order, syncOrderAndBubble);
 }
 
 function getLatestBonusOrder() {
   if (currentBonusEditOrder) {
-    const isActiveSingle = state.active.some(x => x.type === "single" && x.id === currentBonusEditOrder.id);
-    const isActiveStackItem = state.active.some(x => x.type === "stack" &&
-      Array.isArray(x.items) && x.items.some(i => i.id === currentBonusEditOrder.id));
-    if (isActiveSingle || isActiveStackItem) return currentBonusEditOrder;
+    const id = String(currentBonusEditOrder.id);
+    const activeSingle = state.active.find(x => x.type === "single" && String(x.id) === id);
+    if (activeSingle) return activeSingle;
+    for (const group of state.active) {
+      if (group.type !== "stack" || !Array.isArray(group.items)) continue;
+      const item = group.items.find(i => String(i.id) === id);
+      if (item) return item;
+    }
     currentBonusEditOrder = null;
   }
   if (lastAutoCreatedStackItemId) {
     const group = state.active.find(x => x.type === "stack" &&
-      Array.isArray(x.items) && x.items.some(i => i.id === lastAutoCreatedStackItemId));
-    return group && group.items.find(i => i.id === lastAutoCreatedStackItemId) || null;
+      Array.isArray(x.items) && x.items.some(i => String(i.id) === String(lastAutoCreatedStackItemId)));
+    return group && group.items.find(i => String(i.id) === String(lastAutoCreatedStackItemId)) || null;
   }
   if (lastAutoCreatedOrderId) {
-    return state.active.find(x => x.type === "single" && x.id === lastAutoCreatedOrderId) || null;
+    return state.active.find(x => x.type === "single" && String(x.id) === String(lastAutoCreatedOrderId)) || null;
   }
   return null;
 }
