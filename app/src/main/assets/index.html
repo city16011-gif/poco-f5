@@ -4582,18 +4582,30 @@ function exportJSON() {
       backupType: "delivery-assistant-full-backup",
       backupVersion: 1,
       createdAt: new Date().toISOString(),
-      state: JSON.parse(JSON.stringify(state)),
+      state: (() => {
+        const snapshot = JSON.parse(JSON.stringify(state));
+        delete snapshot.lawSettlementArchived;
+        return snapshot;
+      })(),
       dailyStatsSnapshots: (() => {
         try { return JSON.parse(localStorage.getItem(DAILY_STATS_SNAPSHOT_KEY) || "[]"); }
         catch (_) { return []; }
       })()
     };
     const payload = JSON.stringify(backup, null, 2);
-    const fileName = "外送專法助手備份_" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+    const backupTime = new Date();
+    const pad2 = value => String(value).padStart(2, "0");
+    const fileName = "外送專法助手_完整備份_" +
+      backupTime.getFullYear() +
+      pad2(backupTime.getMonth() + 1) +
+      pad2(backupTime.getDate()) + "_" +
+      pad2(backupTime.getHours()) +
+      pad2(backupTime.getMinutes()) +
+      pad2(backupTime.getSeconds()) + ".json";
     if (window.AndroidBridge && typeof window.AndroidBridge.saveBackupFile === "function") {
       const result = String(window.AndroidBridge.saveBackupFile(fileName, payload) || "").trim();
       if (result && !result.startsWith("儲存失敗")) {
-        showBackupStatus("備份成功，儲存位置：下載／外送助手備份");
+        showBackupStatus("備份成功，儲存位置：手機 Documents");
         return;
       }
       showBackupStatus("備份失敗：" + (result || "未取得儲存路徑"));
@@ -4628,7 +4640,6 @@ function importJSON(e) {
       state.completed = restored.completed;
       if (Array.isArray(restored.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = restored.deliveredOcrImageKeys;
       if (restored.lawSettlementPayments && typeof restored.lawSettlementPayments === "object") state.lawSettlementPayments = restored.lawSettlementPayments;
-      if (Array.isArray(restored.lawSettlementArchived)) state.lawSettlementArchived = restored.lawSettlementArchived;
       if (restored.settings) state.settings = { ...state.settings, ...restored.settings };
       if (d && d.backupType === "delivery-assistant-full-backup" && Array.isArray(d.dailyStatsSnapshots)) {
         localStorage.setItem(DAILY_STATS_SNAPSHOT_KEY, JSON.stringify(d.dailyStatsSnapshots));
