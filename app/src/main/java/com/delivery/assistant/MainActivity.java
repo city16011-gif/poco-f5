@@ -195,11 +195,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private long beginOcrSession() {
+        cancelScreenshotOcrWork();
         return activeOcrSessionId.incrementAndGet();
     }
 
     private long cancelOcrSession() {
+        cancelScreenshotOcrWork();
         return activeOcrSessionId.incrementAndGet();
+    }
+
+    private void cancelScreenshotOcrWork() {
+        pendingScreenshotOcr.set(null);
+        ActiveScreenshotOcr active = activeScreenshotOcr.get();
+        if (active != null) finishScreenshotOcr(active, null, null, false);
     }
 
     public static void requestExpandedOverlaySync() {
