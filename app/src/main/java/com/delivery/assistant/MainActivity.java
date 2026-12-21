@@ -160,6 +160,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public static void requestExpandedOverlaySync() {
+        requestOverlaySync(true);
+    }
+
+    public static void requestBackgroundOverlaySync() {
+        requestOverlaySync(false);
+    }
+
+    private static void requestOverlaySync(boolean resend) {
         MainActivity host = overlayHost;
         if (host == null || !host.webPageReady) return;
         long now = System.currentTimeMillis();
@@ -170,9 +178,10 @@ public class MainActivity extends AppCompatActivity {
         host.mainHandler.post(() -> {
             try {
                 if (host.webView != null && host.webPageReady) {
-                    host.webView.evaluateJavascript(
-                            "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay(false, true);",
-                            null);
+                    String script = resend
+                            ? "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay(false, true);"
+                            : "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay();";
+                    host.webView.evaluateJavascript(script, null);
                 }
             } catch (Exception ignored) {
             }
