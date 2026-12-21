@@ -1531,12 +1531,12 @@ public class FloatingOverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        if (runningInstance == this) runningInstance = null;
         bubbleReceiveExecutor.shutdownNow();
         cardReceiveExecutor.shutdownNow();
         imageDecodeExecutor.shutdownNow();
         handler.removeCallbacks(timerTicker);
         handler.removeCallbacks(screenshotHeartbeat);
-        if (runningInstance == this) runningInstance = null;
         MainActivity.setOverlayActive(false);
         if (root != null && windowManager != null) {
             try { windowManager.removeView(root); } catch (Exception ignored) {}
