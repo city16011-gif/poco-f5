@@ -4308,14 +4308,27 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
       ? `<div class="stats-period-box bonus-period-box bonus-summary-box" data-bonus-summary="${bonusPeriodKey}" data-auto-total="${autoBonusTotal}">
           <small>加成總金額</small>
           <div class="bonus-summary-row">
-            <strong data-bonus-summary-edit="${bonusPeriodKey}">$${bonusState.value}</strong>
+            <strong data-bonus-summary-edit="${bonusPeriodKey}">${bonusState.value}</strong>
             ${bonusState.confirmed
               ? '<span class="bonus-summary-confirmed">已確認</span>'
               : `<button type="button" class="small ok" data-bonus-summary-confirm="${bonusPeriodKey}">確認</button>`}
           </div>
         </div>`
-      : `<div class="stats-period-box bonus-period-box"><small>加成總金額</small><strong>$${Number(s.bonus).toFixed(2)}</strong></div>`)
+      : `<div class="stats-period-box bonus-period-box"><small>加成總金額</small><strong>${Number(s.bonus).toFixed(2)}</strong></div>`)
     : "";
+  const autoTipTotal = Number(s.tip) || 0;
+  const tipState = bonusPeriodKey ? getTipSummaryView(bonusPeriodKey, autoTipTotal) : { value:autoTipTotal, manual:false };
+  const tipTotal = Number(tipState.value) || 0;
+  const actualIncome = Number(s.income || 0) + Number(s.lawDiff || 0) + tipTotal;
+  const tipBoxHtml = bonusPeriodKey
+    ? `<div class="stats-period-box" data-tip-summary="${bonusPeriodKey}">
+        <small>小費合計</small>
+        <div class="tip-summary-row">
+          <strong data-tip-summary-edit="${bonusPeriodKey}">${tipTotal.toFixed(2)}</strong>
+          ${tipState.manual ? '<span class="bonus-summary-confirmed">已手動</span>' : '<span class="muted">點擊修改</span>'}
+        </div>
+      </div>`
+    : `<div class="stats-period-box"><small>小費合計</small><strong>${tipTotal.toFixed(2)}</strong></div>`;
   return `
     <div class="stats-period-range">區間：${rangeLabel}</div>
     <div class="stats-period-grid">
@@ -4323,9 +4336,9 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
       <div class="stats-period-box"><small>完成金額（收入）</small><strong>${s.income.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>收取現金</small><strong>${s.cash.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>收入 - 現金</small><strong class="${netCls}">${s.net.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>小費合計</small><strong>${s.tip.toFixed(2)}</strong></div>
+      ${tipBoxHtml}
       <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+${s.lawDiff.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>總收入（收入＋專法差額＋小費）</small><strong>${s.actualIncome.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>總收入（收入＋專法差額＋小費）</small><strong>${actualIncome.toFixed(2)}</strong></div>
       ${bonusBoxHtml}
       <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>${formatWorkDuration(s.workSec)}</strong></div>
     </div>
@@ -4362,6 +4375,69 @@ document.addEventListener("click", e => {
   const value = Number(raw);
   if (!Number.isSafeInteger(value) || value < 0) return;
   confirmBonusSummary(periodKey, autoTotal, value);
+  renderStats();
+});
+
+const TIP_SUMMARY_STORAGE_KEY = "deliveryAssistantTipSummaryManualV1";
+
+function readTipSummaryValues() {
+  try {
+    const value = JSON.parse(localStorage.getItem(TIP_SUMMARY_STORAGE_KEY) || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function getTipSummaryView(periodKey, autoTotal) {
+  const saved = readTipSummaryValues()[periodKey];
+  if (saved && saved.manual === true && Number.isFinite(Number(saved.value)) && Number(saved.value) >= 0) {
+    return { value:Number(saved.value), manual:true };
+  }
+  return { value:autoTotal, manual:false };
+}
+
+function saveTipSummaryValue(periodKey, value) {
+  const all = readTipSummaryValues();
+  all[periodKey] = { value, manual:true };
+  try {
+    localStorage.setItem(TIP_SUMMARY_STORAGE_KEY, JSON.stringify(all));
+  } catch (err) {
+    console.warn("小費合計手動數值儲存失敗", err);
+  }
+}
+
+document.addEventListener("click", e => {
+  const editTarget = e.target.closest("[data-tip-summary-edit]");
+  if (editTarget) {
+    const periodKey = editTarget.getAttribute("data-tip-summary-edit");
+    const box = document.querySelector(`[data-tip-summary="${periodKey}"]`);
+    if (!box || box.querySelector("[data-tip-summary-input]")) return;
+    const currentValue = editTarget.textContent.replace(/[^\\d.]/g, "");
+    const row = box.querySelector(".tip-summary-row");
+    if (!row) return;
+    row.innerHTML = `<input type="number" min="0" step="0.01" inputmode="decimal" data-tip-summary-input value="${currentValue}" aria-label="修改小費合計"><button type="button" class="small ok" data-tip-summary-confirm="${periodKey}">確認</button>`;
+    const input = row.querySelector("[data-tip-summary-input]");
+    if (input) { input.focus(); input.select(); }
+    return;
+  }
+
+  const confirmTarget = e.target.closest("[data-tip-summary-confirm]");
+  if (!confirmTarget) return;
+  const periodKey = confirmTarget.getAttribute("data-tip-summary-confirm");
+  const box = document.querySelector(`[data-tip-summary="${periodKey}"]`);
+  const input = box && box.querySelector("[data-tip-summary-input]");
+  if (!input) return;
+  const raw = input.value.trim();
+  if (raw === "" || !/^(?:\\d+)(?:\\.\\d{1,2})?$/.test(raw)) {
+    input.focus();
+    input.setCustomValidity("請輸入 0 或正數（最多兩位小數）");
+    input.reportValidity();
+    return;
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) return;
+  saveTipSummaryValue(periodKey, value);
   renderStats();
 });
 
