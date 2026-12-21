@@ -4559,7 +4559,7 @@ function renderPeriodStats() {
     $("panelWeek").innerHTML = buildPeriodHtml(week.summary, b.weekLabel, true, "week:" + fmtYMD(b.startOfWeek));
   }
   if ($("metaMonth")) {
-    $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 · ${month.summary.income.toFixed(0)}`;
+    $("metaMonth").textContent = `${b.monthLabel} · ${month.summary.count}筆 ·  ${month.summary.income.toFixed(0)}`;
     $("panelMonth").innerHTML = buildPeriodHtml(month.summary, b.monthLabel, true, "month:" + monthKey(new Date(b.startOfMonth).getFullYear(), new Date(b.startOfMonth).getMonth()));
   }
   renderLawSettlementStats(list, nowMs);
