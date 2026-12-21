@@ -12,7 +12,6 @@ import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
-import android.provider.OpenableColumns;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import android.content.Intent;
@@ -409,6 +408,21 @@ public class FloatingOverlayService extends Service {
         }
     }
 
+    private void processLatestScreenshot() {
+        try (Cursor cursor = getContentResolver().query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.Images.Media._ID},
+                null, null, MediaStore.Images.Media._ID + " DESC")) {
+            if (cursor != null && cursor.moveToFirst()) {
+                long id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID));
+                processScreenshotUri(Uri.withAppendedPath(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, String.valueOf(id)));
+            }
+        } catch (Exception error) {
+            Log.w("BACKGROUND_OCR", "Unable to resolve latest screenshot event", error);
+        }
+    }
+
     private void processScreenshotUri(Uri uri) {
         if (uri == null) return;
         String screenshotId = uri.getLastPathSegment();
@@ -424,10 +438,10 @@ public class FloatingOverlayService extends Service {
                     String fileName = null;
                     String relativePath = "";
                     try (Cursor cursor = getContentResolver().query(uri,
-                            new String[]{OpenableColumns.DISPLAY_NAME,
+                            new String[]{MediaStore.Images.Media.DISPLAY_NAME,
                                     MediaStore.Images.Media.RELATIVE_PATH}, null, null, null)) {
                         if (cursor != null && cursor.moveToFirst()) {
-                            int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                            int nameIndex = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME);
                             int pathIndex = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH);
                             if (nameIndex >= 0) fileName = cursor.getString(nameIndex);
                             if (pathIndex >= 0) relativePath = cursor.getString(pathIndex);
@@ -535,7 +549,7 @@ public class FloatingOverlayService extends Service {
                 if (uri != null) {
                     processScreenshotUri(uri);
                 } else {
-                    pendingScreenshotEvents.add(uri);
+                    processLatestScreenshot();
                 }
             }
         };
