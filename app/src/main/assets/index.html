@@ -2176,8 +2176,15 @@ function parseKM(text) {
   return null;
 }
 
+function matchStackSignal(rawText) {
+  const text = cleanOCR(rawText).normalize("NFKC");
+  const hasPlusKmInParens = parseStackPlusKM(text) !== null;
+  const hasPlusAmount = /(?:^|[^\d])\+\s*\d{2,3}(?![\d.])/i.test(text);
+  return hasPlusKmInParens || hasPlusAmount;
+}
+
 function hasStackPlusSign(text) {
-  return parseStackPlusKM(text) !== null;
+  return matchStackSignal(text);
 }
 function detectCanvasPlusSign(cvs) {
   if (!cvs || typeof cvs.getContext !== "function") return false;
@@ -2913,9 +2920,8 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     const km = stackPlusKm ?? parseKM(raw);
     const normalizedRaw = cleanOCR(raw).normalize("NFKC");
     const amountText = normalizedRaw.replace(/\+\s*\$\s*\d{2,3}(?![\d.])/ig, "");
-    const detectedPlusAmount = /(?:^|[^\d])\+\s*\d{2,3}(?![\d.])/i.test(normalizedRaw);
     const detectedCashPay = hasCashPaymentKeyword(raw);
-    const detectedStackCue = stackPlusKm !== null || detectedPlusAmount;
+    const detectedStackCue = matchStackSignal(raw);
     const amt = parseDollarAmount(amountText);
     if (amt === null) {
       if (!autoMode) setStatus("未辨識到有效的 $ 金額，未建立訂單");
@@ -2953,9 +2959,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     setBonusFieldState(bonusAmt, hasBonusKw);
 
 
-    const explicitStackIntent = autoMode ? false : Boolean(asStack || pendingStackAfterOCR);
-    const detectedPlus = detectedStackCue;
-    const useStack = Boolean(explicitStackIntent || detectedStackCue);
+    const useStack = detectedStackCue;
 
     if (amt !== null) {
       if (autoMode) {
