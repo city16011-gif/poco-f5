@@ -21,6 +21,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Base64;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -341,14 +342,42 @@ public class FloatingOverlayService extends Service {
 
     public static boolean updateImmediately(String payload) {
         String raw = payload == null ? "{}" : payload;
-        try { new JSONObject(raw); } catch (Exception ignored) { return false; }
-        if (runningInstance == null) {
-            pendingImmediatePayload.set(raw);
-            return false;
+        final JSONObject incoming;
+        try { incoming = new JSONObject(raw); } catch (Exception ignored) { return false; }
+
+        String channel = incoming.optString("channel", "");
+        FloatingOverlayService service = runningInstance;
+        boolean written = service != null && updateIfRunning(raw);
+        if (!written) {
+            // 球／小卡分通道送達時，服務尚未就緒只保留一份完整快照，避免後送的 card 覆蓋 bubble。
+            try {
+                incoming.remove("channel");
+                pendingImmediatePayload.set(incoming.toString());
+            } catch (Exception ignored) {
+                pendingImmediatePayload.set(raw);
+            }
         }
-        if (updateIfRunning(raw)) return true;
-        pendingImmediatePayload.set(raw);
-        return false;
+
+        boolean ballWritten = written ? !"card".equals(channel) : true;
+        boolean cardWritten = written ? !"bubble".equals(channel) : true;
+        String orderId = "";
+        JSONArray orders = incoming.optJSONArray("orders");
+        if (orders != null && orders.length() > 0) {
+            JSONObject first = orders.optJSONObject(0);
+            if (first != null) {
+                orderId = first.optString("id", "");
+                JSONArray items = first.optJSONArray("items");
+                if (orderId.isEmpty() && items != null && items.length() > 0) {
+                    JSONObject firstItem = items.optJSONObject(0);
+                    if (firstItem != null) orderId = firstItem.optString("id", "");
+                }
+            }
+        }
+        Log.d("OVERLAY_PUSH", "orderId=" + orderId
+                + " instanceNull=" + (service == null)
+                + " ballWritten=" + ballWritten
+                + " cardWritten=" + cardWritten);
+        return written;
     }
 
     private void consumePendingImmediatePayload() {
