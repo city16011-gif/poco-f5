@@ -4456,7 +4456,7 @@ function initManualTipUI() {
     const key = dateInput.value;
     if (!key) return;
     const raw = amountInput.value.trim();
-    if (raw === "" || !/^\\d+$/.test(raw)) {
+    if (raw === "" || !/^\d+$/.test(raw)) {
       amountInput.focus();
       amountInput.setCustomValidity("請輸入 0 或正整數");
       amountInput.reportValidity();
