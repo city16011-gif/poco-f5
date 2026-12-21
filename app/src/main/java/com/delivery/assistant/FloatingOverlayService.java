@@ -845,8 +845,8 @@ public class FloatingOverlayService extends Service {
                             if (expanded) {
                                 restoreLatestSnapshot();
                                 if (!appVisible) renderOverlay();
-                                try { MainActivity.requestExpandedOverlaySync(); } catch (Exception ignored) {}
                             }
+                            try { MainActivity.requestExpandedOverlaySync(); } catch (Exception ignored) {}
                             updateExpandedState(true);
                         }
                         moved = false;
