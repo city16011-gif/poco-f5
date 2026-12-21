@@ -842,6 +842,11 @@ public class FloatingOverlayService extends Service {
                         flushPendingDrag();
                         if (!moved) {
                             expanded = !expanded;
+                            if (expanded) {
+                                restoreLatestSnapshot();
+                                if (!appVisible) renderOverlay();
+                                try { MainActivity.requestExpandedOverlaySync(); } catch (Exception ignored) {}
+                            }
                             updateExpandedState(true);
                         }
                         moved = false;
