@@ -4271,7 +4271,7 @@ document.addEventListener("click", e => {
     const periodKey = editTarget.getAttribute("data-bonus-summary-edit");
     const box = document.querySelector(`[data-bonus-summary="${periodKey}"]`);
     if (!box || box.querySelector("[data-bonus-summary-input]") || box.querySelector(".bonus-summary-confirmed")) return;
-    const currentValue = editTarget.textContent.replace(/[^\\d]/g, "");
+    const currentValue = editTarget.textContent.replace(/[^\d]/g, "");
     const row = box.querySelector(".bonus-summary-row");
     if (!row) return;
     row.innerHTML = `<input type="number" min="0" step="1" inputmode="numeric" data-bonus-summary-input value="${currentValue}" aria-label="修改加成總金額"><button type="button" class="small ok" data-bonus-summary-confirm="${periodKey}">確認</button>`;
@@ -4288,7 +4288,7 @@ document.addEventListener("click", e => {
   const autoTotal = Number(box.getAttribute("data-auto-total"));
   const input = box.querySelector("[data-bonus-summary-input]");
   const raw = input ? input.value.trim() : String(autoTotal);
-  if (!/^\\d+$/.test(raw)) {
+  if (!/^\d+$/.test(raw)) {
     if (input) { input.focus(); input.setCustomValidity("請輸入 0 或正整數"); input.reportValidity(); }
     return;
   }
@@ -5630,7 +5630,7 @@ function checkAndArchivePreviousMonth() {
   let lastYM = localStorage.getItem(ARCHIVE_MONTH_KEY);
 
   // 首次安裝或舊標記無效時，從最早一筆完成訂單所在月份開始補存。
-  if (!lastYM || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(lastYM)) {
+  if (!lastYM || !/^\d{4}-(0[1-9]|1[0-2])$/.test(lastYM)) {
     const doneMonths = list.map(r => getDoneTimestamp(r)).filter(ts => ts > 0).sort((a, b) => a - b);
     if (!doneMonths.length) {
       localStorage.setItem(ARCHIVE_MONTH_KEY, curYM);
@@ -5648,7 +5648,7 @@ function checkAndArchivePreviousMonth() {
   }
   if (lastYM === curYM) return;
 
-  const parts = /^(\\d{4})-(\\d{2})$/.exec(lastYM);
+  const parts = /^(\d{4})-(\d{2})$/.exec(lastYM);
   if (!parts) return;
   let cursor = new Date(Number(parts[1]), Number(parts[2]) - 1, 1);
   while (cursor < currentMonthStart) {
