@@ -215,6 +215,21 @@ public class FloatingOverlayService extends Service {
     }
 
     public static boolean updateIfRunning(String payload) {
+        final JSONObject incoming;
+        try { incoming = new JSONObject(payload == null ? "{}" : payload); }
+        catch (Exception ignored) { return false; }
+
+        // 文字包與圖片包共用 updateOverlay 入口；依資料內容分流處理。
+        if (incoming.has("images")) {
+            FloatingOverlayService service = runningInstance;
+            if (service == null) {
+                pendingImagePayload = payload;
+                return true;
+            }
+            service.handler.post(() -> service.applyImagePayload(payload));
+            return true;
+        }
+
         FloatingOverlayService service = runningInstance;
         if (service == null) return false;
         synchronized (service.payloadLock) {
@@ -225,15 +240,6 @@ public class FloatingOverlayService extends Service {
             }
         }
         return true;
-    }
-
-    public static void updateImagesIfRunning(String payload) {
-        FloatingOverlayService service = runningInstance;
-        if (service == null) {
-            pendingImagePayload = payload;
-            return;
-        }
-        service.handler.post(() -> service.applyImagePayload(payload));
     }
 
     public static void updateDynamicIfRunning(String payload) {
@@ -575,11 +581,6 @@ public class FloatingOverlayService extends Service {
         startForegroundCompat();
         createOverlay();
         restoreLatestSnapshot();
-        String waitingImages = pendingImagePayload;
-        pendingImagePayload = null;
-        if (waitingImages != null) {
-            handler.post(() -> applyImagePayload(waitingImages));
-        }
         handler.postDelayed(timerTicker, 1000);
         handler.postDelayed(screenshotHeartbeat, 45_000L);
     }
@@ -589,6 +590,12 @@ public class FloatingOverlayService extends Service {
         if (intent != null) {
             String raw = intent.getStringExtra(EXTRA_PAYLOAD);
             if (raw != null) applyPayload(raw);
+        }
+        // 服務啟動時若圖片先到，等文字快照套用後再補回圖片。
+        String waitingImages = pendingImagePayload;
+        pendingImagePayload = null;
+        if (waitingImages != null) {
+            handler.post(() -> applyImagePayload(waitingImages));
         }
         return START_STICKY;
     }
