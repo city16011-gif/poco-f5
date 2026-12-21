@@ -396,6 +396,10 @@ public class MainActivity extends AppCompatActivity {
             public void onChange(boolean selfChange, Uri uri) {
                 android.util.Log.d(
                         "OCR_OBS",
+                        "screenshot trigger entered; runningInstance=" + FloatingOverlayService.isRunning()
+                );
+                android.util.Log.d(
+                        "OCR_OBS",
                         "onChange uri=" + uri + " host=" + (overlayHost != null)
                 );
                 super.onChange(selfChange, uri);
@@ -699,6 +703,12 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void updateOverlay(String payload) {
             if (FloatingOverlayService.updateIfRunning(payload)) return;
+            mainHandler.post(() -> startFloatingOverlay(payload));
+        }
+
+        @JavascriptInterface
+        public void updateOverlayImmediate(String payload) {
+            if (FloatingOverlayService.updateImmediately(payload)) return;
             mainHandler.post(() -> startFloatingOverlay(payload));
         }
 
