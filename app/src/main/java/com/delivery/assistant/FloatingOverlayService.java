@@ -52,7 +52,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
-    private static volatile String pendingImmediatePayload;
+    private static final ConcurrentHashMap<String, String> pendingImmediatePayloads = new ConcurrentHashMap<>();
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
     private static volatile boolean appVisible = true;
 
@@ -341,22 +341,25 @@ public class FloatingOverlayService extends Service {
 
     public static boolean updateImmediately(String payload) {
         String raw = payload == null ? "{}" : payload;
-        try { new JSONObject(raw); } catch (Exception ignored) { return false; }
-        if (runningInstance == null) {
-            pendingImmediatePayload = raw;
-            return false;
+        final JSONObject snapshot;
+        try { snapshot = new JSONObject(raw); } catch (Exception ignored) { return false; }
+        String channel = snapshot.optString("channel", "default");
+        pendingImmediatePayloads.put(channel, raw);
+        if (runningInstance == null) return false;
+        if (updateIfRunning(raw)) {
+            pendingImmediatePayloads.remove(channel, raw);
+            return true;
         }
-        if (updateIfRunning(raw)) return true;
-        pendingImmediatePayload = raw;
         return false;
     }
 
     private void consumePendingImmediatePayload() {
-        String pending = pendingImmediatePayload;
-        if (pending == null) return;
-        pendingImmediatePayload = null;
-        if (!updateIfRunning(pending) && pendingImmediatePayload == null) {
-            pendingImmediatePayload = pending;
+        for (Map.Entry<String, String> entry : pendingImmediatePayloads.entrySet()) {
+            String channel = entry.getKey();
+            String pending = entry.getValue();
+            if (updateIfRunning(pending)) {
+                pendingImmediatePayloads.remove(channel, pending);
+            }
         }
     }
 
@@ -786,7 +789,18 @@ public class FloatingOverlayService extends Service {
         consumePendingImmediatePayload();
         if (intent != null) {
             String raw = intent.getStringExtra(EXTRA_PAYLOAD);
-            if (raw != null) applyPayload(raw);
+            if (raw != null) {
+                try {
+                    JSONObject snapshot = new JSONObject(raw);
+                    String channel = snapshot.optString("channel", "");
+                    if ("bubble".equals(channel) || "card".equals(channel)) {
+                        updateIfRunning(raw);
+                    } else {
+                        applyPayload(raw);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
         }
         return START_STICKY;
     }
