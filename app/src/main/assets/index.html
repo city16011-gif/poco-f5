@@ -5420,7 +5420,7 @@ function syncNativeOverlay(force = false) {
         if (!sub.delivered && dataUrl) {
           images.push({
             type: "stack", stackId: String(order.id),
-            subId: String(sub.id), dataUrl
+            subId: String(sub.id), orderId: String(sub.id), dataUrl
           });
         }
       }
