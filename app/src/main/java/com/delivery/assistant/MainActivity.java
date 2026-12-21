@@ -51,8 +51,6 @@ public class MainActivity extends AppCompatActivity {
     private static volatile long lastExpandedOverlaySyncRequestMs = 0L;
     private static boolean overlaySyncInProgress = false;
     private static long overlaySyncGeneration = 0L;
-    private static Runnable overlaySyncTimeoutRunnable;
-    private static final long OVERLAY_SYNC_TIMEOUT_MS = 5_000L;
     private static final Object overlayActionLock = new Object();
     private static final ArrayDeque<OverlayAction> pendingOverlayActions = new ArrayDeque<>();
     private volatile boolean webPageReady = false;
@@ -176,16 +174,12 @@ public class MainActivity extends AppCompatActivity {
         if (host == null || !host.webPageReady) return;
         long now = System.currentTimeMillis();
         final long syncGeneration;
-        final Runnable timeoutRunnable;
         synchronized (MainActivity.class) {
             if (overlaySyncInProgress || now - lastExpandedOverlaySyncRequestMs < 1000L) return;
             lastExpandedOverlaySyncRequestMs = now;
             overlaySyncInProgress = true;
             syncGeneration = ++overlaySyncGeneration;
-            timeoutRunnable = () -> finishOverlaySync(syncGeneration);
-            overlaySyncTimeoutRunnable = timeoutRunnable;
         }
-        host.mainHandler.postDelayed(timeoutRunnable, OVERLAY_SYNC_TIMEOUT_MS);
         boolean posted = host.mainHandler.post(() -> {
             boolean callbackExpected = false;
             try {
@@ -210,16 +204,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static void finishOverlaySync(long syncGeneration) {
-        Runnable timeoutRunnable;
         synchronized (MainActivity.class) {
             if (!overlaySyncInProgress || syncGeneration != overlaySyncGeneration) return;
             overlaySyncInProgress = false;
-            timeoutRunnable = overlaySyncTimeoutRunnable;
-            overlaySyncTimeoutRunnable = null;
-        }
-        MainActivity host = overlayHost;
-        if (host != null && timeoutRunnable != null) {
-            host.mainHandler.removeCallbacks(timeoutRunnable);
         }
     }
 
