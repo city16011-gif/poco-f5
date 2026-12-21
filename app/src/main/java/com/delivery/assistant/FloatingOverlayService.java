@@ -340,6 +340,39 @@ public class FloatingOverlayService extends Service {
         return runningInstance != null;
     }
 
+    // 背景完整快照專用：先存最新快照，再直接啟動／喚醒原生懸浮服務，不經 Activity。
+    public static boolean pushBackgroundSnapshot(Context context, String payload) {
+        if (context == null || payload == null || payload.isEmpty()) return false;
+        final JSONObject incoming;
+        try { incoming = new JSONObject(payload); } catch (Exception ignored) { return false; }
+        if (!incoming.optString("channel", "").isEmpty()) return false;
+
+        pendingImmediatePayload.set(payload);
+        FloatingOverlayService service = runningInstance;
+        if (service != null) {
+            boolean posted = service.handler.post(() -> {
+                if (service != runningInstance) return;
+                String latest = pendingImmediatePayload.get();
+                if (latest == null) return;
+                service.applyPayload(latest);
+                pendingImmediatePayload.compareAndSet(latest, null);
+            });
+            if (posted) return true;
+        }
+
+        Context appContext = context.getApplicationContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(appContext)) return false;
+        Intent intent = new Intent(appContext, FloatingOverlayService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) appContext.startForegroundService(intent);
+            else appContext.startService(intent);
+            return true;
+        } catch (Exception e) {
+            Log.e("OVERLAY_PUSH", "background service wake failed; snapshot retained", e);
+            return false;
+        }
+    }
+
     public static boolean updateImmediately(String payload) {
         String raw = payload == null ? "{}" : payload;
         final JSONObject incoming;
