@@ -4335,10 +4335,10 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
       <div class="stats-period-box"><small>完成單量</small><strong>${s.count} 筆</strong></div>
       <div class="stats-period-box"><small>完成金額（收入）</small><strong>${s.income.toFixed(2)}</strong></div>
       <div class="stats-period-box"><small>收取現金</small><strong>${s.cash.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>收入 - 現金</small><strong class="${netCls}">${s.net.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>收入 - 現金</small><strong class="${netCls}" data-tip-net="${bonusPeriodKey}">${(actualIncome - Number(s.cash || 0)).toFixed(2)}</strong></div>
       ${tipBoxHtml}
       <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+${s.lawDiff.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>總收入（收入＋專法差額＋小費）</small><strong>${actualIncome.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>總收入（收入＋專法差額＋小費）</small><strong data-tip-income="${bonusPeriodKey}">${actualIncome.toFixed(2)}</strong></div>
       ${bonusBoxHtml}
       <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>${formatWorkDuration(s.workSec)}</strong></div>
     </div>
@@ -4406,6 +4406,49 @@ function saveTipSummaryValue(periodKey, value) {
     console.warn("小費合計手動數值儲存失敗", err);
   }
 }
+
+function updateTipSummaryTotals(periodKey, value) {
+  const panel = document.querySelector(`[data-tip-summary="${periodKey}"]`)?.closest(".stats-period-grid");
+  if (!panel) return;
+  const tipBox = panel.querySelector(`[data-tip-summary="${periodKey}"]`);
+  const netEl = panel.querySelector(`[data-tip-net="${periodKey}"]`);
+  const incomeEl = panel.querySelector(`[data-tip-income="${periodKey}"]`);
+  if (!tipBox || !netEl || !incomeEl) return;
+  const currentNet = Number(netEl.textContent) || 0;
+  const currentTip = Number(tipBox.querySelector("[data-tip-summary-edit]")?.textContent.replace(/[^\\d.]/g, "")) || 0;
+  const delta = value - currentTip;
+  const income = (Number(incomeEl.textContent) || 0) + delta;
+  const net = currentNet + delta;
+  incomeEl.textContent = income.toFixed(2);
+  netEl.textContent = net.toFixed(2);
+  netEl.className = net < 0 ? "val-neg" : (net > 0 ? "val-income-positive" : "");
+}
+
+document.addEventListener("input", e => {
+  const input = e.target.closest("[data-tip-summary-input]");
+  if (!input) return;
+  const raw = input.value.trim();
+  if (raw === "" || !/^(?:\\d+)(?:\\.\\d{1,2})?$/.test(raw)) return;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) return;
+  const periodKey = input.closest("[data-tip-summary]")?.getAttribute("data-tip-summary");
+  if (!periodKey) return;
+  const box = input.closest("[data-tip-summary]");
+  const prior = Number(box.dataset.liveTipValue);
+  const currentTip = Number.isFinite(prior) ? prior : Number(box.querySelector("[data-tip-summary-edit]")?.textContent.replace(/[^\\d.]/g, "")) || 0;
+  const panel = box.closest(".stats-period-grid");
+  const netEl = panel?.querySelector(`[data-tip-net="${periodKey}"]`);
+  const incomeEl = panel?.querySelector(`[data-tip-income="${periodKey}"]`);
+  if (!netEl || !incomeEl) return;
+  const delta = value - currentTip;
+  const income = (Number(incomeEl.textContent) || 0) + delta;
+  const net = (Number(netEl.textContent) || 0) + delta;
+  incomeEl.textContent = income.toFixed(2);
+  netEl.textContent = net.toFixed(2);
+  netEl.className = net < 0 ? "val-neg" : (net > 0 ? "val-income-positive" : "");
+  box.dataset.liveTipValue = String(value);
+  saveTipSummaryValue(periodKey, value);
+});
 
 document.addEventListener("click", e => {
   const editTarget = e.target.closest("[data-tip-summary-edit]");
