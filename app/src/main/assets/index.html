@@ -5413,7 +5413,7 @@ function syncNativeOverlay(force = false) {
   for (const order of getSortedActiveList(activeList)) {
     if (order.type === "single") {
       const dataUrl = String(order.ocrCropDataUrl || "");
-      if (dataUrl) images.push({ type: "single", id: String(order.id), dataUrl });
+      if (dataUrl) images.push({ type: "single", id: String(order.id), orderId: String(order.id), dataUrl });
     } else if (order.type === "stack" && Array.isArray(order.items)) {
       for (const sub of order.items) {
         const dataUrl = String(sub.ocrCropDataUrl || "");
