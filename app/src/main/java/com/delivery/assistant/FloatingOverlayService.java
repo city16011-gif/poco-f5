@@ -338,6 +338,7 @@ public class FloatingOverlayService extends Service {
         if (service != null) {
             boolean posted = service.handler.post(() -> {
                 if (service != runningInstance) return;
+                if (service.root == null) service.createOverlay();
                 String latest = pendingImmediatePayload.get();
                 if (latest == null) return;
                 service.applyPayload(latest);
