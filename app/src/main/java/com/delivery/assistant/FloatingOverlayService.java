@@ -25,6 +25,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -127,6 +128,8 @@ public class FloatingOverlayService extends Service {
     private final List<TimerLabel> timerLabels = new ArrayList<>();
     private final Map<String, TextView> lawDiffViews = new HashMap<>();
     private final Map<String, ImageView> cropThumbnailViews = new HashMap<>();
+    private final List<String> renderedOrderKeys = new ArrayList<>();
+    private final Map<String, String> renderedOrderSnapshots = new HashMap<>();
     private final Set<String> lockedImageKeys = new HashSet<>();
     private final ExecutorService imageDecodeExecutor = Executors.newSingleThreadExecutor();
     private final Object payloadLock = new Object();
@@ -514,12 +517,7 @@ public class FloatingOverlayService extends Service {
         if (!expanded && root.getVisibility() != View.VISIBLE) {
             root.setVisibility(View.VISIBLE);
         }
-        // 快照已在主執行緒套用，主動要求原生視圖重繪與重新量測。
-        header.invalidate();
-        root.invalidate();
-        root.requestLayout();
-        root.postInvalidateOnAnimation();
-        syncWindowLayoutIfNeeded();
+        // 文字或可見狀態有變動時，Android 視圖會自行更新；不額外觸發整個視窗重排。
     }
 
     private void updateBallLawDiff(double total) {
@@ -543,10 +541,7 @@ public class FloatingOverlayService extends Service {
                 header.setLayoutParams(params);
             }
         }
-        header.invalidate();
-        root.invalidate();
-        root.requestLayout();
-        syncWindowLayoutIfNeeded();
+        // 只有高度真的改變時才設定 LayoutParams；不主動重排整個懸浮視窗。
     }
 
     private void applyBallStyle(boolean hasStack) {
@@ -883,11 +878,8 @@ public class FloatingOverlayService extends Service {
             root.setPadding(pad, pad, pad, pad);
             forceLayoutSync = true;
         }
-        if (forceLayoutSync) {
-            windowParams.width = expanded ? dp(328) : WindowManager.LayoutParams.WRAP_CONTENT;
-            windowParams.height = expanded ? WindowManager.LayoutParams.WRAP_CONTENT : dp(64);
-            try { windowManager.updateViewLayout(root, windowParams); } catch (Exception ignored) {}
-        }
+        // 只在實際尺寸不同時更新視窗，避免展開或封包更新時重複 updateViewLayout。
+        syncWindowLayoutIfNeeded();
     }
 
     private void renderOverlay() {
@@ -902,29 +894,103 @@ public class FloatingOverlayService extends Service {
         }
 
         JSONArray orders = latestPayload.optJSONArray("orders");
-        timerLabels.clear();
-        lawDiffViews.clear();
-        cropThumbnailViews.clear();
-        content.removeAllViews();
-
-        if (orders == null || orders.length() == 0) {
-            TextView empty = new TextView(this);
-            empty.setText("目前沒有進行中訂單");
-            empty.setTextColor(Color.LTGRAY);
-            empty.setTextSize(12);
-            empty.setPadding(dp(6), dp(10), dp(6), dp(10));
-            content.addView(empty);
-        } else {
-            View.OnTouchListener cardDrag = createCardDragTouchListener();
+        View.OnTouchListener cardDrag = createCardDragTouchListener();
+        List<String> nextKeys = new ArrayList<>();
+        if (orders != null) {
             for (int i = 0; i < orders.length(); i++) {
                 JSONObject order = orders.optJSONObject(i);
                 if (order == null) continue;
+                nextKeys.add(orderRenderKey(order));
+            }
+        }
+
+        // 訂單順序與數量沒變時，只重建內容確實有變動的那一張卡。
+        boolean sameStructure = !nextKeys.isEmpty() && nextKeys.equals(renderedOrderKeys)
+                && content.getChildCount() == nextKeys.size();
+        if (sameStructure) {
+            for (int i = 0; i < orders.length(); i++) {
+                JSONObject order = orders.optJSONObject(i);
+                if (order == null) continue;
+                String key = orderRenderKey(order);
+                String snapshot = order.toString();
+                if (snapshot.equals(renderedOrderSnapshots.get(key))) continue;
+
+                View oldCard = content.getChildAt(i);
+                clearOrderViewRegistrations(order, oldCard);
+                content.removeViewAt(i);
                 addOrder(order, cardDrag);
+                View newCard = content.getChildAt(content.getChildCount() - 1);
+                ViewGroup.LayoutParams params = newCard.getLayoutParams();
+                content.removeView(newCard);
+                content.addView(newCard, i, params);
+                renderedOrderSnapshots.put(key, snapshot);
+            }
+        } else {
+            timerLabels.clear();
+            lawDiffViews.clear();
+            cropThumbnailViews.clear();
+            renderedOrderKeys.clear();
+            renderedOrderSnapshots.clear();
+            content.removeAllViews();
+
+            if (orders == null || orders.length() == 0) {
+                TextView empty = new TextView(this);
+                empty.setText("目前沒有進行中訂單");
+                empty.setTextColor(Color.LTGRAY);
+                empty.setTextSize(12);
+                empty.setPadding(dp(6), dp(10), dp(6), dp(10));
+                content.addView(empty);
+            } else {
+                for (int i = 0; i < orders.length(); i++) {
+                    JSONObject order = orders.optJSONObject(i);
+                    if (order == null) continue;
+                    String key = orderRenderKey(order);
+                    renderedOrderKeys.add(key);
+                    renderedOrderSnapshots.put(key, order.toString());
+                    addOrder(order, cardDrag);
+                }
             }
         }
         ordersDirty = false;
         payloadDirty = false;
         updateExpandedState(true);
+    }
+
+    private String orderRenderKey(JSONObject order) {
+        return order.optString("type", "single") + ":" + order.optString("id", "");
+    }
+
+    private void clearOrderViewRegistrations(JSONObject order, View oldCard) {
+        for (int i = timerLabels.size() - 1; i >= 0; i--) {
+            if (isChildView(timerLabels.get(i).view, oldCard)) timerLabels.remove(i);
+        }
+        String type = order.optString("type", "single");
+        String id = order.optString("id", "");
+        if ("single".equals(type)) {
+            lawDiffViews.remove("single:" + id);
+            cropThumbnailViews.remove("single:" + id);
+        } else if ("stack".equals(type)) {
+            JSONArray items = order.optJSONArray("items");
+            if (items != null) {
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject item = items.optJSONObject(i);
+                    if (item == null) continue;
+                    String subId = item.optString("id", "");
+                    lawDiffViews.remove("stackItem:" + subId);
+                    cropThumbnailViews.remove("stack:" + subId);
+                }
+            }
+        }
+    }
+
+    private boolean isChildView(View child, View ancestor) {
+        View current = child;
+        while (current != null) {
+            if (current == ancestor) return true;
+            ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return false;
     }
 
     private void addOrder(JSONObject order, View.OnTouchListener cardDrag) {
