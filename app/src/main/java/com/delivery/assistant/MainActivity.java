@@ -391,7 +391,6 @@ public class MainActivity extends AppCompatActivity {
                 super.onPageFinished(view, url);
                 webPageReady = true;
                 registerScreenshotObserverIfPermitted();
-                promptUsageStatsAccessIfNeeded();
                 view.evaluateJavascript("if (window.syncNativeOverlay) window.syncNativeOverlay();", null);
                 flushPendingOverlaySync();
                 flushPendingOverlayActions();
@@ -439,21 +438,6 @@ public class MainActivity extends AppCompatActivity {
         }
         return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
                 == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private void promptUsageStatsAccessIfNeeded() {
-        if (hasUsageStatsAccess()) return;
-        new AlertDialog.Builder(this)
-                .setTitle("需要使用情況存取權")
-                .setMessage("為了只在 Uber Driver 位於前景時自動辨識截圖，請允許「外送專法助手」查看使用情況。此功能不使用無障礙服務。")
-                .setNegativeButton("稍後", null)
-                .setPositiveButton("前往設定", (dialog, which) -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
-                    } catch (Exception ignored) {
-                    }
-                })
-                .show();
     }
 
     private boolean hasUsageStatsAccess() {
