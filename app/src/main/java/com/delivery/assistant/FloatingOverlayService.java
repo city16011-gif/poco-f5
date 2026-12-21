@@ -332,10 +332,7 @@ public class FloatingOverlayService extends Service {
         final JSONObject incoming;
         try { incoming = new JSONObject(payload); } catch (Exception ignored) { return false; }
         if (!incoming.optString("channel", "").isEmpty()) return false;
-        JSONObject firstOrder = orders.length() > 0 ? orders.optJSONObject(0) : null;
-        String orderId = firstOrder == null ? "" : firstOrder.optString("id", "");
-
-        // 接受含 orders 的完整快照，包含最後一單取消後的空清單；單純 {} 喚醒訊號仍會被拒絕。
+        // 直接接收背景快照，不在這裡擋空資料。
         pendingImmediatePayload.set(payload);
         FloatingOverlayService service = runningInstance;
         if (service != null) {
