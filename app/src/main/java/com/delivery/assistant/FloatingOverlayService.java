@@ -92,7 +92,7 @@ public class FloatingOverlayService extends Service {
 
     private WindowManager windowManager;
     private WindowManager.LayoutParams windowParams;
-    private LinearLayout root;
+    private DragRootLayout root;
     private LinearLayout header;
     private LinearLayout content;
     private ScrollView scroll;
@@ -197,39 +197,51 @@ public class FloatingOverlayService extends Service {
         TimerLabel(TextView view, long start) { this.view = view; this.start = start; }
     }
 
-    private static class MaxHeightScrollView extends ScrollView {
-        private int maxHeightPx;
+    private static class DragRootLayout extends LinearLayout {
         private View.OnTouchListener dragTouchListener;
         private MotionEvent dragDownEvent;
         private float downX;
         private float downY;
+        private int touchSlop;
+        private boolean dragEnabled;
         private boolean dragging;
 
-        MaxHeightScrollView(Context context) {
+        DragRootLayout(Context context) {
             super(context);
+            touchSlop = Math.round(7f * getResources().getDisplayMetrics().density);
         }
 
-        void setHorizontalDragListener(View.OnTouchListener listener) {
+        void setDragTouchListener(View.OnTouchListener listener) {
             dragTouchListener = listener;
+        }
+
+        void setDragEnabled(boolean enabled) {
+            dragEnabled = enabled;
+            if (!enabled) resetDrag();
+        }
+
+        private void resetDrag() {
+            dragging = false;
+            if (dragDownEvent != null) {
+                dragDownEvent.recycle();
+                dragDownEvent = null;
+            }
         }
 
         @Override
         public boolean onInterceptTouchEvent(MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                resetDrag();
                 downX = event.getX();
                 downY = event.getY();
-                dragging = false;
-                if (dragDownEvent != null) dragDownEvent.recycle();
                 dragDownEvent = MotionEvent.obtain(event);
-            } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE && !dragging) {
+                return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE && dragEnabled && !dragging) {
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
-                float threshold = 7f * getResources().getDisplayMetrics().density;
-                boolean horizontalDrag = Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > threshold;
-                boolean verticalAtEdge = Math.abs(dy) > Math.abs(dx)
-                        && Math.abs(dy) > threshold
-                        && !canScrollVertically(dy < 0 ? 1 : -1);
-                if (horizontalDrag || verticalAtEdge) {
+                if (Math.hypot(dx, dy) > touchSlop) {
                     dragging = true;
                     if (dragTouchListener != null && dragDownEvent != null) {
                         dragTouchListener.onTouch(this, dragDownEvent);
@@ -237,21 +249,18 @@ public class FloatingOverlayService extends Service {
                     return true;
                 }
             }
-            return dragging || super.onInterceptTouchEvent(event);
+            return dragging;
         }
 
         @Override
-        public boolean dispatchTouchEvent(MotionEvent event) {
-            boolean handled = super.dispatchTouchEvent(event);
+        public boolean onTouchEvent(MotionEvent event) {
+            if (!dragging || dragTouchListener == null) return false;
+            dragTouchListener.onTouch(this, event);
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                dragging = false;
-                if (dragDownEvent != null) {
-                    dragDownEvent.recycle();
-                    dragDownEvent = null;
-                }
+                resetDrag();
             }
-            return handled;
+            return true;
         }
 
         void setMaxHeightPx(int heightPx) {
@@ -696,7 +705,7 @@ public class FloatingOverlayService extends Service {
     private void createOverlay() {
         if (root != null || !Settings.canDrawOverlays(this)) return;
 
-        root = new LinearLayout(this);
+        root = new DragRootLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.TRANSPARENT);
         root.setElevation(dp(12));
@@ -747,8 +756,7 @@ public class FloatingOverlayService extends Service {
         panelHeader.addView(panelTitle, new LinearLayout.LayoutParams(0, -2, 1));
 
         View.OnTouchListener dragListener = createCardDragTouchListener();
-        panelHeader.setOnTouchListener(dragListener);
-        root.setOnTouchListener(dragListener);
+        root.setDragTouchListener(dragListener);
 
         panelStackBadge = makeBadge("夾疊", Color.rgb(146, 64, 14));
         panelHeader.addView(panelStackBadge, new LinearLayout.LayoutParams(-2, -2));
@@ -768,8 +776,6 @@ public class FloatingOverlayService extends Service {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(10), dp(2), dp(10), dp(10));
         scroll.setFillViewport(true);
-        scroll.setHorizontalDragListener(dragListener);
-        scroll.setOnTouchListener(dragListener);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(dp(328), 1));
         scroll.setVisibility(View.GONE);
@@ -907,6 +913,7 @@ public class FloatingOverlayService extends Service {
             return;
         }
         int nextState = expanded ? 1 : 0;
+        root.setDragEnabled(expanded);
         header.setVisibility(expanded ? View.GONE : View.VISIBLE);
         panelHeader.setVisibility(expanded ? View.VISIBLE : View.GONE);
         scroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
