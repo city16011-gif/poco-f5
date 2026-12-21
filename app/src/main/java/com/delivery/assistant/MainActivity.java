@@ -305,6 +305,14 @@ public class MainActivity extends AppCompatActivity {
 
     private void startFloatingOverlay(String payload) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return;
+        // 背景切換時的空快照只負責喚醒服務，不可覆蓋已存在的訂單資料。
+        boolean emptySnapshot = false;
+        try {
+            org.json.JSONObject snapshot = new org.json.JSONObject(payload == null ? "{}" : payload);
+            emptySnapshot = !snapshot.has("orders") && !snapshot.has("channel");
+        } catch (Exception ignored) {
+        }
+        if (emptySnapshot && FloatingOverlayService.isRunning()) return;
         if (FloatingOverlayService.updateIfRunning(payload)) {
             return;
         }
@@ -860,6 +868,18 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void updateOverlay(String payload) {
+            try {
+                org.json.JSONObject snapshot = new org.json.JSONObject(payload == null ? "{}" : payload);
+                if ("bubble".equals(snapshot.optString("channel", ""))) {
+                    org.json.JSONArray orders = snapshot.optJSONArray("orders");
+                    org.json.JSONObject first = orders != null && orders.length() > 0
+                            ? orders.optJSONObject(0) : null;
+                    String orderId = first == null ? "" : first.optString("id", "");
+                    android.util.Log.i("FloatingOverlayPush",
+                            "orderId=" + orderId + " runningInstance=" + FloatingOverlayService.isRunning());
+                }
+            } catch (Exception ignored) {
+            }
             if (FloatingOverlayService.updateImmediately(payload)) return;
             mainHandler.post(() -> startFloatingOverlay(payload));
         }
