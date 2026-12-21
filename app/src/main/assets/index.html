@@ -1408,6 +1408,7 @@ const STORAGE_KEY = "deliveryAssistantRedesignV1";
 
 let state = {
   active: [],
+  currentMainOrderId: null,
   completed: [],
   lawSettlementPayments: {},
   lawSettlementArchived: [],
@@ -2816,6 +2817,50 @@ function setKmInputState(missing) {
   field.disabled = state.settings.platform !== "youl" && !missing;
 }
 
+function clearCurrentMainOrder(id) {
+  if (state.currentMainOrderId === id) state.currentMainOrderId = null;
+}
+
+function applyOcrGrouping(state, order, isStackSignal) {
+  const MAX_GROUP_COUNT = 5;
+
+  try {
+    const currentMain = state.currentMainOrderId
+      ? state.active.find(g => g.id === state.currentMainOrderId && (g.type === "single" || g.type === "stack"))
+      : null;
+    const currentCount = currentMain
+      ? (currentMain.type === "stack" ? (Array.isArray(currentMain.items) ? currentMain.items.length : 0) : 1)
+      : 0;
+
+    if (isStackSignal && currentMain && currentCount < MAX_GROUP_COUNT) {
+      const subId = appendStackItem(
+        order.amount, order.km, order.minutes, order.cash,
+        order.shopAddr, order.custAddr, true, order.bonus,
+        order.hasCashKeyword, order.hasBonusKeyword, order.rawText,
+        currentMain.id
+      );
+      const updatedMain = subId
+        ? state.active.find(g => g.type === "stack" && Array.isArray(g.items) && g.items.some(item => item.id === subId))
+        : null;
+      if (updatedMain) {
+        state.currentMainOrderId = updatedMain.id;
+        return updatedMain;
+      }
+    }
+
+    const newId = createSingle(
+      order.amount, order.km, order.minutes, order.cash,
+      order.shopAddr, order.custAddr, order.bonus,
+      order.hasCashKeyword, order.hasBonusKeyword, order.rawText
+    );
+    const newMain = state.active.find(g => g.id === newId && g.type === "single") || null;
+    state.currentMainOrderId = newMain ? newMain.id : null;
+    return newMain;
+  } finally {
+    pendingStackAfterOCR = false;
+  }
+}
+
 function hasActiveStackOrder() {
   return Array.isArray(state.active) && state.active.some(x => x.type === "stack");
 }
@@ -2909,28 +2954,26 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
 
     if (amt !== null) {
       if (autoMode) {
-        if (detectedStackCue) {
-          const currentGroup = lastAutoOcrGroupId
-            ? state.active.find(x => x.id === lastAutoOcrGroupId && (x.type === "single" || x.type === "stack"))
-            : null;
-          const currentCount = currentGroup
-            ? (currentGroup.type === "stack" ? (currentGroup.items || []).length : 1)
-            : 0;
-          if (currentGroup && currentCount < 5) {
-            lastAutoCreatedStackItemId = appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw, raw, currentGroup.id);
-            const updatedGroup = state.active.find(x => x.id === currentGroup.id && x.type === "stack");
-            if (updatedGroup) lastAutoOcrGroupId = updatedGroup.id;
-          } else {
-            // 沒有可掛載的最近主單，或該組已滿 5 筆：另開獨立單，避免跨組混入。
-            lastAutoCreatedOrderId = createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw, raw);
-            lastAutoOcrGroupId = lastAutoCreatedOrderId;
-            lastAutoCreatedStackItemId = null;
-          }
+        const groupedMain = applyOcrGrouping(state, {
+          amount: amt,
+          km,
+          minutes: mins,
+          cash: cashVal,
+          shopAddr: shopAddrVal,
+          custAddr: custAddrVal,
+          bonus: bonusAmt,
+          hasCashKeyword: detectedCashPay,
+          hasBonusKeyword: hasBonusKw,
+          rawText: raw
+        }, detectedStackCue);
+        if (groupedMain && groupedMain.type === "stack") {
+          lastAutoCreatedOrderId = null;
+          lastAutoCreatedStackItemId = groupedMain.items[groupedMain.items.length - 1]?.id || null;
+          lastAutoOcrGroupId = groupedMain.id;
         } else {
-          // 每遇到新的獨立單就建立新主單，並立即切換目前自動 OCR 分組。
-          lastAutoCreatedOrderId = createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw, raw);
-          lastAutoOcrGroupId = lastAutoCreatedOrderId;
+          lastAutoCreatedOrderId = groupedMain ? groupedMain.id : null;
           lastAutoCreatedStackItemId = null;
+          lastAutoOcrGroupId = groupedMain ? groupedMain.id : null;
         }
       } else if (useStack) {
         // 手動夾單流程維持原本處理方式。
@@ -2938,6 +2981,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
           const dupIdx = state.active.findIndex(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
           if (dupIdx >= 0) {
             state.active.splice(dupIdx, 1);
+            clearCurrentMainOrder(lastAutoCreatedOrderId);
             selectedIds.delete(lastAutoCreatedOrderId);
           }
           lastAutoCreatedOrderId = null;
@@ -3191,6 +3235,7 @@ function mergeSelected() {
     items
   };
   state.active = [stack, ...state.active.filter(x => !idSet.has(x.id))];
+  if (picked.some(x => x.id === state.currentMainOrderId)) state.currentMainOrderId = null;
   selectedIds.clear();
   saveState();
   renderAll();
@@ -3214,6 +3259,7 @@ function unstack(stackId) {
     pickedAt: i.pickedAt || null
   }));
   state.active.splice(idx, 1, ...pending);
+  clearCurrentMainOrder(stackId);
   saveState();
   renderAll();
 }
@@ -3350,6 +3396,7 @@ function deliverSingle(id) {
   recordDone(ord, now, "single");
   const rec = state.completed[0];
   state.active.splice(idx, 1);
+  clearCurrentMainOrder(id);
   clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（獨立單 $${ord.amount} / ${ord.km} km / ${fmtHMS(rec.durationSec)}）`);
   saveState();
   renderAll();
@@ -3370,6 +3417,7 @@ function deliverSub(stackId, subId) {
   if (allDone) {
     finalizeStackLawRecords(stk, now);
     state.active = state.active.filter(x => x.id !== stackId);
+    clearCurrentMainOrder(stackId);
     clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（夾疊子單 $${sub.amount} / ${sub.km} km / ${fmtHMS(rec.durationSec)}），整組已送達`);
   } else {
     saveState();
@@ -3391,6 +3439,7 @@ function cancelSingle(id) {
   const ord = state.active[idx];
   selectedIds.delete(id);
   state.active.splice(idx, 1);
+  clearCurrentMainOrder(id);
   if (lastAutoCreatedOrderId === id) lastAutoCreatedOrderId = null;
   saveState();
   renderAll();
@@ -3409,6 +3458,7 @@ function cancelSub(stackId, subId) {
   const remainingPending = stk.items.filter(i => !i.delivered);
   if (remainingPending.length === 0) {
     state.active = state.active.filter(x => x.id !== stackId);
+    clearCurrentMainOrder(stackId);
   } else if (remainingPending.length === 1) {
     const onlyLeft = remainingPending[0];
     const stkIdx = state.active.findIndex(x => x.id === stackId);
@@ -3419,6 +3469,7 @@ function cancelSub(stackId, subId) {
         cash: Number(onlyLeft.cash || 0),
         pickedAt: onlyLeft.pickedAt || null
       };
+      if (state.currentMainOrderId === stackId) state.currentMainOrderId = onlyLeft.id;
     }
   }
   saveState();
@@ -3443,6 +3494,7 @@ function deliverStackAll(stackId) {
   finalizeStackLawRecords(stk, now);
   const lastSeq = state.completed[0]?.seq ?? firstSeq;
   state.active = state.active.filter(x => x.id !== stackId);
+  clearCurrentMainOrder(stackId);
   const seqLabel = firstSeq === lastSeq ? `#${firstSeq}` : `#${firstSeq}～#${lastSeq}`;
   clearOCRPreviewOnDeliver(`已整組送達並依序記錄第 ${seqLabel} 單（共 ${pending.length} 筆）`);
   saveState();
@@ -4691,6 +4743,7 @@ function importJSON(e) {
 function resetAll() {
   if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('idle');
   state.active = [];
+  state.currentMainOrderId = null;
   state.completed = [];
   selectedIds.clear();
   saveState();
