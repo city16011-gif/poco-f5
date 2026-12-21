@@ -738,6 +738,15 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void updateOverlayImmediate(String payload) {
+            if (FloatingOverlayService.updateImmediately(payload)) return;
+            mainHandler.post(() -> {
+                if (FloatingOverlayService.updateImmediately(payload)) return;
+                startFloatingOverlay(payload);
+            });
+        }
+
+        @JavascriptInterface
         public void updateOverlayDynamic(String payload) {
             FloatingOverlayService.updateDynamicIfRunning(payload);
         }
