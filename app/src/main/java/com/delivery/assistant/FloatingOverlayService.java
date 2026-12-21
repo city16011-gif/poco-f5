@@ -10,7 +10,11 @@ import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.OpenableColumns;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -72,6 +76,30 @@ public class FloatingOverlayService extends Service {
     private boolean screenshotObserverRegistered = false;
     private BroadcastReceiver screenWakeReceiver;
     private PowerManager.WakeLock screenshotWakeLock;
+
+    // 截圖讀取與 ML Kit OCR 全部由常駐前景服務執行，不依賴 MainActivity 存活。
+    private final NativeOcr backgroundOcr = new NativeOcr();
+    private final ExecutorService backgroundOcrExecutor = Executors.newSingleThreadExecutor();
+    private final Set<String> backgroundOcrInFlight = ConcurrentHashMap.newKeySet();
+    private final Set<String> backgroundOcrProcessed = ConcurrentHashMap.newKeySet();
+    private final ConcurrentLinkedQueue<BackgroundOcrResult> pendingBackgroundOcrResults =
+            new ConcurrentLinkedQueue<>();
+
+    private static final class BackgroundOcrResult {
+        final String dataUrl;
+        final String fileName;
+        final String rawText;
+        final String croppedDataUrl;
+        final String screenshotId;
+        BackgroundOcrResult(String dataUrl, String fileName, String rawText,
+                            String croppedDataUrl, String screenshotId) {
+            this.dataUrl = dataUrl;
+            this.fileName = fileName;
+            this.rawText = rawText;
+            this.croppedDataUrl = croppedDataUrl;
+            this.screenshotId = screenshotId;
+        }
+    }
 
     public static void setAppVisible(boolean visible) {
         appVisible = visible;
@@ -359,12 +387,112 @@ public class FloatingOverlayService extends Service {
         service.handler.post(() -> {
             Uri pending;
             while ((pending = service.pendingScreenshotEvents.poll()) != null) {
-                if (!MainActivity.onScreenshotChangedFromService(pending)) {
-                    service.pendingScreenshotEvents.add(pending);
-                    break;
-                }
+                service.processScreenshotUri(pending);
             }
         });
+    }
+
+    public static void flushPendingBackgroundOcrResults() {
+        FloatingOverlayService service = runningInstance;
+        if (service == null) return;
+        service.handler.post(service::flushOcrResultsToActivity);
+    }
+
+    private void flushOcrResultsToActivity() {
+        BackgroundOcrResult result;
+        while ((result = pendingBackgroundOcrResults.poll()) != null) {
+            if (!MainActivity.onBackgroundOcrCompleted(result.dataUrl, result.fileName,
+                    result.rawText, result.croppedDataUrl, result.screenshotId)) {
+                pendingBackgroundOcrResults.add(result);
+                break;
+            }
+        }
+    }
+
+    private void processScreenshotUri(Uri uri) {
+        if (uri == null) return;
+        String screenshotId = uri.getLastPathSegment();
+        if (screenshotId == null || screenshotId.trim().isEmpty()) return;
+        if (backgroundOcrProcessed.contains(screenshotId)
+                || !backgroundOcrInFlight.add(screenshotId)) return;
+
+        acquireScreenshotWakeLock();
+        try {
+            backgroundOcrExecutor.execute(() -> {
+                Bitmap source = null;
+                try {
+                    String fileName = null;
+                    String relativePath = "";
+                    try (Cursor cursor = getContentResolver().query(uri,
+                            new String[]{OpenableColumns.DISPLAY_NAME,
+                                    MediaStore.Images.Media.RELATIVE_PATH}, null, null, null)) {
+                        if (cursor != null && cursor.moveToFirst()) {
+                            int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                            int pathIndex = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH);
+                            if (nameIndex >= 0) fileName = cursor.getString(nameIndex);
+                            if (pathIndex >= 0) relativePath = cursor.getString(pathIndex);
+                        }
+                    }
+                    boolean looksLikeScreenshot =
+                            (fileName != null && (fileName.toLowerCase(Locale.ROOT).contains("screenshot")
+                                    || fileName.contains("截圖") || fileName.contains("螢幕擷取")))
+                            || (relativePath != null && (relativePath.toLowerCase(Locale.ROOT).contains("screenshot")
+                                    || relativePath.contains("截圖")));
+                    if (!looksLikeScreenshot) {
+                        backgroundOcrProcessed.add(screenshotId);
+                        return;
+                    }
+
+                    byte[] bytes;
+                    try (InputStream input = getContentResolver().openInputStream(uri);
+                         ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                        if (input == null) return;
+                        byte[] buffer = new byte[8192];
+                        int length;
+                        while ((length = input.read(buffer)) != -1) output.write(buffer, 0, length);
+                        bytes = output.toByteArray();
+                    }
+                    source = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    if (source == null) return;
+
+                    String mime = getContentResolver().getType(uri);
+                    if (mime == null || !mime.startsWith("image/")) mime = "image/png";
+                    String dataUrl = "data:" + mime + ";base64,"
+                            + Base64.encodeToString(bytes, Base64.NO_WRAP);
+                    String finalName = fileName == null ? "screenshot.png" : fileName;
+                    Bitmap ocrSource = source;
+                    backgroundOcr.recognize(ocrSource, backgroundOcrExecutor,
+                            (rawText, croppedDataUrl) -> {
+                                try {
+                                    if (!ocrSource.isRecycled()) ocrSource.recycle();
+                                    if (rawText == null || rawText.trim().isEmpty()) {
+                                        backgroundOcrProcessed.add(screenshotId);
+                                        return;
+                                    }
+                                    BackgroundOcrResult result = new BackgroundOcrResult(
+                                            dataUrl, finalName, rawText, croppedDataUrl, screenshotId);
+                                    if (!MainActivity.onBackgroundOcrCompleted(dataUrl, finalName,
+                                            rawText, croppedDataUrl, screenshotId)) {
+                                        pendingBackgroundOcrResults.add(result);
+                                    }
+                                    backgroundOcrProcessed.add(screenshotId);
+                                } finally {
+                                    backgroundOcrInFlight.remove(screenshotId);
+                                }
+                            });
+                    source = null;
+                } catch (Exception error) {
+                    Log.w("BACKGROUND_OCR", "Screenshot OCR failed", error);
+                } finally {
+                    if (source != null && !source.isRecycled()) source.recycle();
+                    if (!backgroundOcrProcessed.contains(screenshotId)) {
+                        backgroundOcrInFlight.remove(screenshotId);
+                    }
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            backgroundOcrInFlight.remove(screenshotId);
+        }
     }
 
     private void acquireScreenshotWakeLock() {
@@ -404,7 +532,9 @@ public class FloatingOverlayService extends Service {
                 super.onChange(selfChange, uri);
                 lastScreenshotEventMs = System.currentTimeMillis();
                 acquireScreenshotWakeLock();
-                if (!MainActivity.onScreenshotChangedFromService(uri)) {
+                if (uri != null) {
+                    processScreenshotUri(uri);
+                } else {
                     pendingScreenshotEvents.add(uri);
                 }
             }
@@ -963,6 +1093,7 @@ public class FloatingOverlayService extends Service {
         createNotificationChannel();
         startForegroundCompat();
         createOverlay();
+        backgroundOcr.warmup(backgroundOcrExecutor);
         registerScreenshotObserverIfPermitted();
         registerScreenWakeReceiver();
         flushPendingScreenshotEvents();
@@ -1758,6 +1889,8 @@ public class FloatingOverlayService extends Service {
         bubbleReceiveExecutor.shutdownNow();
         cardReceiveExecutor.shutdownNow();
         imageDecodeExecutor.shutdownNow();
+        backgroundOcrExecutor.shutdownNow();
+        backgroundOcr.close();
         handler.removeCallbacks(timerTicker);
         handler.removeCallbacks(screenshotHeartbeat);
         if (screenshotObserver != null) {
