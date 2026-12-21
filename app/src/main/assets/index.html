@@ -2827,7 +2827,7 @@ function repickImageForReOCR() {
 
 async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "") {
   if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
-  const effectiveStack = Boolean(asStack || hasActiveStackOrder());
+  const effectiveStack = Boolean(asStack);
   if (busyOCR) {
     if (effectiveStack && !autoMode) {
       pendingStackAfterOCR = true;
@@ -2848,7 +2848,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
 
   asStack = effectiveStack;
 
-  pendingStackAfterOCR = Boolean(asStack);
+  pendingStackAfterOCR = autoMode ? false : Boolean(asStack);
   busyOCR = true;
   
   try {
@@ -5281,11 +5281,7 @@ if ($("cashInput")) {
     const requestGeneration = autoScreenshotGeneration;
     const isCurrentRequest = () => requestGeneration === autoScreenshotGeneration
       && requestSessionId === activeOcrSessionId;
-    const asStack = Boolean(
-      opts.asStack !== undefined
-        ? opts.asStack
-        : (typeof hasActiveStackOrder === "function" && hasActiveStackOrder())
-    );
+    const asStack = Boolean(opts.asStack);
     const dedup = opts.dedup !== false;
 
     try {
