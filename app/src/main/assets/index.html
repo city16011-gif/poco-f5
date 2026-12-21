@@ -2526,19 +2526,94 @@ function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
   }
 }
 
-function applyBonusState(boxEl, order, ocrBonus) {
-  const validOcr = Number.isFinite(ocrBonus) && ocrBonus > 0 && ocrBonus <= 200 ? ocrBonus : null;
-  const boxBonus = Number.isFinite(order.bonus) && order.bonus > 0 && order.bonus <= 200 ? order.bonus : null;
+function readBoxBonus(boxEl) {
+  if (!boxEl) return null;
+  const text = String(boxEl.textContent || "").replace(/[￥＄$，,\s]/g, "");
+  const match = text.match(/\d+(?:\.\d+)?/);
+  return match ? Number(match[0]) : null;
+}
 
-  const isMatch = validOcr !== null && boxBonus !== null && validOcr === boxBonus;
+function parseBonus(rawText) {
+  return parseBaseBonus(rawText);
+}
 
-  if (isMatch) {
-    setBonusReadonly(boxEl, boxBonus);
-  } else {
-    const bonusBox = $("bonusBox");
-    if (bonusBox) bonusBox.classList.remove("hidden");
-    enterBonusEdit(boxEl, order, syncOrderAndBubble);
+function requestBonusRescan(order) {
+  return new Promise((resolve) => {
+    const bridge = window.AndroidBridge;
+    if (!fileObj || !bridge || typeof bridge.recognizeManualImage !== "function") {
+      resolve("");
+      return;
+    }
+
+    const sessionId = activeOcrSessionId;
+    const requestId = `bonus_rescan_${sessionId}_${Date.now()}`;
+    const requests = window.manualNativeOcrRequests = window.manualNativeOcrRequests || {};
+    requests[requestId] = {
+      bonusOnly: true,
+      sessionId,
+      resolve
+    };
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (sessionId !== activeOcrSessionId || !requests[requestId]) {
+        delete requests[requestId];
+        resolve("");
+        return;
+      }
+      try {
+        bridge.recognizeManualImage(String(reader.result || ""), requestId, sessionId);
+      } catch (_) {
+        delete requests[requestId];
+        resolve("");
+      }
+    };
+    reader.onerror = () => {
+      delete requests[requestId];
+      resolve("");
+    };
+    reader.readAsDataURL(fileObj);
+  });
+}
+
+async function handleBonusFlow(boxEl, order, rawText, rescanOnce, onSync) {
+  const normalize = (v) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 && n <= 200 ? n : null;
+  };
+
+  const boxBonus = normalize(readBoxBonus(boxEl));
+  let ocrBonus = normalize(parseBonus(rawText));
+
+  // 1. 有明確對齊且合法（1–200）：直接寫入、唯讀、不重掃
+  if (ocrBonus !== null && boxBonus !== null && ocrBonus === boxBonus) {
+    order.bonus = ocrBonus;
+    setBonusReadonly(boxEl, ocrBonus);
+    return;
   }
+
+  // 2. 漏抓或對不齊：只允許自動重掃 1 次
+  if (!order._bonusRescanned && typeof rescanOnce === "function") {
+    order._bonusRescanned = true;
+    const retryText = await rescanOnce(order);
+    ocrBonus = normalize(parseBonus(retryText));
+    const latestBoxBonus = normalize(readBoxBonus(boxEl));
+
+    if (ocrBonus !== null && latestBoxBonus !== null && ocrBonus === latestBoxBonus) {
+      order.bonus = ocrBonus;
+      setBonusReadonly(boxEl, ocrBonus);
+      if (typeof onSync === "function") onSync(order);
+      return;
+    }
+  }
+
+  // 3. 重掃後仍對不齊或超出範圍：開原框手改，改完同步並壓回唯讀
+  const bonusBox = $("bonusBox");
+  if (bonusBox) bonusBox.classList.remove("hidden");
+  enterBonusEdit(boxEl, order, (updatedOrder) => {
+    if (typeof onSync === "function") onSync(updatedOrder);
+    setBonusReadonly(boxEl, updatedOrder.bonus ?? "");
+  });
 }
 
 function syncOrderAndBubble(order) {
@@ -2931,6 +3006,10 @@ window.handleManualNativeOcr = function (requestId, sessionId, rawText, nativeCr
     return;
   }
   delete requests[requestId];
+  if (pending.bonusOnly) {
+    if (typeof pending.resolve === "function") pending.resolve(rawText || "");
+    return;
+  }
   runOCR(Boolean(pending.asStack), rawText || "", false, Number(sessionId), nativeCropDataUrl || null, quickImageKey(nativeCropDataUrl || lastCapturedPreviewDataUrl));
 };
 
@@ -3188,7 +3267,13 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     }
 
     if (currentBonusEditOrder) {
-      applyBonusState($("bonusValueBox"), currentBonusEditOrder, bonusAmt);
+      await handleBonusFlow(
+        $("bonusValueBox"),
+        currentBonusEditOrder,
+        raw,
+        () => requestBonusRescan(currentBonusEditOrder),
+        syncOrderAndBubble
+      );
     }
 
     if (detectedStackCue) {
