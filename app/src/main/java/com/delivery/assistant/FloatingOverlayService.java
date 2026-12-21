@@ -191,6 +191,15 @@ public class FloatingOverlayService extends Service {
         }
     };
 
+    private final Runnable overlaySyncHeartbeat = new Runnable() {
+        @Override public void run() {
+            if (!appVisible) {
+                try { MainActivity.requestBackgroundOverlaySync(); } catch (Exception ignored) {}
+            }
+            handler.postDelayed(this, 1_500L);
+        }
+    };
+
     private static class TimerLabel {
         final TextView view;
         final long start;
@@ -684,6 +693,7 @@ public class FloatingOverlayService extends Service {
         restoreLatestSnapshot();
         handler.postDelayed(timerTicker, 1000);
         handler.postDelayed(screenshotHeartbeat, 45_000L);
+        handler.postDelayed(overlaySyncHeartbeat, 1_500L);
     }
 
     @Override
