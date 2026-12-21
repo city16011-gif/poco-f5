@@ -2911,7 +2911,9 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     // 公里辨識不到仍照常開單，欄位亮橘燈並可在之後手動補填。
     const stackPlusKm = parseStackPlusKM(raw);
     const km = stackPlusKm ?? parseKM(raw);
-    const detectedPlusAmount = /(?:^|[^\d])\+\s*\d{2,3}(?![\d.])/i.test(cleanOCR(raw).normalize("NFKC"));
+    const normalizedRaw = cleanOCR(raw).normalize("NFKC");
+    if (/\+\s*\$\s*\d{2,3}(?![\d.])/i.test(normalizedRaw)) return;
+    const detectedPlusAmount = /(?:^|[^\d])\+\s*\d{2,3}(?![\d.])/i.test(normalizedRaw);
     const detectedCashPay = hasCashPaymentKeyword(raw);
     const detectedStackCue = stackPlusKm !== null || detectedPlusAmount;
     const amt = parseDollarAmount(raw);
