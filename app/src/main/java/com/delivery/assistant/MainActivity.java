@@ -366,6 +366,7 @@ public class MainActivity extends AppCompatActivity {
                 startFloatingOverlay("{}");
                 FloatingOverlayService.ensureScreenshotObserverRegistered();
                 FloatingOverlayService.flushPendingScreenshotEvents();
+                FloatingOverlayService.flushPendingBackgroundOcrResults();
                 view.evaluateJavascript("if (window.syncNativeOverlay) window.syncNativeOverlay();", null);
                 flushPendingOverlaySync();
                 flushPendingOverlayActions();
@@ -415,17 +416,17 @@ public class MainActivity extends AppCompatActivity {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    public static boolean onScreenshotChangedFromService(Uri uri) {
+    // 原生背景服務已完成 OCR；此處只把結果交給既有訂單流程，不再由 Activity 負責讀圖或辨識。
+    public static boolean onBackgroundOcrCompleted(String dataUrl, String fileName,
+                                                    String rawText, String croppedDataUrl,
+                                                    String screenshotId) {
         MainActivity host = overlayHost;
-        if (host == null || !host.webPageReady) return false;
+        if (host == null || !host.webPageReady || host.webView == null) return false;
         host.lastScreenshotObserverCallbackMs = System.currentTimeMillis();
         long generation = host.activeOcrSessionId.get();
-        try {
-            host.ioExecutor.execute(() -> host.checkLatestScreenshotAndPush(uri, generation));
-            return true;
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {
-            return false;
-        }
+        host.deliverScreenshotToWebView(dataUrl, fileName, rawText, generation,
+                croppedDataUrl, screenshotId);
+        return true;
     }
 
     public static void onScreenWokenUpFromService() {
