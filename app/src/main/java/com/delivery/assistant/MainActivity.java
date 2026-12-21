@@ -2,14 +2,11 @@ package com.delivery.assistant;
 
 import android.Manifest;
 import android.content.ContentResolver;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.PackageManager;
-import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -68,23 +65,11 @@ public class MainActivity extends AppCompatActivity {
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
-    private ContentObserver screenshotObserver;
-    private volatile boolean screenshotObserverRegistered = false;
     private volatile long lastScreenshotObserverCallbackMs = 0L;
     private static volatile long lastRescanAttemptMs = 0L;
     private static final long RESCAN_INTERVAL_MS = 110_000L;
     private final Set<String> seenScreenshotIds = new HashSet<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    // 亮屏時恢復 WebView，並補掃背景期間漏掉的截圖。
-    private final BroadcastReceiver screenWakeReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            String action = intent != null ? intent.getAction() : null;
-            if (Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
-                onScreenWokenUp();
-            }
-        }
-    };
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final NativeOcr nativeOcr = new NativeOcr();
     // 背景補公里使用獨立 OCR 與佇列，不占用自動截圖／開單佇列。
@@ -245,14 +230,11 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         long now = System.currentTimeMillis();
-        long lastCallback = host.lastScreenshotObserverCallbackMs;
+        long lastCallback = FloatingOverlayService.getLastScreenshotEventMs();
         if (lastCallback > 0L && now - lastCallback < RESCAN_INTERVAL_MS) return;
         if (now - lastRescanAttemptMs < RESCAN_INTERVAL_MS) return;
         lastRescanAttemptMs = now;
         if (!host.hasImageReadPermission()) return;
-        if (host.screenshotObserver == null || !host.screenshotObserverRegistered) {
-            host.registerScreenshotObserverIfPermitted();
-        }
         final long generation = host.activeOcrSessionId.get();
         try {
             host.ioExecutor.execute(() -> host.checkLatestScreenshotAndPush(null, generation));
@@ -320,7 +302,9 @@ public class MainActivity extends AppCompatActivity {
 
     private final ActivityResultLauncher<String[]> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
-                registerScreenshotObserverIfPermitted();
+                seedExistingScreenshotIds();
+                startFloatingOverlay("{}");
+                FloatingOverlayService.ensureScreenshotObserverRegistered();
                 mainHandler.postDelayed(this::checkOverlayPermissionOnStartup, 400);
             });
 
@@ -356,15 +340,6 @@ public class MainActivity extends AppCompatActivity {
         requestRequiredPermissions();
         webView.loadUrl("file:///android_asset/index.html");
 
-        IntentFilter screenWakeFilter = new IntentFilter();
-        screenWakeFilter.addAction(Intent.ACTION_SCREEN_ON);
-        screenWakeFilter.addAction(Intent.ACTION_USER_PRESENT);
-        ContextCompat.registerReceiver(
-                this,
-                screenWakeReceiver,
-                screenWakeFilter,
-                ContextCompat.RECEIVER_EXPORTED
-        );
     }
 
     private void configureWebView() {
@@ -387,7 +362,9 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 webPageReady = true;
-                registerScreenshotObserverIfPermitted();
+                seedExistingScreenshotIds();
+                startFloatingOverlay("{}");
+                FloatingOverlayService.ensureScreenshotObserverRegistered();
                 view.evaluateJavascript("if (window.syncNativeOverlay) window.syncNativeOverlay();", null);
                 flushPendingOverlaySync();
                 flushPendingOverlayActions();
@@ -437,26 +414,20 @@ public class MainActivity extends AppCompatActivity {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void registerScreenshotObserverIfPermitted() {
-        if (screenshotObserver != null || !hasImageReadPermission()) return;
-        seedExistingScreenshotIds();
+    public static void onScreenshotChangedFromService(Uri uri) {
+        MainActivity host = overlayHost;
+        if (host == null) return;
+        host.lastScreenshotObserverCallbackMs = System.currentTimeMillis();
+        long generation = host.activeOcrSessionId.get();
+        try {
+            host.ioExecutor.execute(() -> host.checkLatestScreenshotAndPush(uri, generation));
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
+    }
 
-        screenshotObserver = new ContentObserver(mainHandler) {
-            @Override
-            public void onChange(boolean selfChange, Uri uri) {
-                super.onChange(selfChange, uri);
-                lastScreenshotObserverCallbackMs = System.currentTimeMillis();
-                long generation = activeOcrSessionId.get();
-                ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri, generation));
-            }
-        };
-        getContentResolver().registerContentObserver(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                true,
-                screenshotObserver
-        );
-        screenshotObserverRegistered = true;
-        lastScreenshotObserverCallbackMs = System.currentTimeMillis();
+    public static void onScreenWokenUpFromService() {
+        MainActivity host = overlayHost;
+        if (host != null) host.onScreenWokenUp();
     }
 
     private void onScreenWokenUp() {
@@ -465,30 +436,9 @@ public class MainActivity extends AppCompatActivity {
                 webView.onResume();
                 webView.resumeTimers();
             }
-            ensureScreenshotObserverAlive();
             scanRecentScreenshotsSince(System.currentTimeMillis() - 150_000L);
             flushPendingAutoScreenshot();
         });
-    }
-
-    private void ensureScreenshotObserverAlive() {
-        if (!hasImageReadPermission()) return;
-        if (screenshotObserver == null) {
-            registerScreenshotObserverIfPermitted();
-            return;
-        }
-        if (!screenshotObserverRegistered) {
-            try {
-                getContentResolver().registerContentObserver(
-                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        true,
-                        screenshotObserver
-                );
-                screenshotObserverRegistered = true;
-                lastScreenshotObserverCallbackMs = System.currentTimeMillis();
-            } catch (Exception ignored) {
-            }
-        }
     }
 
     private void scanRecentScreenshotsSince(long sinceMs) {
@@ -906,18 +856,6 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        try {
-            unregisterReceiver(screenWakeReceiver);
-        } catch (Exception ignored) {
-        }
-        if (screenshotObserver != null) {
-            try {
-                getContentResolver().unregisterContentObserver(screenshotObserver);
-            } catch (Exception ignored) {
-            }
-            screenshotObserver = null;
-        }
-        screenshotObserverRegistered = false;
         ioExecutor.shutdownNow();
         kmBackfillExecutor.shutdownNow();
         nativeOcr.close();
