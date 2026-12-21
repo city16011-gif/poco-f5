@@ -1152,6 +1152,11 @@ public class FloatingOverlayService extends Service {
         parent.addView(thumbnail, thumbLp);
         thumbnail.setVisibility(View.GONE);
         cropThumbnailViews.put(viewKey, thumbnail);
+        if (dataUrl != null && !dataUrl.isEmpty()) {
+            int separator = viewKey.indexOf(':');
+            String orderId = separator >= 0 ? viewKey.substring(separator + 1) : viewKey;
+            lockedImageKeys.add(imageBufferKey(latestSnapshotVersion, latestSnapshotSessionId, orderId));
+        }
         thumbnail.setOnClickListener(v -> {
             Object tag = thumbnail.getTag();
             if (!(tag instanceof Bitmap)) return;
