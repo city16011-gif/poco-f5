@@ -54,7 +54,10 @@ public class MainActivity extends AppCompatActivity {
     private static Runnable overlaySyncTimeoutRunnable;
     private static final long OVERLAY_SYNC_TIMEOUT_MS = 900L;
     private static String pendingOverlayPayload;
+    // latestQueuedPayload 專門保存最新完整訂單快照；同步指令另行排隊。
     private static String latestQueuedPayload;
+    private static String latestQueuedSyncCommand;
+    private static volatile Context overlayApplicationContext;
     private static long lastOverlayWakeAttemptMs = 0L;
     private static final Object overlayActionLock = new Object();
     private static final ArrayDeque<OverlayAction> pendingOverlayActions = new ArrayDeque<>();
@@ -189,7 +192,7 @@ public class MainActivity extends AppCompatActivity {
                     wakeHost = true;
                 }
             } else if (overlaySyncInProgress) {
-                latestQueuedPayload = payload;
+                latestQueuedSyncCommand = payload;
                 return;
             } else {
                 pendingOverlayPayload = null;
@@ -213,7 +216,7 @@ public class MainActivity extends AppCompatActivity {
         final Runnable timeoutRunnable;
         synchronized (MainActivity.class) {
             if (overlaySyncInProgress) {
-                latestQueuedPayload = payload;
+                latestQueuedSyncCommand = payload;
                 return;
             }
             if (host != overlayHost || !host.webPageReady || host.webView == null) {
@@ -251,6 +254,7 @@ public class MainActivity extends AppCompatActivity {
     private static void finishOverlaySync(long syncGeneration) {
         Runnable timeoutRunnable;
         String nextPayload = null;
+        String nextSnapshot = null;
         MainActivity host;
         synchronized (MainActivity.class) {
             if (!overlaySyncInProgress || syncGeneration != overlaySyncGeneration) return;
@@ -258,22 +262,55 @@ public class MainActivity extends AppCompatActivity {
             timeoutRunnable = overlaySyncTimeoutRunnable;
             overlaySyncTimeoutRunnable = null;
             host = overlayHost;
-            if (latestQueuedPayload != null) {
+            if (latestQueuedSyncCommand != null) {
                 if (host != null && host.webPageReady && host.webView != null) {
-                    nextPayload = latestQueuedPayload;
+                    nextPayload = latestQueuedSyncCommand;
                 } else {
-                    pendingOverlayPayload = latestQueuedPayload;
+                    pendingOverlayPayload = latestQueuedSyncCommand;
                 }
-                latestQueuedPayload = null;
+                latestQueuedSyncCommand = null;
             } else if (pendingOverlayPayload != null && host != null && host.webPageReady && host.webView != null) {
                 nextPayload = pendingOverlayPayload;
                 pendingOverlayPayload = null;
+            }
+            if (latestQueuedPayload != null) {
+                nextSnapshot = latestQueuedPayload;
+                latestQueuedPayload = null;
             }
         }
         if (host != null && timeoutRunnable != null) {
             host.mainHandler.removeCallbacks(timeoutRunnable);
         }
         if (nextPayload != null && host != null) startOverlaySync(host, nextPayload);
+        if (nextSnapshot != null) deliverBackgroundOverlaySnapshot(overlayApplicationContext, nextSnapshot);
+    }
+
+    private static void pushBackgroundOverlaySnapshot(Context context, String payload) {
+        if (payload == null || payload.isEmpty()) return;
+        Context appContext = context != null ? context.getApplicationContext() : overlayApplicationContext;
+        boolean queued;
+        synchronized (MainActivity.class) {
+            if (appContext != null) overlayApplicationContext = appContext;
+            queued = overlaySyncInProgress;
+            if (queued) latestQueuedPayload = payload;
+        }
+        if (!queued) deliverBackgroundOverlaySnapshot(appContext, payload);
+    }
+
+    private static void deliverBackgroundOverlaySnapshot(Context context, String payload) {
+        if (payload == null || payload.isEmpty()) return;
+        if (FloatingOverlayService.updateImmediately(payload)) return;
+        Context appContext = context != null ? context.getApplicationContext() : overlayApplicationContext;
+        if (appContext == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(appContext)) return;
+        Intent service = new Intent(appContext, FloatingOverlayService.class);
+        service.putExtra(FloatingOverlayService.EXTRA_PAYLOAD, payload);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) appContext.startForegroundService(service);
+            else appContext.startService(service);
+        } catch (Exception ignored) {
+            // 待送快照仍保留在 FloatingOverlayService 的覆蓋式槽位，下一次服務啟動接手。
+        }
     }
 
     private static void flushPendingOverlaySync() {
@@ -282,9 +319,9 @@ public class MainActivity extends AppCompatActivity {
         String payload = null;
         synchronized (MainActivity.class) {
             if (overlaySyncInProgress) return;
-            if (latestQueuedPayload != null) {
-                payload = latestQueuedPayload;
-                latestQueuedPayload = null;
+            if (latestQueuedSyncCommand != null) {
+                payload = latestQueuedSyncCommand;
+                latestQueuedSyncCommand = null;
             } else if (pendingOverlayPayload != null) {
                 payload = pendingOverlayPayload;
                 pendingOverlayPayload = null;
@@ -399,6 +436,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         overlayHost = this;
+        overlayApplicationContext = getApplicationContext();
         activityCreatedAtSec = System.currentTimeMillis() / 1000L;
         // 同一輪連續截圖共用 OCR session；只有取消／送達流程才使 session 失效。
         activeOcrSessionId.compareAndSet(0L, 1L);
@@ -801,8 +839,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void updateOverlay(String payload) {
-            if (FloatingOverlayService.updateImmediately(payload)) return;
-            mainHandler.post(() -> startFloatingOverlay(payload));
+            pushBackgroundOverlaySnapshot(MainActivity.this, payload);
         }
 
         @JavascriptInterface
