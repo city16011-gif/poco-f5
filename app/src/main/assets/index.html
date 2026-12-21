@@ -4325,21 +4325,21 @@ function buildPeriodHtml(s, rangeLabel, showBonus = true, bonusPeriodKey = "") {
     ? `<div class="stats-period-box" data-tip-summary="${bonusPeriodKey}">
         <small>小費合計</small>
         <div class="tip-summary-row">
-          <strong data-tip-summary-edit="${bonusPeriodKey}">${tipTotal.toFixed(2)}</strong>
+          <strong data-tip-summary-edit="${bonusPeriodKey}">$${tipTotal.toFixed(2)}</strong>
           ${tipState.manual ? '<span class="bonus-summary-confirmed">已手動</span>' : '<span class="muted">點擊修改</span>'}
         </div>
       </div>`
-    : `<div class="stats-period-box"><small>小費合計</small><strong>${tipTotal.toFixed(2)}</strong></div>`;
+    : `<div class="stats-period-box"><small>小費合計</small><strong>$${tipTotal.toFixed(2)}</strong></div>`;
   return `
     <div class="stats-period-range">區間：${rangeLabel}</div>
     <div class="stats-period-grid">
       <div class="stats-period-box"><small>完成單量</small><strong>${s.count} 筆</strong></div>
-      <div class="stats-period-box"><small>完成金額（收入）</small><strong>${s.income.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>收取現金</small><strong>${s.cash.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>收入 - 現金</small><strong class="${netCls}" data-tip-net="${bonusPeriodKey}">${(actualIncome - Number(s.cash || 0)).toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>完成金額（收入）</small><strong>$${s.income.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>收取現金</small><strong>$${s.cash.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>收入 - 現金</small><strong class="${netCls}" data-tip-net="${bonusPeriodKey}">$${(actualIncome - Number(s.cash || 0)).toFixed(2)}</strong></div>
       ${tipBoxHtml}
-      <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+${s.lawDiff.toFixed(2)}</strong></div>
-      <div class="stats-period-box"><small>總收入（收入＋專法差額＋小費）</small><strong data-tip-income="${bonusPeriodKey}">${actualIncome.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>專法差額合計</small><strong class="${lawCls}">+$${s.lawDiff.toFixed(2)}</strong></div>
+      <div class="stats-period-box"><small>總收入（收入＋專法差額＋小費）</small><strong data-tip-income="${bonusPeriodKey}">$${actualIncome.toFixed(2)}</strong></div>
       ${bonusBoxHtml}
       <div class="stats-period-box"><small>總工作時間（重疊不重複）</small><strong>${formatWorkDuration(s.workSec)}</strong></div>
     </div>
