@@ -42,6 +42,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -607,19 +608,28 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String uriToDataUrl(ContentResolver resolver, Uri uri) {
-        try (InputStream in = resolver.openInputStream(uri);
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            if (in == null) return null;
-            byte[] buf = new byte[8192];
-            int len;
-            while ((len = in.read(buf)) != -1) {
-                out.write(buf, 0, len);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try (InputStream in = resolver.openInputStream(uri);
+                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                if (in == null) throw new java.io.IOException("Screenshot file is not ready");
+                byte[] buf = new byte[8192];
+                int len;
+                while ((len = in.read(buf)) != -1) {
+                    out.write(buf, 0, len);
+                }
+                String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                return "data:image/png;base64," + b64;
+            } catch (Exception e) {
+                if (attempt == 2) return null;
+                try {
+                    Thread.sleep(150L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
             }
-            String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
-            return "data:image/png;base64," + b64;
-        } catch (Exception e) {
-            return null;
         }
+        return null;
     }
 
     private void pushScreenshotToWebView(String dataUrl, String fileName, long generation, String screenshotId) {
@@ -634,22 +644,35 @@ public class MainActivity extends AppCompatActivity {
         }
         if (bitmap == null) return;
         final Bitmap source = bitmap;
-        // ioExecutor 逐張等待 OCR 完成，確保連續截圖依拍攝順序送入 WebView。
+        // ioExecutor 逐張等待 OCR 完成；逾時或例外時立即釋放等待，避免後續截圖排隊卡住。
         CountDownLatch completed = new CountDownLatch(1);
-        nativeOcr.recognize(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
-            try {
+        AtomicBoolean finished = new AtomicBoolean(false);
+        try {
+            nativeOcr.recognize(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
+                if (!finished.compareAndSet(false, true)) {
+                    if (!source.isRecycled()) source.recycle();
+                    completed.countDown();
+                    return;
+                }
+                try {
+                    if (!source.isRecycled()) source.recycle();
+                    if (generation != activeOcrSessionId.get()) return;
+                    // 即使原生 OCR 沒讀到文字，也必須先把原始截圖送到 WebView，讓辨識框顯示圖片並可手動補填。
+                    deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl, screenshotId);
+                } finally {
+                    completed.countDown();
+                }
+            });
+            if (!completed.await(5, TimeUnit.SECONDS) && finished.compareAndSet(false, true)) {
                 if (!source.isRecycled()) source.recycle();
-                if (generation != activeOcrSessionId.get()) return;
-                // 即使原生 OCR 沒讀到文字，也必須先把原始截圖送到 WebView，讓辨識框顯示圖片並可手動補填。
-                deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl, screenshotId);
-            } finally {
                 completed.countDown();
             }
-        });
-        try {
-            completed.await(60, TimeUnit.SECONDS);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            if (finished.compareAndSet(false, true) && !source.isRecycled()) source.recycle();
+            completed.countDown();
+        } finally {
+            if (finished.compareAndSet(false, true) && !source.isRecycled()) source.recycle();
+            completed.countDown();
         }
     }
 
