@@ -19,6 +19,10 @@ public final class NativeOcr {
         void onComplete(String rawText, String croppedDataUrl);
     }
 
+    public interface KmCallback {
+        void onComplete(double km);
+    }
+
     private static final float CROP_BOTTOM_RATIO = 0.52f;
     private static final float CARD_TOP_SHIFT_RATIO = 0.32f;
     private static final int MAX_SIDE = 960;
@@ -114,6 +118,63 @@ public final class NativeOcr {
                 })
                 .addOnFailureListener(callbackExecutor, error ->
                         runSecondRecognizer(image, callbackExecutor, callback, cropped, target, ""));
+    }
+
+    // 背景補公里只辨識原始截圖指定 ROI，不執行完整訂單 OCR，也不改動原圖。
+    public void recognizeKmOnly(Bitmap source, Executor callbackExecutor, KmCallback callback) {
+        if (source == null || source.isRecycled()) {
+            callback.onComplete(0);
+            return;
+        }
+
+        final Bitmap roi;
+        try {
+            int width = source.getWidth();
+            int height = source.getHeight();
+            int left = Math.max(0, Math.round(width * 0.15f));
+            int top = Math.max(0, Math.round(height * 0.68f));
+            int roiWidth = Math.max(1, Math.min(width - left, Math.round(width * 0.80f)));
+            int roiHeight = Math.max(1, Math.min(height - top, Math.round(height * 0.10f)));
+            roi = Bitmap.createBitmap(source, left, top, roiWidth, roiHeight);
+        } catch (Exception error) {
+            callback.onComplete(0);
+            return;
+        }
+
+        InputImage image = InputImage.fromBitmap(roi, 0);
+        firstRecognizer.process(image)
+                .addOnSuccessListener(callbackExecutor, firstResult -> {
+                    String firstText = firstResult == null ? "" : firstResult.getText();
+                    recognizeKmWithSecond(image, roi, callbackExecutor, callback, firstText);
+                })
+                .addOnFailureListener(callbackExecutor, error ->
+                        recognizeKmWithSecond(image, roi, callbackExecutor, callback, ""));
+    }
+
+    private void recognizeKmWithSecond(
+            InputImage image, Bitmap roi, Executor callbackExecutor,
+            KmCallback callback, String firstText
+    ) {
+        getSecondRecognizer().process(image)
+                .addOnCompleteListener(callbackExecutor, secondTask -> {
+                    String secondText = secondTask.isSuccessful() && secondTask.getResult() != null
+                            ? secondTask.getResult().getText() : "";
+                    String combined = (firstText + "\n" + secondText).trim();
+                    java.util.regex.Matcher matcher = KM_PATTERN.matcher(combined);
+                    double km = 0;
+                    while (matcher.find()) {
+                        try {
+                            double candidate = Double.parseDouble(matcher.group(1));
+                            if (candidate > 0 && candidate <= 100) {
+                                km = candidate;
+                                break;
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    if (!roi.isRecycled()) roi.recycle();
+                    callback.onComplete(km);
+                });
     }
 
     private boolean isOrderCardRegion(Bitmap bmp) {
