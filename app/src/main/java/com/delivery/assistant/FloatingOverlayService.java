@@ -45,6 +45,7 @@ import java.util.Map;
 
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
+    private static volatile String pendingImagePayload;
     private static volatile boolean appVisible = true;
 
     public static void setAppVisible(boolean visible) {
@@ -228,7 +229,10 @@ public class FloatingOverlayService extends Service {
 
     public static void updateImagesIfRunning(String payload) {
         FloatingOverlayService service = runningInstance;
-        if (service == null) return;
+        if (service == null) {
+            pendingImagePayload = payload;
+            return;
+        }
         service.handler.post(() -> service.applyImagePayload(payload));
     }
 
@@ -571,6 +575,11 @@ public class FloatingOverlayService extends Service {
         startForegroundCompat();
         createOverlay();
         restoreLatestSnapshot();
+        String waitingImages = pendingImagePayload;
+        pendingImagePayload = null;
+        if (waitingImages != null) {
+            handler.post(() -> applyImagePayload(waitingImages));
+        }
         handler.postDelayed(timerTicker, 1000);
         handler.postDelayed(screenshotHeartbeat, 45_000L);
     }
