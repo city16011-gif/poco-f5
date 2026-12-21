@@ -2460,7 +2460,7 @@ function setBonusReadonly(boxEl, bonusValue) {
   if (!boxEl) return;
   boxEl.dataset.editing = "0";
   boxEl.replaceChildren();
-  const value = document.createTextNode(bonusValue == null ? "" : String(bonusValue));
+  const value = document.createTextNode(bonusValue == null ? "" : "$" + String(bonusValue));
   boxEl.appendChild(value);
 }
 
