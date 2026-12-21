@@ -50,14 +50,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static volatile MainActivity overlayHost;
     private static volatile long lastExpandedOverlaySyncRequestMs = 0L;
-    private static boolean overlaySyncInProgress = false;
-    private static long overlaySyncGeneration = 0L;
-    private static Runnable overlaySyncTimeoutRunnable;
-    private static final long OVERLAY_SYNC_TIMEOUT_MS = 900L;
     private static String pendingOverlayPayload;
-    // latestQueuedPayload 專門保存最新完整訂單快照；同步指令另行排隊。
-    private static String latestQueuedPayload;
-    private static String latestQueuedSyncCommand;
     private static volatile Context overlayApplicationContext;
     private static long lastOverlayWakeAttemptMs = 0L;
     private static final Object overlayActionLock = new Object();
@@ -183,107 +176,27 @@ public class MainActivity extends AppCompatActivity {
                 ? "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay(false, true);"
                 : "if (typeof window.syncNativeOverlay === 'function') window.syncNativeOverlay();";
         MainActivity host = overlayHost;
-        boolean wakeHost = false;
-        synchronized (MainActivity.class) {
-            if (host == null || !host.webPageReady || host.webView == null) {
-                pendingOverlayPayload = payload;
-                long now = System.currentTimeMillis();
-                if (context != null && now - lastOverlayWakeAttemptMs >= 5_000L) {
-                    lastOverlayWakeAttemptMs = now;
-                    wakeHost = true;
+        if (host == null || !host.webPageReady || host.webView == null) {
+            pendingOverlayPayload = payload;
+            long now = System.currentTimeMillis();
+            if (context != null && now - lastOverlayWakeAttemptMs >= 5_000L) {
+                lastOverlayWakeAttemptMs = now;
+                try {
+                    Intent intent = new Intent(context, MainActivity.class);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    context.startActivity(intent);
+                } catch (Exception ignored) {
                 }
-            } else if (overlaySyncInProgress) {
-                latestQueuedSyncCommand = payload;
-                return;
+            }
+            return;
+        }
+        host.mainHandler.post(() -> {
+            if (host.webView != null && host.webPageReady) {
+                host.webView.evaluateJavascript(payload, null);
             } else {
-                pendingOverlayPayload = null;
-            }
-        }
-
-        if (wakeHost) {
-            try {
-                Intent intent = new Intent(context, MainActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                context.startActivity(intent);
-            } catch (Exception ignored) {
-            }
-        }
-        if (host == null || !host.webPageReady || host.webView == null) return;
-        startOverlaySync(host, payload);
-    }
-
-    private static void startOverlaySync(MainActivity host, String payload) {
-        final long syncGeneration;
-        final Runnable timeoutRunnable;
-        synchronized (MainActivity.class) {
-            if (overlaySyncInProgress) {
-                latestQueuedSyncCommand = payload;
-                return;
-            }
-            if (host != overlayHost || !host.webPageReady || host.webView == null) {
                 pendingOverlayPayload = payload;
-                return;
-            }
-            overlaySyncInProgress = true;
-            syncGeneration = ++overlaySyncGeneration;
-            timeoutRunnable = () -> finishOverlaySync(syncGeneration);
-            overlaySyncTimeoutRunnable = timeoutRunnable;
-        }
-        host.mainHandler.postDelayed(timeoutRunnable, OVERLAY_SYNC_TIMEOUT_MS);
-        boolean posted = host.mainHandler.post(() -> {
-            try {
-                if (host.webView == null || !host.webPageReady) {
-                    synchronized (MainActivity.class) {
-                        pendingOverlayPayload = payload;
-                    }
-                    finishOverlaySync(syncGeneration);
-                    return;
-                }
-                host.webView.evaluateJavascript(payload, value -> {
-                    try {
-                    } finally {
-                        finishOverlaySync(syncGeneration);
-                    }
-                });
-            } catch (Exception ignored) {
-                finishOverlaySync(syncGeneration);
             }
         });
-        if (!posted) finishOverlaySync(syncGeneration);
-    }
-
-    private static void finishOverlaySync(long syncGeneration) {
-        Runnable timeoutRunnable;
-        String nextPayload = null;
-        String nextSnapshot = null;
-        MainActivity host;
-        synchronized (MainActivity.class) {
-            if (!overlaySyncInProgress || syncGeneration != overlaySyncGeneration) return;
-            overlaySyncInProgress = false;
-            timeoutRunnable = overlaySyncTimeoutRunnable;
-            overlaySyncTimeoutRunnable = null;
-            host = overlayHost;
-            if (latestQueuedSyncCommand != null) {
-                if (host != null && host.webPageReady && host.webView != null) {
-                    nextPayload = latestQueuedSyncCommand;
-                } else {
-                    pendingOverlayPayload = latestQueuedSyncCommand;
-                }
-                latestQueuedSyncCommand = null;
-            } else if (pendingOverlayPayload != null && host != null && host.webPageReady && host.webView != null) {
-                nextPayload = pendingOverlayPayload;
-                pendingOverlayPayload = null;
-            }
-            if (latestQueuedPayload != null) {
-                nextSnapshot = latestQueuedPayload;
-                latestQueuedPayload = null;
-            }
-        }
-        if (host != null && timeoutRunnable != null) {
-            host.mainHandler.removeCallbacks(timeoutRunnable);
-        }
-        if (nextPayload != null && host != null) startOverlaySync(host, nextPayload);
-        if (nextSnapshot != null) deliverBackgroundOverlaySnapshot(overlayApplicationContext, nextSnapshot);
     }
 
     private static void pushBackgroundOverlaySnapshot(Context context, String payload) {
@@ -323,18 +236,17 @@ public class MainActivity extends AppCompatActivity {
     private static void flushPendingOverlaySync() {
         MainActivity host = overlayHost;
         if (host == null || !host.webPageReady || host.webView == null) return;
-        String payload = null;
-        synchronized (MainActivity.class) {
-            if (overlaySyncInProgress) return;
-            if (latestQueuedSyncCommand != null) {
-                payload = latestQueuedSyncCommand;
-                latestQueuedSyncCommand = null;
-            } else if (pendingOverlayPayload != null) {
-                payload = pendingOverlayPayload;
-                pendingOverlayPayload = null;
-            }
+        String payload = pendingOverlayPayload;
+        pendingOverlayPayload = null;
+        if (payload != null) {
+            host.mainHandler.post(() -> {
+                if (host.webView != null && host.webPageReady) {
+                    host.webView.evaluateJavascript(payload, null);
+                } else {
+                    pendingOverlayPayload = payload;
+                }
+            });
         }
-        if (payload != null) startOverlaySync(host, payload);
     }
 
     public static void requestScreenshotRescanIfStale() {
