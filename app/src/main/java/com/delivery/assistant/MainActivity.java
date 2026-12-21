@@ -673,11 +673,6 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
-        public void updateOverlayImages(String payload) {
-            mainHandler.post(() -> FloatingOverlayService.updateImagesIfRunning(payload));
-        }
-
-        @JavascriptInterface
         public void updateOverlayDynamic(String payload) {
             FloatingOverlayService.updateDynamicIfRunning(payload);
         }
