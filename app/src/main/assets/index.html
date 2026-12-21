@@ -2959,51 +2959,33 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     setBonusFieldState(bonusAmt, hasBonusKw);
 
 
-    const useStack = detectedStackCue;
+    const groupedMain = applyOcrGrouping(state, {
+      amount: amt,
+      km,
+      minutes: mins,
+      cash: cashVal,
+      shopAddr: shopAddrVal,
+      custAddr: custAddrVal,
+      bonus: bonusAmt,
+      hasCashKeyword: detectedCashPay,
+      hasBonusKeyword: hasBonusKw,
+      rawText: raw
+    }, detectedStackCue);
 
-    if (amt !== null) {
-      if (autoMode) {
-        const groupedMain = applyOcrGrouping(state, {
-          amount: amt,
-          km,
-          minutes: mins,
-          cash: cashVal,
-          shopAddr: shopAddrVal,
-          custAddr: custAddrVal,
-          bonus: bonusAmt,
-          hasCashKeyword: detectedCashPay,
-          hasBonusKeyword: hasBonusKw,
-          rawText: raw
-        }, detectedStackCue);
-        if (groupedMain && groupedMain.type === "stack") {
-          lastAutoCreatedOrderId = null;
-          lastAutoCreatedStackItemId = groupedMain.items[groupedMain.items.length - 1]?.id || null;
-          lastAutoOcrGroupId = groupedMain.id;
-        } else {
-          lastAutoCreatedOrderId = groupedMain ? groupedMain.id : null;
-          lastAutoCreatedStackItemId = null;
-          lastAutoOcrGroupId = groupedMain ? groupedMain.id : null;
-        }
-      } else if (useStack) {
-        // 手動夾單流程維持原本處理方式。
-        if (lastAutoCreatedOrderId) {
-          const dupIdx = state.active.findIndex(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
-          if (dupIdx >= 0) {
-            state.active.splice(dupIdx, 1);
-            clearCurrentMainOrder(lastAutoCreatedOrderId);
-            selectedIds.delete(lastAutoCreatedOrderId);
-          }
-          lastAutoCreatedOrderId = null;
-        }
-        lastAutoCreatedStackItemId = appendStackItem(amt, km, mins, cashVal, shopAddrVal, custAddrVal, detectedPlus, bonusAmt, detectedCashPay, hasBonusKw, raw);
-      } else {
-        lastAutoCreatedOrderId = createSingle(amt, km, mins, cashVal, shopAddrVal, custAddrVal, bonusAmt, detectedCashPay, hasBonusKw, raw);
-      }
-      if (detectedPlus && !asStack && !pendingStackAfterOCR) {
-        setStatus(`偵測到圖卡有「+」號，已自動歸類加入夾疊單：${amt}${bonusAmt ? `（報酬含加成${Number(bonusAmt).toFixed(2)}）` : ""} / ${km === null ? "公里待補填" : km + " km"}`);
-      }
+    if (groupedMain && groupedMain.type === "stack") {
+      lastAutoCreatedOrderId = null;
+      lastAutoCreatedStackItemId = groupedMain.items[groupedMain.items.length - 1]?.id || null;
+      lastAutoOcrGroupId = groupedMain.id;
     } else {
-      setStatus(`已建立訂單：${amt}；${km === null ? "公里數未辨識，橘燈欄位可手動補填" : km + " km"}`);
+      lastAutoCreatedOrderId = groupedMain ? groupedMain.id : null;
+      lastAutoCreatedStackItemId = null;
+      lastAutoOcrGroupId = groupedMain ? groupedMain.id : null;
+    }
+
+    if (detectedStackCue) {
+      setStatus(`偵測到夾單標記，已依目前主單分組：${amt}${bonusAmt ? `（報酬含加成${Number(bonusAmt).toFixed(2)}）` : ""} / ${km === null ? "公里待補填" : km + " km"}`);
+    } else {
+      setStatus(`已建立獨立單：${amt}；${km === null ? "公里數未辨識，橘燈欄位可手動補填" : km + " km"}`);
     }
     if (state.settings.platform === "youl") {
       state.settings.platform = "uber";
