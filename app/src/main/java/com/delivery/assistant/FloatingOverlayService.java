@@ -611,12 +611,6 @@ public class FloatingOverlayService extends Service {
             String raw = intent.getStringExtra(EXTRA_PAYLOAD);
             if (raw != null) applyPayload(raw);
         }
-        // 服務啟動時若圖片先到，等文字快照套用後再補回圖片。
-        String waitingImages = pendingImagePayload;
-        pendingImagePayload = null;
-        if (waitingImages != null) {
-            handler.post(() -> applyImagePayload(waitingImages));
-        }
         return START_STICKY;
     }
 
