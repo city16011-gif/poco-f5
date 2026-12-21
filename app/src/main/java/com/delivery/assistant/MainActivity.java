@@ -53,7 +53,6 @@ public class MainActivity extends AppCompatActivity {
     private static String pendingOverlayPayload;
     private static volatile Context overlayApplicationContext;
     private static long lastOverlayWakeAttemptMs = 0L;
-    private static final Object overlayActionLock = new Object();
     private static final ArrayDeque<OverlayAction> pendingOverlayActions = new ArrayDeque<>();
     private volatile boolean webPageReady = false;
 
@@ -100,9 +99,7 @@ public class MainActivity extends AppCompatActivity {
     public static void dispatchOverlayAction(android.content.Context context, String action, String id, String stackId, String subId) {
         MainActivity host = overlayHost;
         if (host == null || host.webView == null || !host.webPageReady) {
-            synchronized (overlayActionLock) {
-                pendingOverlayActions.addLast(new OverlayAction(action, id, stackId, subId));
-            }
+            pendingOverlayActions.addLast(new OverlayAction(action, id, stackId, subId));
             try {
                 Intent intent = new Intent(context, MainActivity.class);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -116,9 +113,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void executeOverlayAction(String action, String id, String stackId, String subId) {
         if (webView == null || !webPageReady) {
-            synchronized (overlayActionLock) {
-                pendingOverlayActions.addLast(new OverlayAction(action, id, stackId, subId));
-            }
+            pendingOverlayActions.addLast(new OverlayAction(action, id, stackId, subId));
             return;
         }
         boolean cancelAction = "cancel-single".equals(action) || "cancel-sub".equals(action);
@@ -135,9 +130,7 @@ public class MainActivity extends AppCompatActivity {
         webView.evaluateJavascript(js, value -> {
             if (!"true".equals(value)) {
                 webPageReady = false;
-                synchronized (overlayActionLock) {
-                    pendingOverlayActions.addFirst(new OverlayAction(action, id, stackId, subId));
-                }
+                pendingOverlayActions.addFirst(new OverlayAction(action, id, stackId, subId));
             }
         });
     }
@@ -146,9 +139,7 @@ public class MainActivity extends AppCompatActivity {
         if (!webPageReady || webView == null) return;
         while (true) {
             OverlayAction next;
-            synchronized (overlayActionLock) {
-                next = pendingOverlayActions.pollFirst();
-            }
+            next = pendingOverlayActions.pollFirst();
             if (next == null) return;
             executeOverlayAction(next.action, next.id, next.stackId, next.subId);
             if (!webPageReady) return;
@@ -212,9 +203,7 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception ignored) {
         }
         Context appContext = context != null ? context.getApplicationContext() : overlayApplicationContext;
-        synchronized (MainActivity.class) {
-            if (appContext != null) overlayApplicationContext = appContext;
-        }
+        if (appContext != null) overlayApplicationContext = appContext;
         if (!orderId.isEmpty()) {
             MainActivity host = overlayHost;
             Log.d("OVERLAY_PUSH", "open orderId=" + orderId
@@ -258,10 +247,8 @@ public class MainActivity extends AppCompatActivity {
         long now = System.currentTimeMillis();
         long lastCallback = host.lastScreenshotObserverCallbackMs;
         if (lastCallback > 0L && now - lastCallback < RESCAN_INTERVAL_MS) return;
-        synchronized (MainActivity.class) {
-            if (now - lastRescanAttemptMs < RESCAN_INTERVAL_MS) return;
-            lastRescanAttemptMs = now;
-        }
+        if (now - lastRescanAttemptMs < RESCAN_INTERVAL_MS) return;
+        lastRescanAttemptMs = now;
         if (!host.hasImageReadPermission()) return;
         if (host.screenshotObserver == null || !host.screenshotObserverRegistered) {
             host.registerScreenshotObserverIfPermitted();
