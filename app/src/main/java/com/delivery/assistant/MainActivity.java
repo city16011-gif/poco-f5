@@ -35,6 +35,8 @@ import androidx.core.content.ContextCompat;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
+import android.os.ParcelFileDescriptor;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
@@ -42,8 +44,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -64,6 +66,37 @@ public class MainActivity extends AppCompatActivity {
             this.id = id;
             this.stackId = stackId;
             this.subId = subId;
+        }
+    }
+
+    private static final class PendingScreenshotCheck {
+        final Uri uri;
+        final long generation;
+        PendingScreenshotCheck(Uri uri, long generation) {
+            this.uri = uri;
+            this.generation = generation;
+        }
+    }
+
+    private static final class PendingScreenshotOcr {
+        final String dataUrl, fileName, screenshotId;
+        final long generation;
+        PendingScreenshotOcr(String dataUrl, String fileName, long generation, String screenshotId) {
+            this.dataUrl = dataUrl;
+            this.fileName = fileName;
+            this.generation = generation;
+            this.screenshotId = screenshotId;
+        }
+    }
+
+    private static final class ActiveScreenshotOcr {
+        final Bitmap source;
+        final PendingScreenshotOcr request;
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        Runnable timeout;
+        ActiveScreenshotOcr(Bitmap source, PendingScreenshotOcr request) {
+            this.source = source;
+            this.request = request;
         }
     }
 
@@ -93,6 +126,12 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService kmBackfillExecutor = Executors.newSingleThreadExecutor();
     private final Executor ocrCallbackExecutor = command -> mainHandler.post(command);
     private final AtomicLong activeOcrSessionId = new AtomicLong(0L);
+    private final AtomicReference<PendingScreenshotCheck> pendingScreenshotCheck = new AtomicReference<>();
+    private final AtomicBoolean screenshotCheckDrainScheduled = new AtomicBoolean(false);
+    private final AtomicReference<PendingScreenshotOcr> pendingScreenshotOcr = new AtomicReference<>();
+    private final AtomicReference<ActiveScreenshotOcr> activeScreenshotOcr = new AtomicReference<>();
+    private final AtomicBoolean screenshotOcrRunning = new AtomicBoolean(false);
+    private static final long SCREENSHOT_OCR_TIMEOUT_MS = 12_000L;
     private long activityCreatedAtSec = 0L;
 
     private static final int REQUEST_OVERLAY_PERMISSION = 5502;
@@ -242,7 +281,7 @@ public class MainActivity extends AppCompatActivity {
         }
         final long generation = host.activeOcrSessionId.get();
         try {
-            host.ioExecutor.execute(() -> host.checkLatestScreenshotAndPush(null, generation));
+            host.scheduleScreenshotCheck(null, generation);
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
         }
     }
@@ -433,7 +472,7 @@ public class MainActivity extends AppCompatActivity {
                 super.onChange(selfChange, uri);
                 lastScreenshotObserverCallbackMs = System.currentTimeMillis();
                 long generation = activeOcrSessionId.get();
-                ioExecutor.execute(() -> checkLatestScreenshotAndPush(uri, generation));
+                scheduleScreenshotCheck(uri, generation);
             }
         };
         getContentResolver().registerContentObserver(
@@ -604,49 +643,132 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String uriToDataUrl(ContentResolver resolver, Uri uri) {
-        try (InputStream in = resolver.openInputStream(uri);
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            if (in == null) return null;
-            byte[] buf = new byte[8192];
-            int len;
-            while ((len = in.read(buf)) != -1) {
-                out.write(buf, 0, len);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try (ParcelFileDescriptor descriptor = resolver.openFileDescriptor(uri, "r")) {
+                if (descriptor == null || descriptor.getStatSize() == 0L) {
+                    throw new IOException("Screenshot file is not ready");
+                }
+                try (InputStream in = resolver.openInputStream(uri);
+                     ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    if (in == null) throw new IOException("Screenshot stream is unavailable");
+                    byte[] buf = new byte[8192];
+                    int len;
+                    while ((len = in.read(buf)) != -1) out.write(buf, 0, len);
+                    if (out.size() == 0) throw new IOException("Screenshot file is empty");
+                    String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                    return "data:image/png;base64," + b64;
+                }
+            } catch (Exception error) {
+                if (attempt == 2) return null;
+                try {
+                    Thread.sleep(120L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
             }
-            String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
-            return "data:image/png;base64," + b64;
-        } catch (Exception e) {
-            return null;
+        }
+        return null;
+    }
+
+    private void scheduleScreenshotCheck(Uri uri, long generation) {
+        pendingScreenshotCheck.set(new PendingScreenshotCheck(uri, generation));
+        scheduleScreenshotCheckDrain();
+    }
+
+    private void scheduleScreenshotCheckDrain() {
+        if (!screenshotCheckDrainScheduled.compareAndSet(false, true)) return;
+        try {
+            ioExecutor.execute(this::drainScreenshotChecks);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            screenshotCheckDrainScheduled.set(false);
+            pendingScreenshotCheck.set(null);
+        }
+    }
+
+    private void drainScreenshotChecks() {
+        try {
+            PendingScreenshotCheck request;
+            while ((request = pendingScreenshotCheck.getAndSet(null)) != null) {
+                checkLatestScreenshotAndPush(request.uri, request.generation);
+            }
+        } finally {
+            screenshotCheckDrainScheduled.set(false);
+            if (pendingScreenshotCheck.get() != null) scheduleScreenshotCheckDrain();
         }
     }
 
     private void pushScreenshotToWebView(String dataUrl, String fileName, long generation, String screenshotId) {
         if (dataUrl == null || generation != activeOcrSessionId.get()) return;
-        int comma = dataUrl.indexOf(',');
-        if (comma < 0) return;
+        pendingScreenshotOcr.set(new PendingScreenshotOcr(dataUrl, fileName, generation, screenshotId));
+        startNextScreenshotOcr();
+    }
+
+    private void startNextScreenshotOcr() {
+        if (!screenshotOcrRunning.compareAndSet(false, true)) return;
+        PendingScreenshotOcr request = pendingScreenshotOcr.getAndSet(null);
+        if (request == null) {
+            screenshotOcrRunning.set(false);
+            if (pendingScreenshotOcr.get() != null) startNextScreenshotOcr();
+            return;
+        }
+        if (request.generation != activeOcrSessionId.get()) {
+            screenshotOcrRunning.set(false);
+            startNextScreenshotOcr();
+            return;
+        }
+
         Bitmap bitmap = null;
         try {
-            byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+            int comma = request.dataUrl.indexOf(',');
+            if (comma < 0) throw new IllegalArgumentException("Invalid screenshot data");
+            byte[] bytes = Base64.decode(request.dataUrl.substring(comma + 1), Base64.DEFAULT);
             bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
         } catch (Exception ignored) {
         }
-        if (bitmap == null) return;
-        final Bitmap source = bitmap;
-        // ioExecutor 逐張等待 OCR 完成，確保連續截圖依拍攝順序送入 WebView。
-        CountDownLatch completed = new CountDownLatch(1);
-        nativeOcr.recognize(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
-            try {
-                if (!source.isRecycled()) source.recycle();
-                if (generation != activeOcrSessionId.get()) return;
-                // 即使原生 OCR 沒讀到文字，也必須先把原始截圖送到 WebView，讓辨識框顯示圖片並可手動補填。
-                deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl, screenshotId);
-            } finally {
-                completed.countDown();
-            }
-        });
+        if (bitmap == null) {
+            screenshotOcrRunning.set(false);
+            startNextScreenshotOcr();
+            return;
+        }
+
+        ActiveScreenshotOcr active = new ActiveScreenshotOcr(bitmap, request);
+        activeScreenshotOcr.set(active);
+        active.timeout = () -> finishScreenshotOcr(active, null, null, false);
+        mainHandler.postDelayed(active.timeout, SCREENSHOT_OCR_TIMEOUT_MS);
         try {
-            completed.await(60, TimeUnit.SECONDS);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
+            nativeOcr.recognize(bitmap, ocrCallbackExecutor, (rawText, croppedDataUrl) ->
+                    finishScreenshotOcr(active, rawText, croppedDataUrl, true));
+            if (!bitmap.isRecycled()) bitmap.recycle();
+        } catch (Exception error) {
+            finishScreenshotOcr(active, null, null, false);
+        }
+    }
+
+    private void finishScreenshotOcr(
+            ActiveScreenshotOcr active, String rawText, String croppedDataUrl, boolean deliver
+    ) {
+        if (active == null || !active.finished.compareAndSet(false, true)) return;
+        if (active.timeout != null) mainHandler.removeCallbacks(active.timeout);
+        if (!active.source.isRecycled()) active.source.recycle();
+        if (deliver && active.request.generation == activeOcrSessionId.get()) {
+            // 即使原生 OCR 沒讀到文字，也必須先把原始截圖送到 WebView，讓辨識框顯示圖片並可手動補填。
+            deliverScreenshotToWebView(
+                    active.request.dataUrl,
+                    active.request.fileName,
+                    rawText,
+                    active.request.generation,
+                    croppedDataUrl,
+                    active.request.screenshotId
+            );
+        }
+        activeScreenshotOcr.compareAndSet(active, null);
+        screenshotOcrRunning.set(false);
+        try {
+            ioExecutor.execute(this::startNextScreenshotOcr);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            screenshotOcrRunning.set(false);
+            pendingScreenshotOcr.set(null);
         }
     }
 
