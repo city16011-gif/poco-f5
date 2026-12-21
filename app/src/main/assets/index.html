@@ -1054,6 +1054,16 @@ header h1 {
 .stats-tip-input { width:92px; display:inline-block; padding:5px 7px; margin-left:6px; font-size:13px; }
 .stats-settlement-period { padding:9px; margin-bottom:9px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2); }
 .stats-settlement-period:last-child { margin-bottom:0; }
+#panelLawSettlement,
+#panelLawSettlementArchived {
+  max-height:min(62vh,560px);
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-gutter:stable;
+  touch-action:pan-y;
+}
 .stats-settlement-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; }
 .stats-settlement-heading strong { font-variant-numeric:tabular-nums; }
 .settlement-actual-input { width:100%; margin-top:5px; padding:7px 8px; font-size:14px; }
@@ -1307,6 +1317,14 @@ header h1 {
             <span class="stats-acc-arrow">▼</span>
           </button>
           <div id="panelLawSettlement" class="stats-acc-panel"></div>
+        </div>
+        <div class="stats-acc-item" data-period="law-settlement-archived">
+          <button type="button" class="stats-acc-btn" data-toggle-stats="law-settlement-archived">
+            <span>已結算</span>
+            <span id="metaLawSettlementArchived" class="stats-acc-meta">0 期</span>
+            <span class="stats-acc-arrow">▼</span>
+          </button>
+          <div id="panelLawSettlementArchived" class="stats-acc-panel"></div>
         </div>
       </div>
     </div>
@@ -3963,17 +3981,19 @@ function formatSettlementDate(ts) {
 
 function renderLawSettlementStats(records, nowMs = Date.now()) {
   const periods = getLawSettlementPeriods(nowMs);
+  const currentPeriods = periods.slice(0, 2);
+  const archivedPeriods = periods.slice(2);
   const payments = state.lawSettlementPayments && typeof state.lawSettlementPayments === "object"
     ? state.lawSettlementPayments : {};
+
   if ($("metaLawSettlement")) {
-    $("metaLawSettlement").textContent = `${periods.length} 期 · 每期 14 天`;
+    $("metaLawSettlement").textContent = `${currentPeriods.length} 期 · 每期 14 天`;
   }
-  if (!$("panelLawSettlement")) return;
-  if (!periods.length) {
-    $("panelLawSettlement").innerHTML = '<div class="muted">雙週對帳尚未開始</div>';
-    return;
+  if ($("metaLawSettlementArchived")) {
+    $("metaLawSettlementArchived").textContent = `${archivedPeriods.length} 期`;
   }
-  $("panelLawSettlement").innerHTML = periods.map(period => {
+
+  const renderPeriodCards = list => list.map(period => {
     const periodRecords = records.filter(record => {
       const ts = getDoneTimestamp(record);
       return ts >= period.start && ts < period.endExclusive;
@@ -4011,6 +4031,17 @@ function renderLawSettlementStats(records, nowMs = Date.now()) {
       </div>
     `;
   }).join("");
+
+  if ($("panelLawSettlement")) {
+    $("panelLawSettlement").innerHTML = currentPeriods.length
+      ? renderPeriodCards(currentPeriods)
+      : '<div class="muted">雙週對帳尚未開始</div>';
+  }
+  if ($("panelLawSettlementArchived")) {
+    $("panelLawSettlementArchived").innerHTML = archivedPeriods.length
+      ? renderPeriodCards(archivedPeriods)
+      : '<div class="muted">目前沒有更早的已結算資料</div>';
+  }
 }
 
 document.addEventListener("input", e => {
