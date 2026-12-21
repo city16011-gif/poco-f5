@@ -417,7 +417,7 @@ public class MainActivity extends AppCompatActivity {
 
     public static boolean onScreenshotChangedFromService(Uri uri) {
         MainActivity host = overlayHost;
-        if (host == null) return false;
+        if (host == null || !host.webPageReady) return false;
         host.lastScreenshotObserverCallbackMs = System.currentTimeMillis();
         long generation = host.activeOcrSessionId.get();
         try {
