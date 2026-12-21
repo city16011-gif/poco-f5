@@ -326,6 +326,32 @@ public class FloatingOverlayService extends Service {
         return orderId;
     }
 
+    public static boolean updateImmediately(String payload) {
+        final JSONObject incoming;
+        try { incoming = new JSONObject(payload == null ? "{}" : payload); }
+        catch (Exception ignored) { return false; }
+
+        FloatingOverlayService service = runningInstance;
+        if (incoming.has("images")) {
+            JSONArray images = incoming.optJSONArray("images");
+            if (images != null) {
+                for (int i = 0; i < images.length(); i++) {
+                    JSONObject image = images.optJSONObject(i);
+                    if (image == null) continue;
+                    String orderId = image.optString("orderId",
+                            image.optString("id", image.optString("subId", "")));
+                    if (orderId.isEmpty() || image.optString("dataUrl", "").isEmpty()) continue;
+                    pendingImages.putIfAbsent(imageBufferKey(orderId), image);
+                }
+            }
+            if (service != null) service.handler.post(service::applyBufferedImages);
+            return true;
+        }
+
+        if (service == null) return false;
+        return service.handler.post(() -> service.applyPayload(payload == null ? "{}" : payload));
+    }
+
     public static boolean updateIfRunning(String payload) {
         final JSONObject incoming;
         try { incoming = new JSONObject(payload == null ? "{}" : payload); }
@@ -470,8 +496,6 @@ public class FloatingOverlayService extends Service {
         ordersDirty = true;
 
         applyBufferedImages();
-        if (appVisible) return;
-
         applyBallQuickState(latestPayload);
         if (expanded) renderOverlay();
     }
@@ -609,7 +633,7 @@ public class FloatingOverlayService extends Service {
             count.setText(countStr);
         }
         updateBallLawDiff(data.optDouble("lawDiff", 0));
-        if (!expanded && root.getVisibility() != View.VISIBLE) {
+        if (!appVisible && !expanded && root.getVisibility() != View.VISIBLE) {
             root.setVisibility(View.VISIBLE);
         }
         // 文字或可見狀態有變動時，Android 視圖會自行更新；不額外觸發整個視窗重排。
