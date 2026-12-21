@@ -2534,6 +2534,13 @@ function handleBonusValueBoxActivate() {
 }
 
 function getLatestBonusOrder() {
+  if (currentBonusEditOrder) {
+    const isActiveSingle = state.active.some(x => x.type === "single" && x.id === currentBonusEditOrder.id);
+    const isActiveStackItem = state.active.some(x => x.type === "stack" &&
+      Array.isArray(x.items) && x.items.some(i => i.id === currentBonusEditOrder.id));
+    if (isActiveSingle || isActiveStackItem) return currentBonusEditOrder;
+    currentBonusEditOrder = null;
+  }
   if (lastAutoCreatedStackItemId) {
     const group = state.active.find(x => x.type === "stack" &&
       Array.isArray(x.items) && x.items.some(i => i.id === lastAutoCreatedStackItemId));
@@ -2785,6 +2792,7 @@ function syncStackPreviewControls() {
 
 function applyOrderSnapshotToForm(item, idxLabel = "") {
   if (!item) return;
+  currentBonusEditOrder = item;
   if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('idle');
   if ($("amountInput")) $("amountInput").value = item.amount ?? "";
   if ($("kmInput")) $("kmInput").value = item.km ?? "";
@@ -2901,6 +2909,7 @@ async function autoCropNow() {
 let pendingStackAfterOCR = false;
 let lastAutoCreatedOrderId = null;
 let lastAutoCreatedStackItemId = null;
+let currentBonusEditOrder = null;
 let lastAutoOcrGroupId = null;
 let lastNativeOcrCropDataUrl = null;
 let lastCurrentOcrImageKey = "";
@@ -3131,10 +3140,12 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     if (groupedMain && groupedMain.type === "stack") {
       lastAutoCreatedOrderId = null;
       lastAutoCreatedStackItemId = groupedMain.items[groupedMain.items.length - 1]?.id || null;
+      currentBonusEditOrder = groupedMain.items[groupedMain.items.length - 1] || null;
       lastAutoOcrGroupId = groupedMain.id;
     } else {
       lastAutoCreatedOrderId = groupedMain ? groupedMain.id : null;
       lastAutoCreatedStackItemId = null;
+      currentBonusEditOrder = groupedMain || null;
       lastAutoOcrGroupId = groupedMain ? groupedMain.id : null;
     }
 
