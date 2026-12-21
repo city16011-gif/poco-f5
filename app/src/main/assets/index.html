@@ -1254,9 +1254,11 @@ header h1 {
           分鐘
           <input id="minInput" type="number" step="1" min="1" max="60" placeholder="輸入分鐘">
         </label>
-        <div id="bonusBox" class="ocr-bonus-box hidden" aria-readonly="true">
-          <span>加成</span>
-          <div id="bonusDisplay" class="ocr-bonus-pill-box"></div>
+        <div id="bonusBox" class="ocr-bonus-box hidden">
+          <label class="input-box">
+            加成（辨識錯誤可修改）
+            <input id="bonusInput" type="number" step="1" min="1" max="200" placeholder="輸入加成數字">
+          </label>
         </div>
 </div>
 
@@ -2439,15 +2441,15 @@ function hasMoneyMarker(text) {
 
 function setBonusFieldState(bonusAmt = null, hasBonusKw = false) {
   const box = $("bonusBox");
-  const disp = $("bonusDisplay");
-  if (!box || !disp) return;
-  const text = formatBonusDisplayText(bonusAmt, hasBonusKw);
-  if (text) {
-    disp.textContent = text;
+  const inp = $("bonusInput");
+  if (!box || !inp) return;
+  const value = Number(bonusAmt);
+  if (Number.isFinite(value) && value > 0) {
+    inp.value = String(Math.round(value));
     box.classList.remove("hidden");
   } else {
-    disp.textContent = "";
-    box.classList.add("hidden");
+    inp.value = "";
+    box.classList.toggle("hidden", !hasBonusKw);
   }
 }
 
@@ -5358,6 +5360,37 @@ loadPreviewImagesAsync()
 checkAndArchivePreviousMonth();
 startStatsBoundaryWatcher();
 lockPortraitOrientation();
+
+if ($("bonusInput")) {
+  $("bonusInput").addEventListener("input", () => {
+    const raw = String($("bonusInput").value || "").trim();
+    const value = raw === "" ? null : Number(raw);
+    if (value !== null && (!Number.isFinite(value) || value < 1 || value > 200)) return;
+
+    let updated = false;
+    if (lastAutoCreatedStackItemId) {
+      const group = state.active.find(x => x.type === "stack" &&
+        Array.isArray(x.items) && x.items.some(i => i.id === lastAutoCreatedStackItemId));
+      const item = group && group.items.find(i => i.id === lastAutoCreatedStackItemId);
+      if (item) {
+        item.bonus = value;
+        item.hasBonusKeyword = value !== null;
+        updated = true;
+      }
+    } else if (lastAutoCreatedOrderId) {
+      const item = state.active.find(x => x.type === "single" && x.id === lastAutoCreatedOrderId);
+      if (item) {
+        item.bonus = value;
+        item.hasBonusKeyword = value !== null;
+        updated = true;
+      }
+    }
+    if (updated) {
+      saveState();
+      renderAll();
+    }
+  });
+}
 
 if ($("cashInput")) {
   $("cashInput").addEventListener("input", () => {
