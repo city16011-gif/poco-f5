@@ -299,18 +299,9 @@ public class MainActivity extends AppCompatActivity {
 
     private static void deliverBackgroundOverlaySnapshot(Context context, String payload) {
         if (payload == null || payload.isEmpty()) return;
-        if (FloatingOverlayService.updateImmediately(payload)) return;
         Context appContext = context != null ? context.getApplicationContext() : overlayApplicationContext;
         if (appContext == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(appContext)) return;
-        Intent service = new Intent(appContext, FloatingOverlayService.class);
-        service.putExtra(FloatingOverlayService.EXTRA_PAYLOAD, payload);
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) appContext.startForegroundService(service);
-            else appContext.startService(service);
-        } catch (Exception ignored) {
-            // 待送快照仍保留在 FloatingOverlayService 的覆蓋式槽位，下一次服務啟動接手。
-        }
+        FloatingOverlayService.pushBackgroundSnapshot(appContext, payload);
     }
 
     private static void flushPendingOverlaySync() {
