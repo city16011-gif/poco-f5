@@ -4408,67 +4408,89 @@ function saveTipSummaryValue(periodKey, value) {
   }
 }
 
+function settleTipSummaryInput(input, save) {
+  if (!input || input.dataset.settled === "1") return;
+  input.dataset.settled = "1";
+  try {
+    const box = input.closest("[data-tip-summary]");
+    const periodKey = box?.getAttribute("data-tip-summary");
+    const raw = input.value.trim();
+    if (save && box && periodKey && /^(?:\\d+)(?:\\.\\d{1,2})?$/.test(raw)) {
+      const value = Number(raw);
+      if (Number.isFinite(value) && value >= 0) saveTipSummaryValue(periodKey, value);
+    }
+    renderStats();
+  } catch (err) {
+    console.warn("小費合計編輯處理失敗", err);
+  }
+}
+
 document.addEventListener("input", e => {
   const input = e.target.closest("[data-tip-summary-input]");
-  if (!input) return;
-  const raw = input.value.trim();
-  if (raw === "" || !/^(?:\d+)(?:\.\d{1,2})?$/.test(raw)) return;
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value < 0) return;
-  const periodKey = input.closest("[data-tip-summary]")?.getAttribute("data-tip-summary");
-  if (!periodKey) return;
-  const box = input.closest("[data-tip-summary]");
-  const prior = Number(box.dataset.liveTipValue);
-  const currentTip = Number.isFinite(prior) ? prior : Number(box.querySelector("[data-tip-summary-edit]")?.textContent.replace(/[^\d.]/g, "")) || 0;
-  const panel = box.closest(".stats-period-grid");
-  const netEl = panel?.querySelector(`[data-tip-net="${periodKey}"]`);
-  const incomeEl = panel?.querySelector(`[data-tip-income="${periodKey}"]`);
-  if (!netEl || !incomeEl) return;
-  const delta = value - currentTip;
-  const income = (Number(incomeEl.textContent) || 0) + delta;
-  const net = (Number(netEl.textContent) || 0) + delta;
-  incomeEl.textContent = income.toFixed(2);
-  netEl.textContent = net.toFixed(2);
-  netEl.className = net < 0 ? "val-neg" : (net > 0 ? "val-income-positive" : "");
-  box.dataset.liveTipValue = String(value);
-  saveTipSummaryValue(periodKey, value);
+  if (!input || input.dataset.settled === "1") return;
+  try {
+    const raw = input.value.trim();
+    if (raw === "" || !/^(?:\\d+)(?:\\.\\d{1,2})?$/.test(raw)) return;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0) return;
+    const box = input.closest("[data-tip-summary]");
+    const periodKey = box?.getAttribute("data-tip-summary");
+    if (!box || !periodKey) return;
+    const prior = Number(box.dataset.liveTipValue);
+    const currentTip = Number.isFinite(prior) ? prior : Number(box.dataset.originalValue) || 0;
+    const panel = box.closest(".stats-period-grid");
+    const netEl = panel?.querySelector('[data-tip-net="' + periodKey + '"]');
+    const incomeEl = panel?.querySelector('[data-tip-income="' + periodKey + '"]');
+    if (!netEl || !incomeEl) return;
+    const delta = value - currentTip;
+    const income = (Number(incomeEl.textContent.replace(/[^\\d.-]/g, "")) || 0) + delta;
+    const net = (Number(netEl.textContent.replace(/[^\\d.-]/g, "")) || 0) + delta;
+    incomeEl.textContent = "$" + income.toFixed(2);
+    netEl.textContent = "$" + net.toFixed(2);
+    netEl.className = net < 0 ? "val-neg" : (net > 0 ? "val-income-positive" : "");
+    box.dataset.liveTipValue = String(value);
+  } catch (err) {
+    console.warn("小費合計即時更新失敗", err);
+  }
 });
 
 document.addEventListener("click", e => {
-  const box = e.target.closest("[data-tip-summary]");
-  if (box && !box.querySelector("[data-tip-summary-input]")) {
+  const editTarget = e.target.closest("[data-tip-summary-edit]");
+  if (!editTarget) return;
+  try {
+    const box = editTarget.closest("[data-tip-summary]");
+    if (!box || box.querySelector("[data-tip-summary-input]")) return;
     const periodKey = box.getAttribute("data-tip-summary");
-    const editTarget = box.querySelector("[data-tip-summary-edit]");
-    if (!periodKey || !editTarget) return;
-    const currentValue = editTarget.textContent.replace(/[^\d.]/g, "");
+    const currentValue = editTarget.textContent.replace(/[^\\d.]/g, "");
+    if (!periodKey) return;
+    box.dataset.originalValue = currentValue;
     box.dataset.liveTipValue = currentValue;
     const row = box.querySelector(".tip-summary-row");
     if (!row) return;
-    row.innerHTML = `<input type="number" min="0" step="0.01" inputmode="decimal" data-tip-summary-input value="${currentValue}" aria-label="修改小費合計"><button type="button" class="small ok" data-tip-summary-confirm="${periodKey}">確認</button>`;
+    row.innerHTML = '<input type="number" min="0" step="0.01" inputmode="decimal" data-tip-summary-input value="' + currentValue + '" aria-label="修改小費合計">';
     const input = row.querySelector("[data-tip-summary-input]");
     if (input) { input.focus(); input.select(); }
-    return;
+  } catch (err) {
+    console.warn("小費合計開啟編輯失敗", err);
   }
-
-  const confirmTarget = e.target.closest("[data-tip-summary-confirm]");
-  if (!confirmTarget) return;
-  const periodKey = confirmTarget.getAttribute("data-tip-summary-confirm");
-  const box = document.querySelector(`[data-tip-summary="${periodKey}"]`);
-  const input = box && box.querySelector("[data-tip-summary-input]");
-  if (!input) return;
-  const raw = input.value.trim();
-  if (raw === "" || !/^(?:\d+)(?:\.\d{1,2})?$/.test(raw)) {
-    input.focus();
-    input.setCustomValidity("請輸入 0 或正數（最多兩位小數）");
-    input.reportValidity();
-    return;
-  }
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value < 0) return;
-  saveTipSummaryValue(periodKey, value);
-  renderStats();
 });
 
+document.addEventListener("keydown", e => {
+  const input = e.target.closest("[data-tip-summary-input]");
+  if (!input) return;
+  if (e.key === "Enter") {
+    e.preventDefault();
+    settleTipSummaryInput(input, true);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    settleTipSummaryInput(input, false);
+  }
+});
+
+document.addEventListener("focusout", e => {
+  const input = e.target.closest("[data-tip-summary-input]");
+  if (input) settleTipSummaryInput(input, true);
+});
 const DAILY_STATS_SNAPSHOT_KEY = "deliveryAssistantDailyStatsSnapshotsV1";
 
 function emptyStatsSummary() {
@@ -4732,7 +4754,7 @@ function renderLawSettlementStats(records, nowMs = Date.now()) {
         <div class="stats-period-grid">
           <div class="stats-period-box">
             <small>APP 專法差額</small>
-            <strong>${appDiff.toFixed(2)}</strong>
+            <strong>$${appDiff.toFixed(2)}</strong>
           </div>
           <div class="stats-period-box">
             <small>Uber 實際入帳（手動輸入）</small>
