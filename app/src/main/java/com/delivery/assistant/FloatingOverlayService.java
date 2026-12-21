@@ -52,7 +52,6 @@ import java.util.concurrent.Executors;
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
-    private static long pendingImagesSessionId = -1L;
     private static volatile boolean appVisible = true;
 
     public static void setAppVisible(boolean visible) {
@@ -230,16 +229,6 @@ public class FloatingOverlayService extends Service {
         return sessionId + ":" + orderId;
     }
 
-    private static synchronized boolean preparePendingImageSession(long sessionId) {
-        if (sessionId < 0L) return false;
-        if (pendingImagesSessionId > sessionId) return false;
-        if (pendingImagesSessionId != sessionId) {
-            pendingImages.clear();
-            pendingImagesSessionId = sessionId;
-        }
-        return true;
-    }
-
     public static boolean updateIfRunning(String payload) {
         final JSONObject incoming;
         try { incoming = new JSONObject(payload == null ? "{}" : payload); }
@@ -249,7 +238,7 @@ public class FloatingOverlayService extends Service {
         if (incoming.has("images")) {
             JSONArray images = incoming.optJSONArray("images");
             long sessionId = incoming.optLong("sessionId", -1L);
-            if (images != null && preparePendingImageSession(sessionId)) {
+            if (images != null && sessionId >= 0L) {
                 synchronized (pendingImages) {
                     for (int i = 0; i < images.length(); i++) {
                         JSONObject image = images.optJSONObject(i);
@@ -377,7 +366,6 @@ public class FloatingOverlayService extends Service {
             return;
         }
         if (incomingSessionId != latestSnapshotSessionId) {
-            if (!preparePendingImageSession(incomingSessionId)) return;
             lockedImageKeys.clear();
         }
         if (incomingVersion > latestSnapshotVersion) {
