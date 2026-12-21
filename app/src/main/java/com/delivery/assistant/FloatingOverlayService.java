@@ -965,6 +965,7 @@ public class FloatingOverlayService extends Service {
         createOverlay();
         registerScreenshotObserverIfPermitted();
         registerScreenWakeReceiver();
+        flushPendingScreenshotEvents();
         restoreLatestSnapshot();
         consumePendingImmediatePayload();
         handler.postDelayed(timerTicker, 1000);
