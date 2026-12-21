@@ -5607,12 +5607,7 @@ function syncNativeOverlay(force = false, resend = false) {
         lastNativeOverlayImageSignature = imageSignature;
         return;
       }
-      window.AndroidBridge.updateOverlay(JSON.stringify({
-        channel: "bubble",
-        version: imageVersion,
-        sessionId: imageSessionId,
-        images
-      }));
+      // 裁切圖片只送一次，避免球體與小卡雙通道同時寫入同一圖片佇列。
       window.AndroidBridge.updateOverlay(JSON.stringify({
         channel: "card",
         version: imageVersion,
