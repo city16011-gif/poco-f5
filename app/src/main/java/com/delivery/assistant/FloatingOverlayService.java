@@ -226,6 +226,12 @@ public class FloatingOverlayService extends Service {
         return true;
     }
 
+    public static void updateImagesIfRunning(String payload) {
+        FloatingOverlayService service = runningInstance;
+        if (service == null) return;
+        service.handler.post(() -> service.applyImagePayload(payload));
+    }
+
     public static void updateDynamicIfRunning(String payload) {
         FloatingOverlayService service = runningInstance;
         if (service == null) return;
@@ -337,6 +343,73 @@ public class FloatingOverlayService extends Service {
         if (expanded) {
             renderOverlay();
         }
+    }
+
+    private void applyImagePayload(String raw) {
+        final JSONObject incoming;
+        try { incoming = new JSONObject(raw == null ? "{}" : raw); }
+        catch (Exception ignored) { return; }
+
+        // 圖片包沿用文字包的版本號與 OCR 工作階段。
+        if (incoming.optLong("version", -1L) != latestSnapshotVersion
+                || incoming.optLong("sessionId", -1L) != latestSnapshotSessionId) {
+            return;
+        }
+
+        JSONArray images = incoming.optJSONArray("images");
+        JSONArray orders = latestPayload.optJSONArray("orders");
+        if (images == null || orders == null) return;
+
+        boolean changed = false;
+        for (int i = 0; i < images.length(); i++) {
+            JSONObject image = images.optJSONObject(i);
+            if (image == null) continue;
+            String dataUrl = image.optString("dataUrl", "");
+            if (dataUrl.isEmpty()) continue;
+
+            String type = image.optString("type", "");
+            String id = image.optString("id", "");
+            String stackId = image.optString("stackId", "");
+            String subId = image.optString("subId", "");
+
+            for (int j = 0; j < orders.length(); j++) {
+                JSONObject order = orders.optJSONObject(j);
+                if (order == null) continue;
+
+                if ("single".equals(type) && "single".equals(order.optString("type"))
+                        && id.equals(order.optString("id"))) {
+                    try {
+                        order.put("ocrCropDataUrl", dataUrl);
+                        changed = true;
+                    } catch (Exception ignored) {
+                    }
+                    break;
+                }
+
+                if ("stack".equals(type) && "stack".equals(order.optString("type"))
+                        && stackId.equals(order.optString("id"))) {
+                    JSONArray items = order.optJSONArray("items");
+                    if (items == null) continue;
+                    for (int k = 0; k < items.length(); k++) {
+                        JSONObject sub = items.optJSONObject(k);
+                        if (sub == null || !subId.equals(sub.optString("id"))) continue;
+                        try {
+                            sub.put("ocrCropDataUrl", dataUrl);
+                            changed = true;
+                        } catch (Exception ignored) {
+                        }
+                        break;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (!changed) return;
+        saveLatestSnapshot();
+        payloadDirty = true;
+        ordersDirty = true;
+        if (expanded && !appVisible) renderOverlay();
     }
 
     private void applyImmediateCount(int countValue, boolean hasStack, boolean hasCash) {
