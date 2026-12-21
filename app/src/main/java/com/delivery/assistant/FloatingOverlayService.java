@@ -48,11 +48,11 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class FloatingOverlayService extends Service {
     private static volatile FloatingOverlayService runningInstance;
-    private static final AtomicReference<String> pendingImmediatePayload = new AtomicReference<>();
+    private static final ConcurrentLinkedQueue<String> pendingImmediatePayloads = new ConcurrentLinkedQueue<>();
     private static final Map<String, JSONObject> pendingImages = new ConcurrentHashMap<>();
     private static volatile boolean appVisible = true;
 
@@ -343,17 +343,22 @@ public class FloatingOverlayService extends Service {
         String raw = payload == null ? "{}" : payload;
         try { new JSONObject(raw); } catch (Exception ignored) { return false; }
         if (runningInstance == null) {
-            pendingImmediatePayload.set(raw);
+            pendingImmediatePayloads.offer(raw);
             return false;
         }
         if (updateIfRunning(raw)) return true;
-        pendingImmediatePayload.set(raw);
+        pendingImmediatePayloads.offer(raw);
         return false;
     }
 
     private void consumePendingImmediatePayload() {
-        String pending = pendingImmediatePayload.getAndSet(null);
-        if (pending != null) applyPayload(pending);
+        String pending;
+        while ((pending = pendingImmediatePayloads.poll()) != null) {
+            if (!updateIfRunning(pending)) {
+                pendingImmediatePayloads.offer(pending);
+                break;
+            }
+        }
     }
 
     public static boolean updateIfRunning(String payload) {
