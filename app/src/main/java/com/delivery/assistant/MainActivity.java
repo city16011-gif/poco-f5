@@ -317,7 +317,10 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         Intent service = new Intent(this, FloatingOverlayService.class);
-        service.putExtra(FloatingOverlayService.EXTRA_PAYLOAD, payload == null ? "{}" : payload);
+        // 空快照只喚醒服務；不可在服務剛建立時覆蓋還原中的訂單資料。
+        if (!emptySnapshot) {
+            service.putExtra(FloatingOverlayService.EXTRA_PAYLOAD, payload == null ? "{}" : payload);
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service);
             else startService(service);
