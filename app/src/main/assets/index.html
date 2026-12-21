@@ -5335,6 +5335,7 @@ window.setNativeOverlayActive = function(active) {
 };
 
 let lastNativeOverlaySignature = "";
+let lastNativeOverlayImageSignature = "";
 
 function getCompletedActualLawDiffTotal() {
   const completed = Array.isArray(state.completed) ? state.completed : [];
@@ -5364,7 +5365,6 @@ function syncNativeOverlay(force = false) {
       const diff = calcOrderDiffSec(x.amount, elapsed, x.multiplier || 1);
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
-        ocrCropDataUrl: String(x.ocrCropDataUrl || ""),
         start: Number(x.start || now), picked: Boolean(x.pickedAt),
         minutes: Number(x.minutes || 0), bonus: Number(x.bonus || 0),
         hasBonusKeyword: Boolean(x.hasBonusKeyword), cash: Number(x.cash || 0),
@@ -5397,29 +5397,43 @@ function syncNativeOverlay(force = false) {
           sub.start = now;
         }
         return {
-        id: String(sub.id), number: orderIndexMap.get(sub.id) || 1,
-        amount: String(sub.amount), km: String(sub.km),
-        start: Number(sub.start), picked: Boolean(sub.pickedAt),
-        bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
-        cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
-        fromPlus: Boolean(sub.fromPlus),
-        lawDiff: "$0",
-        ocrCropDataUrl: String(sub.ocrCropDataUrl || "")
+          id: String(sub.id), number: orderIndexMap.get(sub.id) || 1,
+          amount: String(sub.amount), km: String(sub.km),
+          start: Number(sub.start), picked: Boolean(sub.pickedAt),
+          bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
+          cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
+          fromPlus: Boolean(sub.fromPlus),
+          lawDiff: "$0"
         };
       })
     };
   });
 
-  const hasStack = activeList.some(x => x.type === "stack" && Array.isArray(x.items) && x.items.some(i => !i.delivered));
-  const hasCash = activeList.some(x => x.type === "single"
-    ? Number(x.cash || 0) > 0 || Boolean(x.hasCashKeyword)
-    : x.type === "stack" && Array.isArray(x.items) && x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword))));
+  const images = [];
+  for (const order of getSortedActiveList(activeList)) {
+    if (order.type === "single") {
+      const dataUrl = String(order.ocrCropDataUrl || "");
+      if (dataUrl) images.push({ type: "single", id: String(order.id), dataUrl });
+    } else if (order.type === "stack" && Array.isArray(order.items)) {
+      for (const sub of order.items) {
+        const dataUrl = String(sub.ocrCropDataUrl || "");
+        if (!sub.delivered && dataUrl) {
+          images.push({
+            type: "stack", stackId: String(order.id),
+            subId: String(sub.id), dataUrl
+          });
+        }
+      }
+    }
+  }
 
   const payloadBody = {
     sessionId: Number(activeOcrSessionId || 0),
     count,
-    hasStack,
-    hasCash,
+    hasStack: activeList.some(x => x.type === "stack" && Array.isArray(x.items) && x.items.some(i => !i.delivered)),
+    hasCash: activeList.some(x => x.type === "single"
+      ? Number(x.cash || 0) > 0 || Boolean(x.hasCashKeyword)
+      : x.type === "stack" && Array.isArray(x.items) && x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword)))),
     grossAmount: Number(grossAmount.toFixed(2)),
     cashDiff: Number(cashAmount.toFixed(2)),
     lawDiff: Number(lawDiffTotal.toFixed(2)),
@@ -5427,23 +5441,38 @@ function syncNativeOverlay(force = false) {
     orders
   };
 
-  // 讓每秒跳動的 lawDiff 文字仍可更新，但避免完全重複的快照灌爆橋接
+  // 文字資料與圖片分開比對；圖片不放進文字包，也不影響文字包的簽章。
   const signature = JSON.stringify(payloadBody);
-  if (!force && signature === lastNativeOverlaySignature) return;
+  const imageSignature = JSON.stringify(images);
+  const textChanged = force || signature !== lastNativeOverlaySignature;
+  const imagesChanged = force || imageSignature !== lastNativeOverlayImageSignature;
+  if (!textChanged && !imagesChanged) return;
 
   try {
-    nativeSnapshotVersion += 1;
-    window.AndroidBridge.updateOverlay(JSON.stringify({
-      version: nativeSnapshotVersion,
-      ...payloadBody
-    }));
-    // 只有原生橋接成功接收後才記錄簽章；失敗時保留下次重送機會。
-    lastNativeOverlaySignature = signature;
-    queueMicrotask(() => {
-      try {
-        localStorage.setItem("deliveryAssistantOverlaySnapshotVersion", String(nativeSnapshotVersion));
-      } catch (_) {}
-    });
+    if (textChanged) {
+      nativeSnapshotVersion += 1;
+      window.AndroidBridge.updateOverlay(JSON.stringify({
+        version: nativeSnapshotVersion,
+        ...payloadBody
+      }));
+      lastNativeOverlaySignature = signature;
+      queueMicrotask(() => {
+        try {
+          localStorage.setItem("deliveryAssistantOverlaySnapshotVersion", String(nativeSnapshotVersion));
+        } catch (_) {}
+      });
+    }
+
+    // 第二包沿用剛才文字包的版本號與 OCR 工作階段，只補圖片。
+    if (images.length > 0 && typeof window.AndroidBridge.updateOverlayImages === "function"
+        && (textChanged || imagesChanged)) {
+      window.AndroidBridge.updateOverlayImages(JSON.stringify({
+        version: nativeSnapshotVersion,
+        sessionId: Number(activeOcrSessionId || 0),
+        images
+      }));
+    }
+    lastNativeOverlayImageSignature = imageSignature;
   } catch (err) {
     console.warn("原生懸浮同步失敗", err);
   }
