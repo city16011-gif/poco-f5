@@ -365,6 +365,7 @@ public class MainActivity extends AppCompatActivity {
                 seedExistingScreenshotIds();
                 startFloatingOverlay("{}");
                 FloatingOverlayService.ensureScreenshotObserverRegistered();
+                FloatingOverlayService.flushPendingScreenshotEvents();
                 view.evaluateJavascript("if (window.syncNativeOverlay) window.syncNativeOverlay();", null);
                 flushPendingOverlaySync();
                 flushPendingOverlayActions();
@@ -414,14 +415,16 @@ public class MainActivity extends AppCompatActivity {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    public static void onScreenshotChangedFromService(Uri uri) {
+    public static boolean onScreenshotChangedFromService(Uri uri) {
         MainActivity host = overlayHost;
-        if (host == null) return;
+        if (host == null) return false;
         host.lastScreenshotObserverCallbackMs = System.currentTimeMillis();
         long generation = host.activeOcrSessionId.get();
         try {
             host.ioExecutor.execute(() -> host.checkLatestScreenshotAndPush(uri, generation));
+            return true;
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            return false;
         }
     }
 
