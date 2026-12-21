@@ -585,9 +585,9 @@ public class FloatingOverlayService extends Service {
         ordersDirty = true;
 
         applyBufferedImages();
+        if (updateBubble) applyBallQuickState(latestPayload);
         if (appVisible) return;
 
-        if (updateBubble) applyBallQuickState(latestPayload);
         if (expanded) renderOverlay();
     }
 
@@ -724,7 +724,7 @@ public class FloatingOverlayService extends Service {
             count.setText(countStr);
         }
         updateBallLawDiff(data.optDouble("lawDiff", 0));
-        if (!expanded && root.getVisibility() != View.VISIBLE) {
+        if (!appVisible && !expanded && root.getVisibility() != View.VISIBLE) {
             root.setVisibility(View.VISIBLE);
         }
         // 文字或可見狀態有變動時，Android 視圖會自行更新；不額外觸發整個視窗重排。
