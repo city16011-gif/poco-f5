@@ -360,21 +360,23 @@ public class FloatingOverlayService extends Service {
                     && incomingSessionId != latestSnapshotSessionId)) {
             return;
         }
+        if (incomingVersion != latestSnapshotVersion || incomingSessionId != latestSnapshotSessionId) {
+            lockedImageKeys.clear();
+        }
         if (incomingVersion > latestSnapshotVersion) {
             latestSnapshotVersion = incomingVersion;
         }
-        if (incomingVersion != latestSnapshotVersion || incomingSessionId != latestSnapshotSessionId) lockedImageKeys.clear();
         latestSnapshotSessionId = incomingSessionId;
         latestPayload = incoming;
         saveLatestSnapshot();
         payloadDirty = true;
         ordersDirty = true;
 
+        applyBufferedImages();
         if (appVisible) return;
 
         applyBallQuickState(latestPayload);
         if (expanded) renderOverlay();
-        applyBufferedImages();
     }
 
     private void applyBufferedImages() {
@@ -400,7 +402,10 @@ public class FloatingOverlayService extends Service {
 
     private void applyBufferedImageToItem(JSONObject item, String type, String orderId) {
         String key = imageBufferKey(latestSnapshotVersion, latestSnapshotSessionId, orderId);
-        if (lockedImageKeys.contains(key)) return;
+        if (lockedImageKeys.contains(key)) {
+            pendingImages.remove(key);
+            return;
+        }
         JSONObject image = pendingImages.remove(key);
         if (image == null) return;
         String dataUrl = image.optString("dataUrl", "");
