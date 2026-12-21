@@ -26,7 +26,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.provider.Settings;
 import android.provider.MediaStore;
 import android.util.DisplayMetrics;
@@ -74,7 +73,6 @@ public class FloatingOverlayService extends Service {
     private ContentObserver screenshotObserver;
     private boolean screenshotObserverRegistered = false;
     private BroadcastReceiver screenWakeReceiver;
-    private PowerManager.WakeLock screenshotWakeLock;
 
     // 截圖讀取與 ML Kit OCR 全部由常駐前景服務執行，不依賴 MainActivity 存活。
     private final NativeOcr backgroundOcr = new NativeOcr();
@@ -430,7 +428,6 @@ public class FloatingOverlayService extends Service {
         if (backgroundOcrProcessed.contains(screenshotId)
                 || !backgroundOcrInFlight.add(screenshotId)) return;
 
-        acquireScreenshotWakeLock();
         try {
             backgroundOcrExecutor.execute(() -> {
                 Bitmap source = null;
@@ -509,26 +506,6 @@ public class FloatingOverlayService extends Service {
         }
     }
 
-    private void acquireScreenshotWakeLock() {
-        try {
-            PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
-            if (powerManager == null) return;
-            if (screenshotWakeLock == null) {
-                screenshotWakeLock = powerManager.newWakeLock(
-                        PowerManager.PARTIAL_WAKE_LOCK,
-                        "DeliveryAssistant:ScreenshotOcr"
-                );
-                screenshotWakeLock.setReferenceCounted(false);
-            }
-            if (screenshotWakeLock.isHeld()) {
-                screenshotWakeLock.release();
-            }
-            screenshotWakeLock.acquire(10_000L);
-        } catch (Exception e) {
-            Log.w("SCREENSHOT_WAKE", "Unable to acquire short wake lock", e);
-        }
-    }
-
     private boolean hasImageReadPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             return ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_MEDIA_IMAGES)
@@ -545,7 +522,6 @@ public class FloatingOverlayService extends Service {
             public void onChange(boolean selfChange, Uri uri) {
                 super.onChange(selfChange, uri);
                 lastScreenshotEventMs = System.currentTimeMillis();
-                acquireScreenshotWakeLock();
                 if (uri != null) {
                     processScreenshotUri(uri);
                 } else {
@@ -575,7 +551,6 @@ public class FloatingOverlayService extends Service {
             public void onReceive(Context context, Intent intent) {
                 String action = intent != null ? intent.getAction() : null;
                 if (Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
-                    acquireScreenshotWakeLock();
                     MainActivity.onScreenWokenUpFromService();
                 }
             }
@@ -1915,9 +1890,6 @@ public class FloatingOverlayService extends Service {
         if (screenWakeReceiver != null) {
             try { unregisterReceiver(screenWakeReceiver); } catch (Exception ignored) {}
             screenWakeReceiver = null;
-        }
-        if (screenshotWakeLock != null && screenshotWakeLock.isHeld()) {
-            try { screenshotWakeLock.release(); } catch (Exception ignored) {}
         }
         MainActivity.setOverlayActive(false);
         if (root != null && windowManager != null) {
