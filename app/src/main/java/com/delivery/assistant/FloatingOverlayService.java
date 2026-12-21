@@ -199,9 +199,55 @@ public class FloatingOverlayService extends Service {
 
     private static class MaxHeightScrollView extends ScrollView {
         private int maxHeightPx;
+        private View.OnTouchListener dragTouchListener;
+        private MotionEvent dragDownEvent;
+        private float downX;
+        private float downY;
+        private boolean dragging;
 
         MaxHeightScrollView(Context context) {
             super(context);
+        }
+
+        void setHorizontalDragListener(View.OnTouchListener listener) {
+            dragTouchListener = listener;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                downX = event.getX();
+                downY = event.getY();
+                dragging = false;
+                if (dragDownEvent != null) dragDownEvent.recycle();
+                dragDownEvent = MotionEvent.obtain(event);
+            } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE && !dragging) {
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                float threshold = 7f * getResources().getDisplayMetrics().density;
+                if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > threshold) {
+                    dragging = true;
+                    if (dragTouchListener != null && dragDownEvent != null) {
+                        dragTouchListener.onTouch(this, dragDownEvent);
+                    }
+                    return true;
+                }
+            }
+            return dragging || super.onInterceptTouchEvent(event);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            boolean handled = super.dispatchTouchEvent(event);
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                dragging = false;
+                if (dragDownEvent != null) {
+                    dragDownEvent.recycle();
+                    dragDownEvent = null;
+                }
+            }
+            return handled;
         }
 
         void setMaxHeightPx(int heightPx) {
@@ -718,10 +764,8 @@ public class FloatingOverlayService extends Service {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(10), dp(2), dp(10), dp(10));
         scroll.setFillViewport(true);
-        scroll.setOnTouchListener((v, event) -> {
-            if (scroll.canScrollVertically(-1) || scroll.canScrollVertically(1)) return false;
-            return dragListener.onTouch(v, event);
-        });
+        scroll.setHorizontalDragListener(dragListener);
+        scroll.setOnTouchListener(dragListener);
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(dp(328), 1));
         scroll.setVisibility(View.GONE);
