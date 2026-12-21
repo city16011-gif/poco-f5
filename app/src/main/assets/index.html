@@ -5475,7 +5475,11 @@ function syncNativeOverlay(force = false) {
       }
 
       const imageSignature = JSON.stringify(images);
-      if (!images.length || imageSignature === lastNativeOverlayImageSignature) return;
+      if (imageSignature === lastNativeOverlayImageSignature) return;
+      if (!images.length) {
+        lastNativeOverlayImageSignature = imageSignature;
+        return;
+      }
       window.AndroidBridge.updateOverlay(JSON.stringify({
         version: imageVersion,
         sessionId: imageSessionId,
