@@ -2376,7 +2376,7 @@ function hasCashPaymentKeyword(text) {
 }
 
 function hasStackCue(text) {
-  return parseStackPlusKM(text) !== null;
+  return /[+＋]/.test(cleanOCR(text).normalize("NFKC"));
 }
 
 function parseDollarAmount(text) {
@@ -2902,7 +2902,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
 
 
     const explicitStackIntent = Boolean(asStack || pendingStackAfterOCR);
-    const detectedPlus = stackPlusKm !== null;
+    const detectedPlus = hasStackCue(raw);
     const useStack = Boolean(explicitStackIntent || detectedStackCue);
 
     if (amt !== null) {
