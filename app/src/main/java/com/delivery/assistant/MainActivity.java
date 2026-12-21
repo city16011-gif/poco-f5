@@ -474,7 +474,7 @@ public class MainActivity extends AppCompatActivity {
             UsageStatsManager usage = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
             if (usage == null) return false;
             long now = System.currentTimeMillis();
-            UsageEvents events = usage.queryEvents(now - 15_000L, now);
+            UsageEvents events = usage.queryEvents(now - 24L * 60L * 60L * 1000L, now);
             if (events == null) return false;
             UsageEvents.Event event = new UsageEvents.Event();
             String latestForegroundPackage = null;
