@@ -1439,6 +1439,7 @@ let state = {
   currentMainOrderId: null,
   completed: [],
   settledLawDiffTotal: 0,
+  imageFailures: [],
   lawSettlementPayments: {},
   lawSettlementArchived: [],
   settings: { hourlyRate: 245, floorPay: 45, kmRateTarget: 18, platform: "uber" },
@@ -1655,6 +1656,7 @@ function loadState() {
     }, 0);
     state.settledLawDiffTotal = Number.isFinite(Number(parsed.settledLawDiffTotal))
       ? Math.max(0, Number(parsed.settledLawDiffTotal)) : legacySettled;
+    if (Array.isArray(parsed.imageFailures)) state.imageFailures = parsed.imageFailures.slice(-30);
     if (Array.isArray(parsed.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = parsed.deliveredOcrImageKeys;
     if (parsed.lawSettlementPayments && typeof parsed.lawSettlementPayments === "object" && !Array.isArray(parsed.lawSettlementPayments)) {
       state.lawSettlementPayments = parsed.lawSettlementPayments;
@@ -3449,7 +3451,8 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
     ocrCropDataUrl: ocrCropDataUrl || snapImg || null,
     ocrImageKey,
     sourceImageUri: String(lastCurrentOcrImageUri || ""),
-    imageStatus: (snapImg || ocrCropDataUrl) ? "saved" : "capture_missing",
+    imageStatus: (snapImg || ocrCropDataUrl) ? "pending_save" : "capture_missing",
+    imageReadStatus: lastCurrentOcrImageUri ? "ready" : "manual",
     shopAddr: sAddr,
     custAddr: cAddr,
     start: Date.now(),
@@ -3492,7 +3495,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
     ocrCropDataUrl,
     ocrImageKey,
     sourceImageUri: String(lastCurrentOcrImageUri || ""),
-    imageStatus: (snapImg || ocrCropDataUrl) ? "saved" : "capture_missing",
+    imageStatus: (snapImg || ocrCropDataUrl) ? "pending_save" : "capture_missing",
+    imageReadStatus: lastCurrentOcrImageUri ? "ready" : "manual",
     shopAddr: sAddr,
     custAddr: cAddr,
     fromPlus: Boolean(fromPlus),
@@ -6070,8 +6074,25 @@ if ($("cashInput")) {
   };
 
   window.handleNativeScreenshotFailure = function(imageUri, reason) {
-    console.warn("原生截圖管線失敗", { imageUri: String(imageUri || ""), reason: String(reason || "") });
-    setStatus("截圖讀取／辨識失敗，原訂單資料未覆蓋；請手動補抓或選圖");
+    const uri = String(imageUri || "");
+    const message = String(reason || "unknown");
+    if (!Array.isArray(state.imageFailures)) state.imageFailures = [];
+    state.imageFailures.push({ imageUri: uri, reason: message, failedAt: Date.now() });
+    if (state.imageFailures.length > 30) state.imageFailures.splice(0, state.imageFailures.length - 30);
+    const mark = item => {
+      if (item && uri && String(item.sourceImageUri || "") === uri) {
+        item.imageReadStatus = "failed";
+        item.imageReadError = message;
+      }
+    };
+    (state.active || []).forEach(order => {
+      if (order.type === "stack") (order.items || []).forEach(mark);
+      else mark(order);
+    });
+    (state.completed || []).forEach(mark);
+    saveState();
+    console.warn("原生截圖管線失敗", { imageUri: uri, reason: message });
+    setStatus("截圖讀取／辨識失敗，既有圖片與訂單資料未覆蓋；請手動補抓或選圖");
   };
 
   window.DeliveryAssistantAuto = {
