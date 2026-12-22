@@ -1291,11 +1291,7 @@ public class FloatingOverlayService extends Service {
         ballLawDiff.setTypeface(null, Typeface.BOLD);
         ballLawDiff.setSingleLine(true);
         ballLawDiff.setMaxWidth(dp(90));
-        cachedBallLawDiffBg = new GradientDrawable();
-        cachedBallLawDiffBg.setColor(Color.rgb(24, 36, 54));
-        cachedBallLawDiffBg.setCornerRadius(dp(999));
-        cachedBallLawDiffBg.setStroke(dp(1), Color.rgb(253, 224, 71));
-        ballLawDiff.setBackground(cachedBallLawDiffBg);
+        ballLawDiff.setBackgroundColor(Color.TRANSPARENT);
         ballLawDiff.setPadding(dp(5), dp(2), dp(5), dp(2));
         ballLawDiff.setVisibility(View.GONE);
         LinearLayout.LayoutParams lawDiffLp = new LinearLayout.LayoutParams(-2, -2);
