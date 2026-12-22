@@ -5327,6 +5327,12 @@ function importJSON(e) {
         ...restored,
         active: restored.active,
         completed: restored.completed,
+        settledLawDiffTotal: Number.isFinite(Number(restored.settledLawDiffTotal))
+          ? Math.max(0, Number(restored.settledLawDiffTotal))
+          : restored.completed.reduce((sum, record) => {
+              const value = Number(record.statutoryActualDiff ?? record.lawDiff ?? 0);
+              return sum + (Number.isFinite(value) && value > 0 ? value : 0);
+            }, 0),
         deliveredOcrImageKeys: Array.isArray(restored.deliveredOcrImageKeys) ? restored.deliveredOcrImageKeys : state.deliveredOcrImageKeys,
         lawSettlementPayments: restored.lawSettlementPayments && typeof restored.lawSettlementPayments === "object" && !Array.isArray(restored.lawSettlementPayments)
           ? restored.lawSettlementPayments : state.lawSettlementPayments,
@@ -5542,6 +5548,8 @@ function syncNativeOverlay(force = false, resend = false) {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
         start: Number(x.start || now), picked: Boolean(x.pickedAt),
         ocrCropDataUrl: String(x.ocrCropDataUrl || ""),
+        sourceImageUri: String(x.sourceImageUri || ""),
+        imageStatus: String(x.imageStatus || (x.ocrCropDataUrl ? "saved" : "capture_missing")),
         minutes: Number(x.minutes || 0), bonus: Number(x.bonus || 0),
         hasBonusKeyword: Boolean(x.hasBonusKeyword), cash: Number(x.cash || 0),
         hasCashKeyword: Boolean(x.hasCashKeyword),
@@ -5576,6 +5584,8 @@ function syncNativeOverlay(force = false, resend = false) {
           amount: String(sub.amount), km: String(sub.km),
           start: Number(sub.start), picked: Boolean(sub.pickedAt),
           ocrCropDataUrl: String(sub.ocrCropDataUrl || ""),
+          sourceImageUri: String(sub.sourceImageUri || ""),
+          imageStatus: String(sub.imageStatus || (sub.ocrCropDataUrl ? "saved" : "capture_missing")),
           bonus: Number(sub.bonus || 0), hasBonusKeyword: Boolean(sub.hasBonusKeyword),
           cash: Number(sub.cash || 0), hasCashKeyword: Boolean(sub.hasCashKeyword),
           fromPlus: Boolean(sub.fromPlus),
