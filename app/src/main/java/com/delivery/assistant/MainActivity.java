@@ -424,13 +424,13 @@ public class MainActivity extends AppCompatActivity {
     // 原生背景服務已完成 OCR；此處只把結果交給既有訂單流程，不再由 Activity 負責讀圖或辨識。
     public static boolean onBackgroundOcrCompleted(String dataUrl, String fileName,
                                                     String rawText, String croppedDataUrl,
-                                                    String screenshotId) {
+                                                    String screenshotId, String imageUri) {
         MainActivity host = overlayHost;
         if (host == null || !host.webPageReady || host.webView == null) return false;
         host.lastScreenshotObserverCallbackMs = System.currentTimeMillis();
         long generation = host.activeOcrSessionId.get();
         host.deliverScreenshotToWebView(dataUrl, fileName, rawText, generation,
-                croppedDataUrl, screenshotId);
+                croppedDataUrl, screenshotId, imageUri);
         return true;
     }
 
@@ -493,7 +493,8 @@ public class MainActivity extends AppCompatActivity {
                                     dataUrl,
                                     name != null ? name : "screenshot.png",
                                     generation,
-                                    id
+                                    id,
+                                    imageUri.toString()
                             );
                         }
                     }
@@ -574,9 +575,10 @@ public class MainActivity extends AppCompatActivity {
             String dataUrl = uriToDataUrl(resolver, imageUri);
             if (dataUrl != null && !dataUrl.isEmpty()
                     && ocrSessionId == activeOcrSessionId.get()) {
-                pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId, id);
+                pushScreenshotToWebView(dataUrl, name != null ? name : "screenshot.png", ocrSessionId, id, imageUri.toString());
             }
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            deliverScreenshotFailure(changedUri == null ? "" : changedUri.toString(), "screenshot_query_failed", error);
         }
     }
 
@@ -596,7 +598,20 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void pushScreenshotToWebView(String dataUrl, String fileName, long generation, String screenshotId) {
+    private void deliverScreenshotFailure(String imageUri, String stage, Throwable error) {
+        android.util.Log.e("SCREENSHOT_PIPELINE",
+                "stage=" + stage + " imageUri=" + (imageUri == null ? "" : imageUri), error);
+        mainHandler.post(() -> {
+            if (webView == null) return;
+            String safeUri = org.json.JSONObject.quote(imageUri == null ? "" : imageUri);
+            String safeReason = org.json.JSONObject.quote(stage + (error == null ? "" : ": " + error.getMessage()));
+            webView.evaluateJavascript(
+                    "if(window.handleNativeScreenshotFailure)window.handleNativeScreenshotFailure("
+                            + safeUri + "," + safeReason + ");", null);
+        });
+    }
+
+    private void pushScreenshotToWebView(String dataUrl, String fileName, long generation, String screenshotId, String imageUri) {
         if (dataUrl == null || generation != activeOcrSessionId.get()) return;
         int comma = dataUrl.indexOf(',');
         if (comma < 0) return;
@@ -604,9 +619,13 @@ public class MainActivity extends AppCompatActivity {
         try {
             byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
             bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            deliverScreenshotFailure(imageUri, "bitmap_decode_failed", error);
         }
-        if (bitmap == null) return;
+        if (bitmap == null) {
+            deliverScreenshotFailure(imageUri, "bitmap_decode_empty", null);
+            return;
+        }
         final Bitmap source = bitmap;
         // ioExecutor 逐張等待 OCR 完成，確保連續截圖依拍攝順序送入 WebView。
         CountDownLatch completed = new CountDownLatch(1);
@@ -616,31 +635,36 @@ public class MainActivity extends AppCompatActivity {
                 if (generation != activeOcrSessionId.get()) return;
                 if (rawText == null || rawText.trim().isEmpty()) {
                     if (screenshotId != null) seenScreenshotIds.add(screenshotId);
+                    deliverScreenshotFailure(imageUri, "ocr_empty", null);
                     return;
                 }
-                deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl, screenshotId);
+                deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl, screenshotId, imageUri);
             } finally {
                 completed.countDown();
             }
         });
         try {
-            completed.await(60, TimeUnit.SECONDS);
+            if (!completed.await(60, TimeUnit.SECONDS)) {
+                deliverScreenshotFailure(imageUri, "ocr_timeout_60s", null);
+            }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
+            deliverScreenshotFailure(imageUri, "ocr_wait_interrupted", interrupted);
         }
     }
 
-    private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation, String croppedDataUrl, String screenshotId) {
+    private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation, String croppedDataUrl, String screenshotId, String imageUri) {
         mainHandler.post(() -> {
             if (webView == null || generation != activeOcrSessionId.get()) return;
             String safeName = org.json.JSONObject.quote(fileName == null ? "screenshot.png" : fileName);
             String safeData = org.json.JSONObject.quote(dataUrl);
             String safeOcr = org.json.JSONObject.quote(nativeOcrText == null ? "" : nativeOcrText);
             String safeCrop = org.json.JSONObject.quote(croppedDataUrl == null ? "" : croppedDataUrl);
+            String safeImageUri = org.json.JSONObject.quote(imageUri == null ? "" : imageUri);
             String js = "(function(){if (typeof window.handleAutoScreenshot !== 'function') return false;" +
                     "window.handleAutoScreenshot(" + safeData + ", { fileName: " + safeName +
                     ", nativeOcrText: " + safeOcr + ", nativeOcrCropDataUrl: " + safeCrop +
-                    ", sessionId: " + generation + " });return true;})()";
+                    ", imageUri: " + safeImageUri + ", sessionId: " + generation + " });return true;})()";
             webView.evaluateJavascript(js, value -> {
                 if ("true".equals(value) && screenshotId != null) {
                     seenScreenshotIds.add(screenshotId);
