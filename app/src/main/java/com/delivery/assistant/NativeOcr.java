@@ -276,7 +276,7 @@ public final class NativeOcr {
                 });
     }
 
-    private synchronized TextRecognizer getSecondRecognizer() {
+    private TextRecognizer getSecondRecognizer() {
         if (secondRecognizer == null) {
             secondRecognizer = TextRecognition.getClient(
                     new ChineseTextRecognizerOptions.Builder().build()
@@ -301,7 +301,7 @@ public final class NativeOcr {
         callback.onComplete(text == null ? "" : text, croppedDataUrl);
     }
 
-    public synchronized void close() {
+    public void close() {
         firstRecognizer.close();
         if (secondRecognizer != null) {
             secondRecognizer.close();
