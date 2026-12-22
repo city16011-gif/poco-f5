@@ -292,6 +292,15 @@ public class FloatingOverlayService extends Service {
                 return false;
             }
             if (action == MotionEvent.ACTION_MOVE && dragEnabled && !dragging) {
+                // 展開卡片只允許從最上方標題列拖曳；訂單按鈕與清單滑動
+                // 不交給外層攔截，避免子 View 收到 CANCEL 而無法點擊。
+                View dragHandle = getChildAt(0);
+                boolean startedOnDragHandle = dragHandle != null
+                        && dragHandle.getVisibility() == View.VISIBLE
+                        && downY >= dragHandle.getTop()
+                        && downY <= dragHandle.getBottom();
+                if (!startedOnDragHandle) return false;
+
                 float dx = event.getX() - downX;
                 float dy = event.getY() - downY;
                 if (Math.hypot(dx, dy) > touchSlop) {
