@@ -390,9 +390,34 @@ public class FloatingOverlayService extends Service {
 
     public static void ensureScreenshotObserverRegistered() {
         FloatingOverlayService service = runningInstance;
-        if (service != null) {
-            service.handler.post(service::registerScreenshotObserverIfPermitted);
+        if (service != null) service.handler.post(service::registerScreenshotObserverIfPermitted);
+    }
+
+    public static void requestScreenshotObserverRebind(String reason) {
+        FloatingOverlayService service = runningInstance;
+        if (service == null) {
+            Log.e("SCREENSHOT_OBSERVER", "rebind_unavailable service_missing reason=" + reason);
+            return;
         }
+        service.handler.post(() -> {
+            Log.w("SCREENSHOT_OBSERVER", "rebind_start reason=" + reason);
+            if (service.screenshotObserver != null) {
+                try {
+                    service.getContentResolver().unregisterContentObserver(service.screenshotObserver);
+                } catch (Exception error) {
+                    Log.e("SCREENSHOT_OBSERVER", "rebind_unregister_failed", error);
+                }
+            }
+            service.screenshotObserver = null;
+            service.screenshotObserverRegistered = false;
+            service.registerScreenshotObserverIfPermitted();
+            if (service.screenshotObserverRegistered) {
+                Log.i("SCREENSHOT_OBSERVER", "rebind_success");
+                service.processLatestScreenshot();
+            } else {
+                Log.e("SCREENSHOT_OBSERVER", "rebind_failed permission_or_registration");
+            }
+        });
     }
 
     public static void flushPendingScreenshotEvents() {
@@ -1132,6 +1157,7 @@ public class FloatingOverlayService extends Service {
     private void updateBallLawDiff(double total) {
         if (ballLawDiff == null || header == null) return;
 
+        if (expanded) return;
         double retainedTotal = Double.isFinite(total) ? Math.max(0d, total) : 0d;
         if (cachedBallLawDiffBg == null) {
             cachedBallLawDiffBg = new GradientDrawable(
