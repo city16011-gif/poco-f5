@@ -5299,10 +5299,10 @@ function importJSON(e) {
         ...restored,
         active: restored.active,
         completed: restored.completed,
-        deliveredOcrImageKeys: Array.isArray(restored.deliveredOcrImageKeys) ? restored.deliveredOcrImageKeys : [],
+        deliveredOcrImageKeys: Array.isArray(restored.deliveredOcrImageKeys) ? restored.deliveredOcrImageKeys : state.deliveredOcrImageKeys,
         lawSettlementPayments: restored.lawSettlementPayments && typeof restored.lawSettlementPayments === "object" && !Array.isArray(restored.lawSettlementPayments)
-          ? restored.lawSettlementPayments : {},
-        lawSettlementArchived: Array.isArray(restored.lawSettlementArchived) ? restored.lawSettlementArchived : [],
+          ? restored.lawSettlementPayments : state.lawSettlementPayments,
+        lawSettlementArchived: Array.isArray(restored.lawSettlementArchived) ? restored.lawSettlementArchived : state.lawSettlementArchived,
         settings: restored.settings && typeof restored.settings === "object"
           ? { ...state.settings, ...restored.settings } : { ...state.settings }
       };
