@@ -687,23 +687,34 @@ public class MainActivity extends AppCompatActivity {
             processNextScreenshotOcr();
         };
         mainHandler.postDelayed(pending.timeout, 60_000L);
-        nativeOcr.recognize(pending.bitmap, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
-            if (!pending.bitmap.isRecycled()) pending.bitmap.recycle();
-            if (pending.finished) return;
-            pending.finished = true;
-            mainHandler.removeCallbacks(pending.timeout);
-            screenshotOcrRunning = false;
-            if (pending.generation == activeOcrSessionId.get()) {
-                if (rawText == null || rawText.trim().isEmpty()) {
-                    if (pending.screenshotId != null) seenScreenshotIds.add(pending.screenshotId);
-                    deliverScreenshotFailure(pending.imageUri, "ocr_empty", null);
-                } else {
-                    deliverScreenshotToWebView(pending.dataUrl, pending.fileName, rawText,
-                            pending.generation, croppedDataUrl, pending.screenshotId, pending.imageUri);
+        try {
+            nativeOcr.recognize(pending.bitmap, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
+                if (!pending.bitmap.isRecycled()) pending.bitmap.recycle();
+                if (pending.finished) return;
+                pending.finished = true;
+                mainHandler.removeCallbacks(pending.timeout);
+                screenshotOcrRunning = false;
+                if (pending.generation == activeOcrSessionId.get()) {
+                    if (rawText == null || rawText.trim().isEmpty()) {
+                        if (pending.screenshotId != null) seenScreenshotIds.add(pending.screenshotId);
+                        deliverScreenshotFailure(pending.imageUri, "ocr_empty", null);
+                    } else {
+                        deliverScreenshotToWebView(pending.dataUrl, pending.fileName, rawText,
+                                pending.generation, croppedDataUrl, pending.screenshotId, pending.imageUri);
+                    }
                 }
+                processNextScreenshotOcr();
+            });
+        } catch (Exception error) {
+            if (!pending.finished) {
+                pending.finished = true;
+                mainHandler.removeCallbacks(pending.timeout);
+                screenshotOcrRunning = false;
+                if (!pending.bitmap.isRecycled()) pending.bitmap.recycle();
+                deliverScreenshotFailure(pending.imageUri, "ocr_start_failed", error);
+                processNextScreenshotOcr();
             }
-            processNextScreenshotOcr();
-        });
+        }
     }
 
     private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation, String croppedDataUrl, String screenshotId, String imageUri) {
