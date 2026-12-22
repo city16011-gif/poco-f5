@@ -27,8 +27,9 @@ public final class NativeOcr {
     private static final float CARD_TOP_SHIFT_RATIO = 0.32f;
     private static final int MAX_SIDE = 960;
 
-    // 只接受亮底小白單；深色卡片直接略過。
+    // 同時接受亮底小白單與暗底小黑單。
     private static final float WHITE_CARD_BRIGHT_RATIO = 0.35f;
+    private static final float BLACK_CARD_DARK_RATIO = 0.35f;
 
     private static final Pattern DOLLAR_AMOUNT_PATTERN = Pattern.compile(
             "\\$\\s*(\\d{2,3}(?:\\.\\d{1,2})?)(?!\\d)",
@@ -196,6 +197,7 @@ public final class NativeOcr {
 
         int total = 0;
         int brightCount = 0;
+        int darkCount = 0;
 
         int startY = Math.round(h * 0.12f);
         int endY = Math.round(h * 0.92f);
@@ -208,13 +210,16 @@ public final class NativeOcr {
                         + 0.114f * Color.blue(pixel);
                 total++;
                 if (lum >= 195f) brightCount++;
+                if (lum <= 90f) darkCount++;
             }
         }
 
         if (total == 0) return false;
 
         float brightRatio = (float) brightCount / total;
-        return brightRatio >= WHITE_CARD_BRIGHT_RATIO;
+        float darkRatio = (float) darkCount / total;
+        return brightRatio >= WHITE_CARD_BRIGHT_RATIO
+                || darkRatio >= BLACK_CARD_DARK_RATIO;
     }
 
     // 金額以外還必須出現外送訂單畫面線索，避免一般截圖中的金額誤開單。
