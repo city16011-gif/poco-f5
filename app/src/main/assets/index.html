@@ -1556,6 +1556,27 @@ function collectPreviewImageItems() {
   return items;
 }
 
+function findOrderImageRecord(orderId) {
+  const id = String(orderId || "").replace(/::ocr$/, "");
+  for (const order of (state.active || [])) {
+    if (order.type === "stack") {
+      const item = (order.items || []).find(x => String(x.id) === id);
+      if (item) return item;
+    } else if (String(order.id) === id) return order;
+  }
+  return (state.completed || []).find(x => String(x.id) === id) || null;
+}
+
+function persistImageStatusOnly() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state, (key, value) =>
+      (key === "previewDataUrl" || key === "ocrCropDataUrl") ? undefined : value
+    ));
+  } catch (error) {
+    console.error("圖片狀態保存失敗", error);
+  }
+}
+
 function savePreviewImagesAsync() {
   const images = collectPreviewImageItems().filter(item =>
     !previewImageInFlight.has(item.id) &&
@@ -1575,7 +1596,13 @@ function savePreviewImagesAsync() {
       images.forEach(item => {
         previewImageInFlight.delete(item.id);
         previewImageWriteCache.set(item.id, item.dataUrl);
+        const record = findOrderImageRecord(item.id);
+        if (record) {
+          record.imageStatus = "saved";
+          delete record.imageError;
+        }
       });
+      persistImageStatusOnly();
       db.close();
       resolve();
     };
@@ -1589,7 +1616,18 @@ function savePreviewImagesAsync() {
     tx.onerror = () => fail(tx.error);
     tx.onabort = () => fail(tx.error);
   })).catch(err => {
-    console.warn("訂單截圖背景存檔失敗", err);
+    const message = String(err && err.message ? err.message : err);
+    images.forEach(item => {
+      previewImageInFlight.delete(item.id);
+      const record = findOrderImageRecord(item.id);
+      if (record) {
+        record.imageStatus = "save_failed";
+        record.imageError = message;
+      }
+    });
+    persistImageStatusOnly();
+    console.error("訂單截圖背景存檔失敗", { orderIds: images.map(x => x.id), error: message });
+    setStatus("訂單圖片保存失敗，原有圖片未覆蓋；請重新抓圖或手動選圖");
   });
 }
 
