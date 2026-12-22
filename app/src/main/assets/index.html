@@ -1642,6 +1642,8 @@ function loadPreviewImagesAsync() {
         if (!item.previewDataUrl && byId.has(String(item.id))) item.previewDataUrl = byId.get(String(item.id));
         const cropKey = String(item.id) + "::ocr";
         if (!item.ocrCropDataUrl && byId.has(cropKey)) item.ocrCropDataUrl = byId.get(cropKey);
+        if (item.previewDataUrl || item.ocrCropDataUrl) item.imageStatus = "saved";
+        else if (item.sourceImageUri) item.imageStatus = "missing";
       };
       (state.active || []).forEach(order => {
         if (order.type === "stack") (order.items || []).forEach(apply);
@@ -3519,7 +3521,7 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
   const sAddr = String(shopAddr || "").trim();
   const cAddr = String(custAddr || "").trim();
   const snapImg = getCurrentPreviewDataUrl();
-  const ocrCropDataUrl = lastNativeOcrCropDataUrl || null;
+  const ocrCropDataUrl = lastNativeOcrCropDataUrl || snapImg || null;
   const ocrImageKey = lastCurrentOcrImageKey || "";
   const sub = {
     id: uid("sub"),
@@ -3760,6 +3762,12 @@ function recordDone(item, now, kind, stackGroupId = null) {
     seq,
     id: item.id,
     kind,
+    previewDataUrl: item.previewDataUrl || null,
+    ocrCropDataUrl: item.ocrCropDataUrl || item.previewDataUrl || null,
+    ocrImageKey: String(item.ocrImageKey || ""),
+    sourceImageUri: String(item.sourceImageUri || ""),
+    imageStatus: String(item.imageStatus || (item.previewDataUrl || item.ocrCropDataUrl ? "saved" : "capture_missing")),
+    imageReadStatus: String(item.imageReadStatus || "manual"),
     amount: item.amount,
     bonus: validBonus,
     hasBonusKeyword: Boolean(item.hasBonusKeyword || validBonus !== null),
