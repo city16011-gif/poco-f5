@@ -5465,9 +5465,7 @@ let lastNativeOverlayImageSignature = "";
 
 function getCompletedActualLawDiffTotal() {
   const completed = Array.isArray(state.completed) ? state.completed : [];
-  const todayKey = fmtYMD(Date.now());
   return completed.reduce((sum, record) => {
-    if (record.finishedAt && fmtYMD(Number(record.finishedAt)) !== todayKey) return sum;
     const value = Number(record.statutoryActualDiff ?? record.lawDiff ?? 0);
     return sum + (Number.isFinite(value) && value > 0 ? value : 0);
   }, 0);
@@ -5480,7 +5478,7 @@ function syncNativeOverlay(force = false, resend = false) {
   let count = 0;
   let grossAmount = 0;
   let cashAmount = 0;
-  let lawDiffTotal = 0;
+  let lawDiffTotal = getCompletedActualLawDiffTotal();
 
   const orders = getSortedActiveList(activeList).map(x => {
     if (x.type === "single") {
@@ -5596,7 +5594,7 @@ function syncNativeOverlayDynamic() {
   const now = Date.now();
   const activeList = Array.isArray(state.active) ? state.active : [];
 
-  let lawDiffTotal = 0;
+  let lawDiffTotal = getCompletedActualLawDiffTotal();
   const lawDiffs = getSortedActiveList(activeList).flatMap(x => {
     if (x.type === "single") {
       const elapsed = secDiff(x.start, now);
