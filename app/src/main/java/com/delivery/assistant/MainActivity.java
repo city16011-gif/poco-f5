@@ -40,8 +40,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -63,12 +61,27 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private static final class PendingScreenshot {
+        final String dataUrl, fileName, screenshotId, imageUri;
+        final long generation;
+        final Bitmap bitmap;
+        boolean finished;
+        Runnable timeout;
+        PendingScreenshot(String dataUrl, String fileName, long generation,
+                          String screenshotId, String imageUri, Bitmap bitmap) {
+            this.dataUrl = dataUrl; this.fileName = fileName; this.generation = generation;
+            this.screenshotId = screenshotId; this.imageUri = imageUri; this.bitmap = bitmap;
+        }
+    }
+
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private volatile long lastScreenshotObserverCallbackMs = 0L;
     private static volatile long lastRescanAttemptMs = 0L;
     private static final long RESCAN_INTERVAL_MS = 110_000L;
     private final Set<String> seenScreenshotIds = new HashSet<>();
+    private final ArrayDeque<PendingScreenshot> screenshotOcrQueue = new ArrayDeque<>();
+    private boolean screenshotOcrRunning = false;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final NativeOcr nativeOcr = new NativeOcr();
@@ -620,7 +633,10 @@ public class MainActivity extends AppCompatActivity {
     private void pushScreenshotToWebView(String dataUrl, String fileName, long generation, String screenshotId, String imageUri) {
         if (dataUrl == null || generation != activeOcrSessionId.get()) return;
         int comma = dataUrl.indexOf(',');
-        if (comma < 0) return;
+        if (comma < 0) {
+            deliverScreenshotFailure(imageUri, "invalid_data_url", null);
+            return;
+        }
         Bitmap bitmap = null;
         try {
             byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
@@ -632,31 +648,53 @@ public class MainActivity extends AppCompatActivity {
             deliverScreenshotFailure(imageUri, "bitmap_decode_empty", null);
             return;
         }
-        final Bitmap source = bitmap;
-        // ioExecutor 逐張等待 OCR 完成，確保連續截圖依拍攝順序送入 WebView。
-        CountDownLatch completed = new CountDownLatch(1);
-        nativeOcr.recognize(source, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
-            try {
-                if (!source.isRecycled()) source.recycle();
-                if (generation != activeOcrSessionId.get()) return;
-                if (rawText == null || rawText.trim().isEmpty()) {
-                    if (screenshotId != null) seenScreenshotIds.add(screenshotId);
-                    deliverScreenshotFailure(imageUri, "ocr_empty", null);
-                    return;
-                }
-                deliverScreenshotToWebView(dataUrl, fileName, rawText, generation, croppedDataUrl, screenshotId, imageUri);
-            } finally {
-                completed.countDown();
+        PendingScreenshot pending = new PendingScreenshot(dataUrl, fileName, generation,
+                screenshotId, imageUri, bitmap);
+        mainHandler.post(() -> {
+            if (pending.generation != activeOcrSessionId.get()) {
+                if (!pending.bitmap.isRecycled()) pending.bitmap.recycle();
+                return;
             }
+            screenshotOcrQueue.addLast(pending);
+            processNextScreenshotOcr();
         });
-        try {
-            if (!completed.await(60, TimeUnit.SECONDS)) {
-                deliverScreenshotFailure(imageUri, "ocr_timeout_60s", null);
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            deliverScreenshotFailure(imageUri, "ocr_wait_interrupted", interrupted);
+    }
+
+    private void processNextScreenshotOcr() {
+        if (screenshotOcrRunning) return;
+        PendingScreenshot pending = screenshotOcrQueue.pollFirst();
+        if (pending == null) return;
+        if (pending.generation != activeOcrSessionId.get()) {
+            if (!pending.bitmap.isRecycled()) pending.bitmap.recycle();
+            processNextScreenshotOcr();
+            return;
         }
+        screenshotOcrRunning = true;
+        pending.timeout = () -> {
+            if (pending.finished) return;
+            pending.finished = true;
+            screenshotOcrRunning = false;
+            deliverScreenshotFailure(pending.imageUri, "ocr_timeout_60s", null);
+            processNextScreenshotOcr();
+        };
+        mainHandler.postDelayed(pending.timeout, 60_000L);
+        nativeOcr.recognize(pending.bitmap, ocrCallbackExecutor, (rawText, croppedDataUrl) -> {
+            if (!pending.bitmap.isRecycled()) pending.bitmap.recycle();
+            if (pending.finished) return;
+            pending.finished = true;
+            mainHandler.removeCallbacks(pending.timeout);
+            screenshotOcrRunning = false;
+            if (pending.generation == activeOcrSessionId.get()) {
+                if (rawText == null || rawText.trim().isEmpty()) {
+                    if (pending.screenshotId != null) seenScreenshotIds.add(pending.screenshotId);
+                    deliverScreenshotFailure(pending.imageUri, "ocr_empty", null);
+                } else {
+                    deliverScreenshotToWebView(pending.dataUrl, pending.fileName, rawText,
+                            pending.generation, croppedDataUrl, pending.screenshotId, pending.imageUri);
+                }
+            }
+            processNextScreenshotOcr();
+        });
     }
 
     private void deliverScreenshotToWebView(String dataUrl, String fileName, String nativeOcrText, long generation, String croppedDataUrl, String screenshotId, String imageUri) {
