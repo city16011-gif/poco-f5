@@ -802,25 +802,18 @@ public class MainActivity extends AppCompatActivity {
                     output.flush();
                 }
 
-                // 寫入串流關閉後，再確認 MediaStore 中的檔案名稱、位置與大小。
-                try (Cursor verify = getContentResolver().query(
-                        savedUri,
-                        new String[]{
-                                MediaStore.Files.FileColumns.DISPLAY_NAME,
-                                MediaStore.Files.FileColumns.RELATIVE_PATH,
-                                MediaStore.Files.FileColumns.SIZE
-                        },
-                        null, null, null)) {
-                    if (verify == null || !verify.moveToFirst()) {
-                        throw new java.io.IOException("寫入後找不到備份檔");
+                // 重新讀取實際檔案內容驗證，避免依賴不同 Android 裝置
+                // 可能回報不一致的 MediaStore SIZE / RELATIVE_PATH 欄位。
+                try (java.io.InputStream input = getContentResolver().openInputStream(savedUri);
+                     java.io.ByteArrayOutputStream readBack = new java.io.ByteArrayOutputStream()) {
+                    if (input == null) throw new java.io.IOException("寫入後無法重新讀取備份檔");
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        readBack.write(buffer, 0, count);
                     }
-                    String actualName = verify.getString(0);
-                    String actualPath = verify.getString(1);
-                    long actualSize = verify.getLong(2);
-                    if (!safeName.equals(actualName)
-                            || !(folder + "/").equals(actualPath)
-                            || actualSize != backupBytes.length) {
-                        throw new java.io.IOException("備份檔驗證失敗");
+                    if (!java.util.Arrays.equals(backupBytes, readBack.toByteArray())) {
+                        throw new java.io.IOException("備份檔內容驗證失敗");
                     }
                 }
                 return folder + "/" + safeName;
