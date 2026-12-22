@@ -434,6 +434,12 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
+    public static void onBackgroundOcrFailed(String imageUri, String stage) {
+        MainActivity host = overlayHost;
+        android.util.Log.e("SCREENSHOT_PIPELINE", "stage=" + stage + " imageUri=" + imageUri);
+        if (host != null) host.deliverScreenshotFailure(imageUri, stage, null);
+    }
+
     public static void onScreenWokenUpFromService() {
         MainActivity host = overlayHost;
         if (host != null) host.onScreenWokenUp();
