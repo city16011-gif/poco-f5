@@ -72,6 +72,7 @@ public class FloatingOverlayService extends Service {
 
     private ContentObserver screenshotObserver;
     private boolean screenshotObserverRegistered = false;
+    private long lastScreenshotRebindMs = 0L;
     private BroadcastReceiver screenWakeReceiver;
 
     // 截圖讀取與 ML Kit OCR 全部由常駐前景服務執行，不依賴 MainActivity 存活。
@@ -400,6 +401,12 @@ public class FloatingOverlayService extends Service {
             return;
         }
         service.handler.post(() -> {
+            long now = System.currentTimeMillis();
+            if (now - service.lastScreenshotRebindMs < 15_000L) {
+                Log.w("SCREENSHOT_OBSERVER", "rebind_throttled reason=" + reason);
+                return;
+            }
+            service.lastScreenshotRebindMs = now;
             Log.w("SCREENSHOT_OBSERVER", "rebind_start reason=" + reason);
             if (service.screenshotObserver != null) {
                 try {
