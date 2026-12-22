@@ -3258,7 +3258,8 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
 
   pendingStackAfterOCR = autoMode ? false : Boolean(asStack);
   busyOCR = true;
-  
+  lastCurrentOcrImageUri = "";
+
   try {
     // 僅使用 Android 原生端傳入的 OCR 結果；網頁端 Tesseract 已停用。
     const raw = String(nativeOcrText || "").trim();
@@ -5371,6 +5372,7 @@ function importJSON(e) {
         ...restored,
         active: restored.active,
         completed: restored.completed,
+        imageFailures: Array.isArray(restored.imageFailures) ? restored.imageFailures.slice(-30) : [],
         settledLawDiffTotal: Number.isFinite(Number(restored.settledLawDiffTotal))
           ? Math.max(0, Number(restored.settledLawDiffTotal))
           : restored.completed.reduce((sum, record) => {
@@ -5404,6 +5406,7 @@ function resetAll() {
   if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('idle');
   state.active = [];
   state.settledLawDiffTotal = 0;
+  state.imageFailures = [];
   state.currentMainOrderId = null;
   lastAutoOcrGroupId = null;
   state.completed = [];
