@@ -1262,10 +1262,10 @@ public class FloatingOverlayService extends Service {
         header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setGravity(Gravity.CENTER);
-        header.setPadding(dp(10), 0, dp(10), 0);
+        header.setPadding(dp(12), 0, dp(12), 0);
         applyBallStyle(false);
-        header.setMinimumWidth(dp(66));
-        header.setMinimumHeight(dp(64));
+        header.setMinimumWidth(dp(68));
+        header.setMinimumHeight(dp(66));
 
         title = new TextView(this);
         title.setText("");
@@ -1287,7 +1287,7 @@ public class FloatingOverlayService extends Service {
         ballLawDiff = new TextView(this);
         ballLawDiff.setGravity(Gravity.CENTER);
         ballLawDiff.setTextColor(Color.rgb(253, 224, 71));
-        ballLawDiff.setTextSize(13);
+        ballLawDiff.setTextSize(14);
         ballLawDiff.setTypeface(null, Typeface.BOLD);
         ballLawDiff.setSingleLine(true);
         ballLawDiff.setMaxWidth(dp(90));
@@ -1297,7 +1297,7 @@ public class FloatingOverlayService extends Service {
         LinearLayout.LayoutParams lawDiffLp = new LinearLayout.LayoutParams(-2, -2);
         lawDiffLp.topMargin = dp(2);
         header.addView(ballLawDiff, lawDiffLp);
-        root.addView(header, new LinearLayout.LayoutParams(-2, dp(64)));
+        root.addView(header, new LinearLayout.LayoutParams(-2, dp(66)));
 
         panelHeader = new LinearLayout(this);
         panelHeader.setOrientation(LinearLayout.HORIZONTAL);
@@ -1356,8 +1356,8 @@ public class FloatingOverlayService extends Service {
                         float dy = event.getRawY() - downY;
                         if (!moved && Math.hypot(dx, dy) > dp(7)) moved = true;
                         if (moved) {
-                            int maxX = Math.max(0, cachedScreenW - dp(66));
-                            int maxY = Math.max(0, cachedScreenH - dp(64));
+                            int maxX = Math.max(0, cachedScreenW - dp(68));
+                            int maxY = Math.max(0, cachedScreenH - dp(66));
                             scheduleDragUpdate(
                                     Math.max(0, Math.min(maxX, startX + Math.round(dx))),
                                     Math.max(0, Math.min(maxY, startY + Math.round(dy))));
@@ -1387,7 +1387,7 @@ public class FloatingOverlayService extends Service {
         });
 
         windowParams = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT, dp(64),
+                WindowManager.LayoutParams.WRAP_CONTENT, dp(66),
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                         ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                         : WindowManager.LayoutParams.TYPE_PHONE,
