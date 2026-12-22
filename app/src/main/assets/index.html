@@ -33,6 +33,26 @@ body {
   font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
 }
 
+#singleOrderDataCard {
+  min-width: 0;
+  overflow: visible;
+}
+
+#singleOrderDataCard .fields,
+#singleOrderDataCard #cashFieldBox {
+  overflow: visible;
+}
+
+#previewBox {
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+#previewBox img {
+  object-fit: contain;
+}
+
 .wrap {
   max-width: 780px;
   margin: 0 auto;
@@ -1255,6 +1275,9 @@ header h1 {
       </div>
       <div id="previewBox" class="preview-box">尚未選擇圖片</div>
       <div id="stackImgCaption" class="muted" style="margin-top:6px;text-align:center;"></div>
+    </div>
+
+    <div class="card" id="singleOrderDataCard">
       <div id="statusText" class="status-text">等待截圖或手動輸入</div>
       <pre id="ocrRawBox" class="ocr-raw hidden"></pre>
 
@@ -1294,11 +1317,6 @@ header h1 {
           <input id="cashInput" type="number" step="1" min="0" placeholder="輸入收取現金金額">
         </label>
       </div>
-
-
-
-
-
     </div>
   </section>
 
@@ -3805,6 +3823,13 @@ function clearOCRPreviewOnDeliver(statusMsg = null) {
   fileObj = null;
   currentCropBox = null;
   lastCapturedPreviewDataUrl = null;
+  lastNativeOcrCropDataUrl = null;
+  lastCurrentOcrImageKey = "";
+  lastCurrentOcrImageUri = "";
+  lastAutoCreatedOrderId = null;
+  lastAutoCreatedStackItemId = null;
+  lastAutoOcrGroupId = null;
+  currentBonusEditOrder = null;
   activeStackPreviewIdx = 0;
   if (previewUrl) {
     try { URL.revokeObjectURL(previewUrl); } catch (_) {}
@@ -3873,13 +3898,9 @@ function deliverSub(stackId, subId) {
     clearCurrentMainOrder(stackId);
     clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（夾疊子單 $${sub.amount} / ${sub.km} km / ${fmtHMS(rec.durationSec)}），整組已送達`);
   } else {
+    clearOCRPreviewOnDeliver(`已記錄第 #${rec.seq} 單（夾疊子單 ${sub.amount} / ${sub.km} km）；其他進行中子單資料已保留`);
     saveState();
     renderAll();
-    if (nextRemaining) {
-      const remIdx = stk.items.findIndex(i => i.id === nextRemaining.id);
-      applyOrderSnapshotToForm(nextRemaining, `已切換至剩餘子單 #${remIdx >= 0 ? remIdx + 1 : 1}`);
-    }
-    setStatus(`已記錄第 #${rec.seq} 單（${sub.amount} / ${sub.km} km），已保留其他計時子單的圖片與辨識資料`);
     return;
   }
   saveState();
@@ -3928,16 +3949,9 @@ function cancelSub(stackId, subId) {
       }
     }
   }
+  clearOCRPreviewOnDeliver(`已取消夾疊子單（${sub.amount} / ${sub.km} km）；其他進行中子單資料已保留`);
   saveState();
   renderAll();
-  if (remainingPending.length > 0) {
-    const nextRemaining = remainingPending[0];
-    const remIdx = stk.items.findIndex(i => i.id === nextRemaining.id);
-    applyOrderSnapshotToForm(nextRemaining, `已保留剩餘子單 #${remIdx >= 0 ? remIdx + 1 : 1}`);
-    setStatus(`已取消夾疊子單（${sub.amount} / ${sub.km} km），其他計時子單的圖片與辨識資料已保留`);
-  } else {
-    clearOCRPreviewOnDeliver(`已取消夾疊子單（${sub.amount} / ${sub.km} km）`);
-  }
 }
 
 function deliverStackAll(stackId) {
