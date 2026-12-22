@@ -795,10 +795,33 @@ public class MainActivity extends AppCompatActivity {
                     createdNew = true;
                 }
                 if (savedUri == null) return "儲存失敗：無法建立檔案";
+                byte[] backupBytes = (jsonContent == null ? "" : jsonContent).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 try (java.io.OutputStream output = getContentResolver().openOutputStream(savedUri, "wt")) {
                     if (output == null) throw new java.io.IOException("無法開啟輸出串流");
-                    output.write((jsonContent == null ? "" : jsonContent).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    output.write(backupBytes);
                     output.flush();
+                }
+
+                // 寫入串流關閉後，再確認 MediaStore 中的檔案名稱、位置與大小。
+                try (Cursor verify = getContentResolver().query(
+                        savedUri,
+                        new String[]{
+                                MediaStore.Files.FileColumns.DISPLAY_NAME,
+                                MediaStore.Files.FileColumns.RELATIVE_PATH,
+                                MediaStore.Files.FileColumns.SIZE
+                        },
+                        null, null, null)) {
+                    if (verify == null || !verify.moveToFirst()) {
+                        throw new java.io.IOException("寫入後找不到備份檔");
+                    }
+                    String actualName = verify.getString(0);
+                    String actualPath = verify.getString(1);
+                    long actualSize = verify.getLong(2);
+                    if (!safeName.equals(actualName)
+                            || !(folder + "/").equals(actualPath)
+                            || actualSize != backupBytes.length) {
+                        throw new java.io.IOException("備份檔驗證失敗");
+                    }
                 }
                 return folder + "/" + safeName;
             } catch (Exception e) {
