@@ -1438,6 +1438,7 @@ let state = {
   active: [],
   currentMainOrderId: null,
   completed: [],
+  settledLawDiffTotal: 0,
   lawSettlementPayments: {},
   lawSettlementArchived: [],
   settings: { hourlyRate: 245, floorPay: 45, kmRateTarget: 18, platform: "uber" },
@@ -1648,6 +1649,12 @@ function loadState() {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed.active)) state.active = parsed.active;
     if (Array.isArray(parsed.completed)) state.completed = parsed.completed;
+    const legacySettled = state.completed.reduce((sum, record) => {
+      const value = Number(record.statutoryActualDiff ?? record.lawDiff ?? 0);
+      return sum + (Number.isFinite(value) && value > 0 ? value : 0);
+    }, 0);
+    state.settledLawDiffTotal = Number.isFinite(Number(parsed.settledLawDiffTotal))
+      ? Math.max(0, Number(parsed.settledLawDiffTotal)) : legacySettled;
     if (Array.isArray(parsed.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = parsed.deliveredOcrImageKeys;
     if (parsed.lawSettlementPayments && typeof parsed.lawSettlementPayments === "object" && !Array.isArray(parsed.lawSettlementPayments)) {
       state.lawSettlementPayments = parsed.lawSettlementPayments;
@@ -3053,6 +3060,7 @@ let currentBonusEditOrder = null;
 let lastAutoOcrGroupId = null;
 let lastNativeOcrCropDataUrl = null;
 let lastCurrentOcrImageKey = "";
+let lastCurrentOcrImageUri = "";
 
 function lockDeliveredOcrImage(item) {
   const key = String(item && item.ocrImageKey || "");
@@ -3185,7 +3193,7 @@ function repickImageForReOCR() {
   triggerPickImage(shouldStack);
 }
 
-async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "", originalScreenshotDataUrl = "") {
+async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, sessionId = null, nativeCropDataUrl = null, imageKey = "", originalScreenshotDataUrl = "", sourceImageUri = "") {
   if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
   const effectiveStack = autoMode ? false : Boolean(asStack);
   if (busyOCR) {
@@ -3240,6 +3248,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     if (sessionId !== null && Number(sessionId) !== activeOcrSessionId) return;
     if (nativeCropDataUrl) lastNativeOcrCropDataUrl = nativeCropDataUrl;
     if (imageKey) lastCurrentOcrImageKey = imageKey;
+    if (sourceImageUri) lastCurrentOcrImageUri = String(sourceImageUri);
     const bonusAmt = parseBaseBonus(raw, amt);
     const hasBonusKw = hasBonusCharKeyword(raw);
 
@@ -3439,6 +3448,8 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
     previewDataUrl: snapImg,
     ocrCropDataUrl: ocrCropDataUrl || snapImg || null,
     ocrImageKey,
+    sourceImageUri: String(lastCurrentOcrImageUri || ""),
+    imageStatus: (snapImg || ocrCropDataUrl) ? "saved" : "capture_missing",
     shopAddr: sAddr,
     custAddr: cAddr,
     start: Date.now(),
@@ -3448,6 +3459,7 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
   notifyNativeOverlayImmediately(true);
   lastNativeOcrCropDataUrl = null;
   lastCurrentOcrImageKey = "";
+  lastCurrentOcrImageUri = "";
   saveState();
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
@@ -3479,6 +3491,8 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
     previewDataUrl: snapImg,
     ocrCropDataUrl,
     ocrImageKey,
+    sourceImageUri: String(lastCurrentOcrImageUri || ""),
+    imageStatus: (snapImg || ocrCropDataUrl) ? "saved" : "capture_missing",
     shopAddr: sAddr,
     custAddr: cAddr,
     fromPlus: Boolean(fromPlus),
@@ -3519,9 +3533,11 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
             statutoryEstimatedDiff: Number(base.statutoryEstimatedDiff || 0),
             cash: Number(base.cash || 0),
             hasCashKeyword: Boolean(base.hasCashKeyword),
-            previewDataUrl: base.previewDataUrl || snapImg,
-            ocrCropDataUrl: base.ocrCropDataUrl || base.previewDataUrl || lastNativeOcrCropDataUrl || snapImg || null,
-            ocrImageKey: base.ocrImageKey || lastCurrentOcrImageKey || "",
+            previewDataUrl: base.previewDataUrl || null,
+            ocrCropDataUrl: base.ocrCropDataUrl || null,
+            ocrImageKey: base.ocrImageKey || "",
+            sourceImageUri: String(base.sourceImageUri || ""),
+            imageStatus: base.imageStatus || (base.previewDataUrl || base.ocrCropDataUrl ? "saved" : "capture_missing"),
             shopAddr: String(base.shopAddr || ""),
             custAddr: String(base.custAddr || ""),
             start: base.start,
@@ -3541,6 +3557,7 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
   notifyNativeOverlayImmediately(true);
   lastNativeOcrCropDataUrl = null;
   lastCurrentOcrImageKey = "";
+  lastCurrentOcrImageUri = "";
   saveState();
   renderAll();
   const addrNote = (sAddr || cAddr) ? ` · 店:${sAddr || "—"} → 客:${cAddr || "—"}` : "";
@@ -3721,6 +3738,7 @@ function recordDone(item, now, kind, stackGroupId = null) {
     lawDiff: cardDiff,
     lawCalculated: true,
   });
+  state.settledLawDiffTotal = Math.max(0, Number(state.settledLawDiffTotal || 0)) + cardDiff;
 }
 
 function clearOCRPreviewOnDeliver(statusMsg = null) {
@@ -5335,6 +5353,7 @@ function importJSON(e) {
 function resetAll() {
   if (typeof window.setUberOcrStatus === "function") window.setUberOcrStatus('idle');
   state.active = [];
+  state.settledLawDiffTotal = 0;
   state.currentMainOrderId = null;
   lastAutoOcrGroupId = null;
   state.completed = [];
@@ -5481,11 +5500,23 @@ let lastNativeOverlaySignature = "";
 let lastNativeOverlayImageSignature = "";
 
 function getCompletedActualLawDiffTotal() {
-  const completed = Array.isArray(state.completed) ? state.completed : [];
-  return completed.reduce((sum, record) => {
-    const value = Number(record.statutoryActualDiff ?? record.lawDiff ?? 0);
-    return sum + (Number.isFinite(value) && value > 0 ? value : 0);
-  }, 0);
+  const value = Number(state.settledLawDiffTotal || 0);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function buildActiveLawDiffMap(now = Date.now()) {
+  const activeMap = new Map();
+  (Array.isArray(state.active) ? state.active : []).forEach(order => {
+    if (order.type === "single") {
+      activeMap.set("single:" + String(order.id), calcOrderDiffSec(order.amount, secDiff(order.start, now), order.multiplier || 1));
+      return;
+    }
+    (Array.isArray(order.items) ? order.items : []).forEach(item => {
+      if (!item.delivered) activeMap.set("stackItem:" + String(item.id),
+        calcOrderDiffSec(item.amount, secDiff(item.start || order.start, now), item.multiplier || 1));
+    });
+  });
+  return activeMap;
 }
 
 function syncNativeOverlay(force = false, resend = false) {
@@ -5495,7 +5526,9 @@ function syncNativeOverlay(force = false, resend = false) {
   let count = 0;
   let grossAmount = 0;
   let cashAmount = 0;
-  let lawDiffTotal = getCompletedActualLawDiffTotal();
+  const activeLawDiffMap = buildActiveLawDiffMap(now);
+  let lawDiffTotal = getCompletedActualLawDiffTotal()
+    + Array.from(activeLawDiffMap.values()).reduce((sum, value) => sum + value, 0);
 
   const orders = getSortedActiveList(activeList).map(x => {
     if (x.type === "single") {
@@ -5505,7 +5538,6 @@ function syncNativeOverlay(force = false, resend = false) {
       const elapsed = secDiff(x.start, now);
       const lawSeconds = elapsed;
       const diff = calcOrderDiffSec(x.amount, lawSeconds, x.multiplier || 1);
-      lawDiffTotal += diff;
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
         start: Number(x.start || now), picked: Boolean(x.pickedAt),
@@ -5526,14 +5558,6 @@ function syncNativeOverlay(force = false, resend = false) {
     count += pending.length;
     grossAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.amount || 0)), 0);
     cashAmount += pending.reduce((sum, i) => sum + Math.max(0, Number(i.cash || 0)), 0);
-    pending.forEach(i => {
-      lawDiffTotal += calcOrderDiffSec(
-        i.amount,
-        secDiff(i.start || x.start, now),
-        i.multiplier || 1
-      );
-    });
-
     return {
       type: "stack", id: String(x.id), pending: pending.length,
       amount: String(pending.reduce((sum, i) => sum + Number(i.amount || 0), 0)),
@@ -5571,6 +5595,7 @@ function syncNativeOverlay(force = false, resend = false) {
       : x.type === "stack" && Array.isArray(x.items) && x.items.some(i => !i.delivered && (Number(i.cash || 0) > 0 || Boolean(i.hasCashKeyword)))),
     grossAmount: Number(grossAmount.toFixed(2)),
     cashDiff: Number(cashAmount.toFixed(2)),
+    settledLawDiffTotal: Number(getCompletedActualLawDiffTotal().toFixed(2)),
     lawDiff: Number(lawDiffTotal.toFixed(2)),
     kmRateTarget: Number(state.settings.kmRateTarget || 18),
     orders
@@ -5609,37 +5634,16 @@ let lastOverlayDynamicJson = "";
 function syncNativeOverlayDynamic() {
   if (!window.AndroidBridge || typeof window.AndroidBridge.updateOverlayDynamic !== "function") return;
   const now = Date.now();
-  const activeList = Array.isArray(state.active) ? state.active : [];
-
-  let lawDiffTotal = getCompletedActualLawDiffTotal();
-  const lawDiffs = getSortedActiveList(activeList).flatMap(x => {
-    if (x.type === "single") {
-      const elapsed = secDiff(x.start, now);
-      const lawSeconds = elapsed;
-      const diff = calcOrderDiffSec(x.amount, lawSeconds, x.multiplier || 1);
-      lawDiffTotal += diff;
-      return {
-        key: "single:" + String(x.id),
-        value: formatDiffText(diff),
-        calculated: true
-      };
-    }
-
-    const items = Array.isArray(x.items) ? x.items : [];
-    return items.filter(i => !i.delivered).map(i => {
-      const elapsed = secDiff(i.start || x.start, now);
-      const diff = calcOrderDiffSec(i.amount, elapsed, i.multiplier || 1);
-      lawDiffTotal += diff;
-      return {
-        key: "stackItem:" + String(i.id),
-        value: formatDiffText(diff),
-        calculated: true
-      };
-    });
-  });
-
+  const activeLawDiffMap = buildActiveLawDiffMap(now);
+  const lawDiffTotal = getCompletedActualLawDiffTotal()
+    + Array.from(activeLawDiffMap.values()).reduce((sum, value) => sum + value, 0);
+  const lawDiffs = Array.from(activeLawDiffMap.entries()).map(([key, value]) => ({
+    key, value: formatDiffText(value), calculated: true
+  }));
   const payload = {
     sessionId: Number(activeOcrSessionId || 0),
+    settledLawDiffTotal: Number(getCompletedActualLawDiffTotal().toFixed(2)),
+    activeLawDiffMap: Object.fromEntries(activeLawDiffMap),
     lawDiffTotal: Number(lawDiffTotal.toFixed(2)),
     lawDiffs
   };
@@ -5997,6 +6001,7 @@ if ($("cashInput")) {
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       if (!targetFile) {
         setStatus("自動截圖未取得有效圖檔，已保留手動選圖與手動輸入");
+        window.handleNativeScreenshotFailure?.(String(opts.imageUri || ""), "invalid_source");
         return { ok: false, reason: "invalid_source" };
       }
 
@@ -6013,6 +6018,7 @@ if ($("cashInput")) {
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       lastCapturedPreviewDataUrl = getCurrentPreviewDataUrl();
 
+      lastCurrentOcrImageUri = String(opts.imageUri || "");
       const imgKey = quickImageKey(opts.nativeOcrCropDataUrl || lastCapturedPreviewDataUrl);
       if (imgKey && Array.isArray(state.deliveredOcrImageKeys) && state.deliveredOcrImageKeys.includes(imgKey)) {
         setStatus("此張訂單截圖已送達鎖定，略過重複開單");
@@ -6034,12 +6040,13 @@ if ($("cashInput")) {
       const originalScreenshotDataUrl = typeof inputSource === "string" && inputSource.startsWith("data:image/")
         ? inputSource : "";
       await runOCR(asStack, opts.nativeOcrText || null, true, requestSessionId,
-        opts.nativeOcrCropDataUrl || null, imgKey, originalScreenshotDataUrl);
+        opts.nativeOcrCropDataUrl || null, imgKey, originalScreenshotDataUrl, String(opts.imageUri || ""));
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       return { ok: true, asStack };
     } catch (err) {
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       setStatus(`自動截圖處理失敗，請改用手動選圖或輸入：${err.message || err}`);
+      window.handleNativeScreenshotFailure?.(String(opts.imageUri || ""), String(err.message || err));
       return { ok: false, reason: "ocr_or_crop_error", error: String(err.message || err) };
     }
   };
@@ -6050,6 +6057,11 @@ if ($("cashInput")) {
     const queuedRun = autoScreenshotQueue.then(() => processAutoScreenshot(inputSource, opts));
     autoScreenshotQueue = queuedRun.catch(() => {});
     return queuedRun;
+  };
+
+  window.handleNativeScreenshotFailure = function(imageUri, reason) {
+    console.warn("原生截圖管線失敗", { imageUri: String(imageUri || ""), reason: String(reason || "") });
+    setStatus("截圖讀取／辨識失敗，原訂單資料未覆蓋；請手動補抓或選圖");
   };
 
   window.DeliveryAssistantAuto = {
