@@ -3421,7 +3421,7 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
   const cAddr = String(custAddr || "").trim();
   if ($("minInput") && autoMins != null && !$("minInput").value) $("minInput").value = autoMins;
   const snapImg = getCurrentPreviewDataUrl();
-  const ocrCropDataUrl = lastNativeOcrCropDataUrl || null;
+  const ocrCropDataUrl = lastNativeOcrCropDataUrl || snapImg || null;
   const ocrImageKey = lastCurrentOcrImageKey || "";
   const orderId = uid("ord");
   state.active.unshift({
@@ -3437,7 +3437,7 @@ function createSingle(amount, km, minutes, cash = 0, shopAddr = "", custAddr = "
     cash: cashVal,
     hasCashKeyword: Boolean(hasCashKeyword || cashVal > 0),
     previewDataUrl: snapImg,
-    ocrCropDataUrl,
+    ocrCropDataUrl: ocrCropDataUrl || snapImg || null,
     ocrImageKey,
     shopAddr: sAddr,
     custAddr: cAddr,
@@ -3520,7 +3520,7 @@ function appendStackItem(amount, km, minutes, cash = 0, shopAddr = "", custAddr 
             cash: Number(base.cash || 0),
             hasCashKeyword: Boolean(base.hasCashKeyword),
             previewDataUrl: base.previewDataUrl || snapImg,
-            ocrCropDataUrl: base.ocrCropDataUrl || lastNativeOcrCropDataUrl || null,
+            ocrCropDataUrl: base.ocrCropDataUrl || base.previewDataUrl || lastNativeOcrCropDataUrl || snapImg || null,
             ocrImageKey: base.ocrImageKey || lastCurrentOcrImageKey || "",
             shopAddr: String(base.shopAddr || ""),
             custAddr: String(base.custAddr || ""),
