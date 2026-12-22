@@ -1625,8 +1625,10 @@ function saveState() {
       (key === "previewDataUrl" || key === "ocrCropDataUrl") ? undefined : value
     ));
     setTimeout(savePreviewImagesAsync, 0);
+    return true;
   } catch (err) {
     setStatus("儲存失敗：" + err.message);
+    return false;
   }
 }
 
@@ -5242,11 +5244,7 @@ function exportJSON() {
       backupType: "delivery-assistant-full-backup",
       backupVersion: 1,
       createdAt: new Date().toISOString(),
-      state: (() => {
-        const snapshot = JSON.parse(JSON.stringify(state));
-        delete snapshot.lawSettlementArchived;
-        return snapshot;
-      })(),
+      state: JSON.parse(JSON.stringify(state)),
       dailyStatsSnapshots: (() => {
         try { return JSON.parse(localStorage.getItem(DAILY_STATS_SNAPSHOT_KEY) || "[]"); }
         catch (_) { return []; }
@@ -5295,15 +5293,24 @@ function importJSON(e) {
       const restored = d && d.backupType === "delivery-assistant-full-backup" ? d.state : d;
       if (!restored || !Array.isArray(restored.active) || !Array.isArray(restored.completed)) throw new Error("格式不正確");
       if (!confirm("還原備份會以備份檔內容取代目前訂單與統計資料，確定繼續嗎？")) return;
-      state.active = restored.active;
-      state.completed = restored.completed;
-      if (Array.isArray(restored.deliveredOcrImageKeys)) state.deliveredOcrImageKeys = restored.deliveredOcrImageKeys;
-      if (restored.lawSettlementPayments && typeof restored.lawSettlementPayments === "object") state.lawSettlementPayments = restored.lawSettlementPayments;
-      if (restored.settings) state.settings = { ...state.settings, ...restored.settings };
-      if (d && d.backupType === "delivery-assistant-full-backup" && Array.isArray(d.dailyStatsSnapshots)) {
+      const isFullBackup = d && d.backupType === "delivery-assistant-full-backup";
+      const nextState = {
+        ...state,
+        ...restored,
+        active: restored.active,
+        completed: restored.completed,
+        deliveredOcrImageKeys: Array.isArray(restored.deliveredOcrImageKeys) ? restored.deliveredOcrImageKeys : [],
+        lawSettlementPayments: restored.lawSettlementPayments && typeof restored.lawSettlementPayments === "object" && !Array.isArray(restored.lawSettlementPayments)
+          ? restored.lawSettlementPayments : {},
+        lawSettlementArchived: Array.isArray(restored.lawSettlementArchived) ? restored.lawSettlementArchived : [],
+        settings: restored.settings && typeof restored.settings === "object"
+          ? { ...state.settings, ...restored.settings } : { ...state.settings }
+      };
+      if (isFullBackup && Array.isArray(d.dailyStatsSnapshots)) {
         localStorage.setItem(DAILY_STATS_SNAPSHOT_KEY, JSON.stringify(d.dailyStatsSnapshots));
       }
-      saveState();
+      state = nextState;
+      if (!saveState()) throw new Error("資料寫入手機儲存空間失敗");
       renderAll();
       setStatus("備份還原成功");
     } catch (err) {
