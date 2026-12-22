@@ -5262,7 +5262,8 @@ function exportJSON() {
     if (window.AndroidBridge && typeof window.AndroidBridge.saveBackupFile === "function") {
       const result = String(window.AndroidBridge.saveBackupFile(fileName, payload) || "").trim();
       if (result && !result.startsWith("儲存失敗")) {
-        showBackupStatus("備份成功，儲存位置：手機 Documents");
+        showBackupStatus("已備份完成，儲存位置：手機 Documents");
+        window.alert("已備份完成！\n\n備份檔已確認寫入手機 Documents 資料夾。\n\n" + result);
         return;
       }
       showBackupStatus("備份失敗：" + (result || "未取得儲存路徑"));
