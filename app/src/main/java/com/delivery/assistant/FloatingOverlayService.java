@@ -133,6 +133,8 @@ public class FloatingOverlayService extends Service {
     public static final String EXTRA_PAYLOAD = "overlay_payload";
     private static final String SNAPSHOT_PREFS = "floating_overlay_snapshot";
     private static final String SNAPSHOT_KEY = "latest_payload";
+    private static final String SERVICE_STATE_PREFS = "floating_overlay_service_state";
+    private static final String SERVICE_ALIVE_KEY = "alive";
 
     private WindowManager windowManager;
     private WindowManager.LayoutParams windowParams;
@@ -584,6 +586,11 @@ public class FloatingOverlayService extends Service {
         }
 
         Context appContext = context.getApplicationContext();
+        boolean wasMarkedAlive = appContext.getSharedPreferences(SERVICE_STATE_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(SERVICE_ALIVE_KEY, false);
+        Log.w("OVERLAY_DIAG", wasMarkedAlive
+                ? "service_reclaimed: 新單入口發現上次 Service 標記存活但實例不存在，重新喚醒"
+                : "service_missing_start: 新單入口發現 Service 未啟動，準備喚醒");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(appContext)) return false;
         Intent intent = new Intent(appContext, FloatingOverlayService.class);
         try {
@@ -1174,6 +1181,11 @@ public class FloatingOverlayService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        boolean wasMarkedAlive = getSharedPreferences(SERVICE_STATE_PREFS, MODE_PRIVATE)
+                .getBoolean(SERVICE_ALIVE_KEY, false);
+        if (wasMarkedAlive) Log.w("OVERLAY_DIAG", "service_recreated_after_reclaim: Service 被系統回收後重新建立");
+        getSharedPreferences(SERVICE_STATE_PREFS, MODE_PRIVATE).edit()
+                .putBoolean(SERVICE_ALIVE_KEY, true).apply();
         runningInstance = this;
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         refreshScreenMetrics();
@@ -1986,6 +1998,8 @@ public class FloatingOverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        getSharedPreferences(SERVICE_STATE_PREFS, MODE_PRIVATE).edit()
+                .putBoolean(SERVICE_ALIVE_KEY, false).apply();
         if (runningInstance == this) runningInstance = null;
         bubbleReceiveExecutor.shutdownNow();
         cardReceiveExecutor.shutdownNow();
