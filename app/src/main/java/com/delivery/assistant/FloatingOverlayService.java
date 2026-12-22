@@ -892,10 +892,22 @@ public class FloatingOverlayService extends Service {
     private void applyPayload(JSONObject incoming, boolean updateBubble) {
         long incomingVersion = incoming.optLong("version", -1L);
         long incomingSessionId = incoming.optLong("sessionId", -1L);
-        // 新版次可切換 session；同版次只接受相同 session，舊版次一律丟棄。
-        if (incomingVersion < latestSnapshotVersion
-                || (incomingVersion == latestSnapshotVersion
-                    && incomingSessionId != latestSnapshotSessionId)) {
+        // 保留版本防倒退；同版次 session 不一致時記錄原因，方便核對實機同步。
+        if (incomingVersion < latestSnapshotVersion) {
+            Log.w("FloatingOverlayService",
+                    "拒收舊版快照 incomingVersion=" + incomingVersion
+                    + ", latestSnapshotVersion=" + latestSnapshotVersion
+                    + ", incomingSessionId=" + incomingSessionId
+                    + ", latestSnapshotSessionId=" + latestSnapshotSessionId);
+            return;
+        }
+        if (incomingVersion == latestSnapshotVersion
+                && incomingSessionId != latestSnapshotSessionId) {
+            Log.w("FloatingOverlayService",
+                    "拒收同版次 session 不一致 incomingVersion=" + incomingVersion
+                    + ", latestSnapshotVersion=" + latestSnapshotVersion
+                    + ", incomingSessionId=" + incomingSessionId
+                    + ", latestSnapshotSessionId=" + latestSnapshotSessionId);
             return;
         }
         if (incomingVersion != latestSnapshotVersion || incomingSessionId != latestSnapshotSessionId) {
