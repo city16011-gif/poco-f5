@@ -131,6 +131,8 @@ public class FloatingOverlayService extends Service {
     private static final String CHANNEL_ID = "delivery_overlay_channel";
     private static final int NOTIFICATION_ID = 5505;
     public static final String EXTRA_PAYLOAD = "overlay_payload";
+    public static final String ACTION_ENSURE_VISIBLE =
+            "com.delivery.assistant.ACTION_ENSURE_VISIBLE";
     private static final String SNAPSHOT_PREFS = "floating_overlay_snapshot";
     private static final String SNAPSHOT_KEY = "latest_payload";
     private static final String SERVICE_STATE_PREFS = "floating_overlay_service_state";
@@ -570,34 +572,55 @@ public class FloatingOverlayService extends Service {
         final JSONObject incoming;
         try { incoming = new JSONObject(payload); } catch (Exception ignored) { return false; }
         if (!incoming.optString("channel", "").isEmpty()) return false;
-        // 直接接收背景快照，不在這裡擋空資料。
-        pendingImmediatePayload.set(payload);
-        FloatingOverlayService service = runningInstance;
-        if (service != null) {
-            boolean posted = service.handler.post(() -> {
-                if (service != runningInstance) return;
-                if (service.root == null) service.createOverlay();
-                String latest = pendingImmediatePayload.get();
-                if (latest == null) return;
-                service.applyPayload(latest);
-                pendingImmediatePayload.compareAndSet(latest, null);
-            });
-            if (posted) return true;
-        }
 
         Context appContext = context.getApplicationContext();
-        boolean wasMarkedAlive = appContext.getSharedPreferences(SERVICE_STATE_PREFS, Context.MODE_PRIVATE)
+        pendingImmediatePayload.set(payload);
+
+        // 新單入口一律先確認權限，避免 Service 存活時漏掉權限失效。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && !Settings.canDrawOverlays(appContext)) {
+            Log.e("OVERLAY_DIAG", "permission_revoked: 新單快照抵達，但懸浮窗權限未開啟");
+            return false;
+        }
+
+        FloatingOverlayService service = runningInstance;
+        boolean wasMarkedAlive = appContext.getSharedPreferences(
+                SERVICE_STATE_PREFS, Context.MODE_PRIVATE)
                 .getBoolean(SERVICE_ALIVE_KEY, false);
-        Log.w("OVERLAY_DIAG", wasMarkedAlive
-                ? "service_reclaimed: 新單入口發現上次 Service 標記存活但實例不存在，重新喚醒"
-                : "service_missing_start: 新單入口發現 Service 未啟動，準備喚醒");
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(appContext)) return false;
+
         Intent intent = new Intent(appContext, FloatingOverlayService.class);
+        intent.setAction(ACTION_ENSURE_VISIBLE);
+        intent.putExtra(EXTRA_PAYLOAD, payload);
+
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) appContext.startForegroundService(intent);
-            else appContext.startService(intent);
+            if (service == null) {
+                Log.w("OVERLAY_DIAG", wasMarkedAlive
+                        ? "service_reclaimed: Service 標記仍存活但實例不存在，重新啟動"
+                        : "service_missing_start: Service 未啟動，首次喚醒");
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    appContext.startForegroundService(intent);
+                } else {
+                    appContext.startService(intent);
+                }
+            } else {
+                // Service 已存在時送入明確動作；所有 View 操作仍由主線程 onStartCommand 執行。
+                Log.d("OVERLAY_DIAG", "service_alive: 發送 ACTION_ENSURE_VISIBLE");
+                appContext.startService(intent);
+            }
             return true;
         } catch (Exception e) {
+            Log.e("OVERLAY_DIAG", "ensure_visible_intent_failed: 嘗試主線程安全喚醒", e);
+            if (service != null) {
+                return service.handler.post(() -> {
+                    if (service != runningInstance) return;
+                    service.ensureOverlayReady();
+                    String latest = pendingImmediatePayload.get();
+                    if (latest != null) {
+                        service.applyPayload(latest);
+                        pendingImmediatePayload.compareAndSet(latest, null);
+                    }
+                });
+            }
             Log.e("OVERLAY_PUSH", "background service wake failed; snapshot retained", e);
             return false;
         }
@@ -617,6 +640,12 @@ public class FloatingOverlayService extends Service {
             if (service != null) {
                 written = service.handler.post(() -> {
                     if (service != runningInstance) return;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                            && !Settings.canDrawOverlays(service)) {
+                        Log.e("OVERLAY_DIAG", "permission_revoked: 完整新快照無法顯示懸浮球");
+                        return;
+                    }
+                    service.ensureOverlayReady();
                     service.applyPayload(incoming, true);
                     pendingImmediatePayload.compareAndSet(raw, null);
                 });
@@ -671,7 +700,7 @@ public class FloatingOverlayService extends Service {
         Log.d("OVERLAY_FLUSH", "orderId=" + orderId
                 + " instanceNull=" + (runningInstance == null)
                 + " rootReady=" + (root != null));
-        if (root == null) createOverlay();
+        ensureOverlayReady();
         applyPayload(pending);
         if (!pendingImmediatePayload.compareAndSet(pending, null)) {
             // flush 期間若有更新單槽，立刻接續最新一筆，不留在佇列等待。
@@ -1207,6 +1236,26 @@ public class FloatingOverlayService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         registerScreenshotObserverIfPermitted();
         registerScreenWakeReceiver();
+
+        if (intent != null && ACTION_ENSURE_VISIBLE.equals(intent.getAction())) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                    && !Settings.canDrawOverlays(this)) {
+                Log.e("OVERLAY_DIAG", "permission_revoked: Service 收到喚醒要求但權限已失效");
+                return START_STICKY;
+            }
+
+            ensureOverlayReady();
+            String raw = intent.getStringExtra(EXTRA_PAYLOAD);
+            if (raw != null) {
+                applyPayload(raw);
+                pendingImmediatePayload.compareAndSet(raw, null);
+            } else {
+                consumePendingImmediatePayload();
+            }
+            Log.d("OVERLAY_DIAG", "ensure_visible_called: 已處理新單喚醒要求");
+            return START_STICKY;
+        }
+
         consumePendingImmediatePayload();
         if (intent != null) {
             String raw = intent.getStringExtra(EXTRA_PAYLOAD);
@@ -1252,7 +1301,15 @@ public class FloatingOverlayService extends Service {
     }
 
     private void createOverlay() {
-        if (root != null || !Settings.canDrawOverlays(this)) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && !Settings.canDrawOverlays(this)) {
+            Log.e("OVERLAY_DIAG", "permission_revoked: createOverlay 無法建立懸浮球");
+            return;
+        }
+        if (root != null) {
+            attachOverlayIfNeeded();
+            return;
+        }
 
         root = new DragRootLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -1398,13 +1455,67 @@ public class FloatingOverlayService extends Service {
         windowParams.gravity = Gravity.TOP | Gravity.LEFT;
         windowParams.x = Math.max(0, cachedScreenW - dp(78));
         windowParams.y = dp(180);
-        try {
-            windowManager.addView(root, windowParams);
-            root.setVisibility(appVisible ? View.GONE : View.VISIBLE);
-            applyBallQuickState(latestPayload);
-        } catch (Exception e) {
-            root = null;
-            stopSelf();
+        attachOverlayIfNeeded();
+    }
+
+    // 僅由 Service 主線程呼叫；不建立執行緒、不使用鎖，也不碰計時器。
+    private void ensureOverlayReady() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && !Settings.canDrawOverlays(this)) {
+            Log.e("OVERLAY_DIAG", "permission_revoked: ensureOverlayReady 被權限阻擋");
+            return;
+        }
+        if (root == null) {
+            Log.w("OVERLAY_DIAG", "window_not_attached: root 不存在，重新建立懸浮球");
+            createOverlay();
+        } else {
+            attachOverlayIfNeeded();
+        }
+    }
+
+    private void attachOverlayIfNeeded() {
+        if (root == null || windowManager == null || windowParams == null) {
+            Log.w("OVERLAY_DIAG", "window_not_attached: root/WindowManager/LayoutParams 尚未就緒");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && !Settings.canDrawOverlays(this)) {
+            Log.e("OVERLAY_DIAG", "permission_revoked: addView 前權限檢查失敗");
+            return;
+        }
+
+        if (root.isAttachedToWindow()) {
+            isAddedToWindow = true;
+        } else {
+            // 以 View 真實掛載狀態為準，避免舊旗標阻止重新掛載。
+            isAddedToWindow = false;
+            try {
+                windowManager.addView(root, windowParams);
+                isAddedToWindow = true;
+                Log.i("OVERLAY_DIAG", "window_attached: 懸浮球 View 已掛載");
+            } catch (IllegalStateException e) {
+                isAddedToWindow = root.isAttachedToWindow();
+                Log.e("OVERLAY_DIAG", "window_attach_illegal_state: addView 未完成", e);
+                if (!isAddedToWindow) return;
+            } catch (Exception e) {
+                isAddedToWindow = root.isAttachedToWindow();
+                Log.e("OVERLAY_DIAG", "window_attach_failed: addView 失敗", e);
+                if (!isAddedToWindow) return;
+            }
+        }
+
+        int visibility = appVisible ? View.GONE : View.VISIBLE;
+        if (root.getVisibility() != visibility) root.setVisibility(visibility);
+
+        // 重新掛載時沿用 latestPayload 與既有差額保存機制，不重設累計值。
+        applyBallQuickState(latestPayload);
+
+        if (appVisible) {
+            Log.d("OVERLAY_DIAG", "show_not_called: APP 前景時依既有規則保持 GONE");
+        } else if (root.getVisibility() == View.VISIBLE) {
+            Log.i("OVERLAY_DIAG", "overlay_show: 懸浮球已顯示");
+        } else {
+            Log.w("OVERLAY_DIAG", "overlay_not_visible: 已掛載但未顯示");
         }
     }
 
@@ -2015,7 +2126,14 @@ public class FloatingOverlayService extends Service {
         }
         MainActivity.setOverlayActive(false);
         if (root != null && windowManager != null) {
-            try { windowManager.removeView(root); } catch (Exception ignored) {}
+            if (root.isAttachedToWindow() || isAddedToWindow) {
+                try {
+                    windowManager.removeViewImmediate(root);
+                } catch (Exception e) {
+                    Log.w("OVERLAY_DIAG", "window_remove_failed: Service 銷毀時移除 View 失敗", e);
+                }
+            }
+            isAddedToWindow = false;
             root = null;
         }
         super.onDestroy();
