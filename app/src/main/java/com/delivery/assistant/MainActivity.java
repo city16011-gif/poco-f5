@@ -354,6 +354,25 @@ public class MainActivity extends AppCompatActivity {
         webView.setBackgroundColor(0xFF0B0F17);
         setContentView(webView);
 
+        // Android 15 edge-to-edge：將 WebView 內容安全地縮進狀態列與系統導覽列。
+        webView.setOnApplyWindowInsetsListener((view, insets) -> {
+            int topInset;
+            int bottomInset;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                android.graphics.Insets bars = insets.getInsets(
+                        android.view.WindowInsets.Type.statusBars()
+                                | android.view.WindowInsets.Type.navigationBars());
+                topInset = bars.top;
+                bottomInset = bars.bottom;
+            } else {
+                topInset = insets.getSystemWindowInsetTop();
+                bottomInset = insets.getSystemWindowInsetBottom();
+            }
+            view.setPadding(0, topInset, 0, bottomInset);
+            return insets;
+        });
+        webView.requestApplyInsets();
+
         configureWebView();
         requestRequiredPermissions();
         webView.loadUrl("file:///android_asset/index.html");
