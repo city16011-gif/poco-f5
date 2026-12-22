@@ -499,14 +499,20 @@ public class FloatingOverlayService extends Service {
                     byte[] bytes;
                     try (InputStream input = getContentResolver().openInputStream(uri);
                          ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                        if (input == null) return;
+                        if (input == null) {
+                            MainActivity.onBackgroundOcrFailed(uri.toString(), "uri_open_empty");
+                            return;
+                        }
                         byte[] buffer = new byte[8192];
                         int length;
                         while ((length = input.read(buffer)) != -1) output.write(buffer, 0, length);
                         bytes = output.toByteArray();
                     }
                     source = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                    if (source == null) return;
+                    if (source == null) {
+                        MainActivity.onBackgroundOcrFailed(uri.toString(), "bitmap_decode_empty");
+                        return;
+                    }
 
                     String mime = getContentResolver().getType(uri);
                     if (mime == null || !mime.startsWith("image/")) mime = "image/png";
@@ -537,7 +543,8 @@ public class FloatingOverlayService extends Service {
                             });
                     source = null;
                 } catch (Exception error) {
-                    Log.w("BACKGROUND_OCR", "Screenshot OCR failed", error);
+                    Log.e("BACKGROUND_OCR", "stage=screenshot_ocr_pipeline_failed uri=" + uri, error);
+                    MainActivity.onBackgroundOcrFailed(uri.toString(), "screenshot_ocr_pipeline_failed");
                 } finally {
                     if (source != null && !source.isRecycled()) source.recycle();
                     if (!backgroundOcrProcessed.contains(screenshotId)) {
