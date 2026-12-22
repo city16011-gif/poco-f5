@@ -154,6 +154,7 @@ public class FloatingOverlayService extends Service {
     private int cachedScreenH = 0;
 
     private GradientDrawable cachedBallBg;
+    private GradientDrawable cachedBallLawDiffBg;
     private GradientDrawable cachedPanelBg;
     private Boolean lastBallHasStack = null;
 
@@ -811,6 +812,7 @@ public class FloatingOverlayService extends Service {
         try {
             JSONObject data = new JSONObject(raw == null ? "{}" : raw);
             latestPayload.put("lawDiffTotal", data.optDouble("lawDiffTotal", 0));
+            latestPayload.put("lawDiff", data.optDouble("lawDiffTotal", 0));
             JSONArray updates = data.optJSONArray("lawDiffs");
             if (updates != null) latestPayload.put("lawDiffs", updates);
             saveLatestSnapshot();
@@ -1071,26 +1073,60 @@ public class FloatingOverlayService extends Service {
 
     private void updateBallLawDiff(double total) {
         if (ballLawDiff == null || header == null) return;
-        boolean visible = Double.isFinite(total) && total > 0;
+
+        double storedTotal = 0d;
+        try {
+            String saved = getSharedPreferences("floating_overlay_law_diff", MODE_PRIVATE)
+                    .getString("total", "0");
+            storedTotal = Double.parseDouble(saved == null ? "0" : saved);
+        } catch (Exception ignored) {
+        }
+        double retainedTotal = Double.isFinite(total) ? Math.max(0d, total) : 0d;
+        if (Double.isFinite(storedTotal) && storedTotal > retainedTotal) {
+            retainedTotal = storedTotal;
+        } else if (retainedTotal > storedTotal) {
+            getSharedPreferences("floating_overlay_law_diff", MODE_PRIVATE)
+                    .edit().putString("total", Double.toString(retainedTotal)).apply();
+        }
+
+        boolean visible = retainedTotal > 0d;
         int visibility = visible ? View.VISIBLE : View.GONE;
         if (ballLawDiff.getVisibility() != visibility) {
             ballLawDiff.setVisibility(visibility);
         }
         if (visible) {
-            String text = "+$" + String.format(Locale.getDefault(), "%.0f", total);
+            // 徽章最多顯示四位數；實際累計值仍完整保存在 SharedPreferences。
+            String text = retainedTotal >= 10000d
+                    ? "+$9999+"
+                    : "+$" + String.format(Locale.getDefault(), "%.0f", retainedTotal);
             if (!text.contentEquals(ballLawDiff.getText())) {
                 ballLawDiff.setText(text);
             }
-        }
-        ViewGroup.LayoutParams params = header.getLayoutParams();
-        if (params != null) {
-            int desiredHeight = dp(visible ? 82 : 64);
-            if (params.height != desiredHeight) {
-                params.height = desiredHeight;
-                header.setLayoutParams(params);
+
+            if (!expanded) {
+                int digits = retainedTotal >= 10000d
+                        ? 4
+                        : String.format(Locale.US, "%.0f", retainedTotal).length();
+                int horizontalPadding = dp(digits <= 2 ? 5 : (digits == 3 ? 9 : 12));
+                if (ballLawDiff.getPaddingLeft() != horizontalPadding
+                        || ballLawDiff.getPaddingRight() != horizontalPadding) {
+                    ballLawDiff.setPadding(horizontalPadding, dp(2),
+                            horizontalPadding, dp(2));
+                }
             }
         }
-        // 只有高度真的改變時才設定 LayoutParams；不主動重排整個懸浮視窗。
+
+        // 展開小卡期間不調整徽章尺寸；收合後才套用最新尺寸。
+        if (!expanded) {
+            ViewGroup.LayoutParams params = header.getLayoutParams();
+            if (params != null) {
+                int desiredHeight = dp(visible ? 82 : 64);
+                if (params.height != desiredHeight) {
+                    params.height = desiredHeight;
+                    header.setLayoutParams(params);
+                }
+            }
+        }
     }
 
     private void applyBallStyle(boolean hasStack) {
@@ -1241,8 +1277,18 @@ public class FloatingOverlayService extends Service {
         ballLawDiff.setTextColor(Color.rgb(253, 224, 71));
         ballLawDiff.setTextSize(13);
         ballLawDiff.setTypeface(null, Typeface.BOLD);
+        ballLawDiff.setSingleLine(true);
+        ballLawDiff.setMaxWidth(dp(90));
+        cachedBallLawDiffBg = new GradientDrawable();
+        cachedBallLawDiffBg.setColor(Color.rgb(24, 36, 54));
+        cachedBallLawDiffBg.setCornerRadius(dp(999));
+        cachedBallLawDiffBg.setStroke(dp(1), Color.rgb(253, 224, 71));
+        ballLawDiff.setBackground(cachedBallLawDiffBg);
+        ballLawDiff.setPadding(dp(5), dp(2), dp(5), dp(2));
         ballLawDiff.setVisibility(View.GONE);
-        header.addView(ballLawDiff, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams lawDiffLp = new LinearLayout.LayoutParams(-2, -2);
+        lawDiffLp.topMargin = dp(2);
+        header.addView(ballLawDiff, lawDiffLp);
         root.addView(header, new LinearLayout.LayoutParams(-2, dp(64)));
 
         panelHeader = new LinearLayout(this);
@@ -1421,6 +1467,10 @@ public class FloatingOverlayService extends Service {
         int nextState = expanded ? 1 : 0;
         root.setDragEnabled(expanded);
         header.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        if (!expanded) {
+            updateBallLawDiff(latestPayload.optDouble("lawDiff",
+                    latestPayload.optDouble("lawDiffTotal", 0)));
+        }
         panelHeader.setVisibility(expanded ? View.VISIBLE : View.GONE);
         scroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
 
