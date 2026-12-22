@@ -1624,13 +1624,22 @@ function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state, (key, value) =>
       (key === "previewDataUrl" || key === "ocrCropDataUrl") ? undefined : value
     ));
-    setTimeout(savePreviewImagesAsync, 0);
+    // 立即啟動 IndexedDB 圖片寫入，不延後到下一個事件循環，降低切背景遭回收時漏存的機率。
+    savePreviewImagesAsync();
     return true;
   } catch (err) {
     setStatus("儲存失敗：" + err.message);
     return false;
   }
 }
+
+// APP 切到背景或頁面即將離開時，再補一次圖片保存；不建立背景執行緒，也不改計時流程。
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") savePreviewImagesAsync();
+});
+window.addEventListener("pagehide", () => {
+  savePreviewImagesAsync();
+});
 
 function loadState() {
   try {
