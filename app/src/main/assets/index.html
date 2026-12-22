@@ -5488,7 +5488,8 @@ function syncNativeOverlay(force = false, resend = false) {
       grossAmount += Math.max(0, Number(x.amount || 0));
       cashAmount += Math.max(0, Number(x.cash || 0));
       const elapsed = secDiff(x.start, now);
-      const diff = calcOrderDiffSec(x.amount, elapsed, x.multiplier || 1);
+      const lawSeconds = Number(x.minutes) > 0 ? Number(x.minutes) * 60 : elapsed;
+      const diff = calcOrderDiffSec(x.amount, lawSeconds, x.multiplier || 1);
       lawDiffTotal += diff;
       return {
         type: "single", id: String(x.id), amount: String(x.amount), km: String(x.km),
@@ -5599,7 +5600,8 @@ function syncNativeOverlayDynamic() {
   const lawDiffs = getSortedActiveList(activeList).flatMap(x => {
     if (x.type === "single") {
       const elapsed = secDiff(x.start, now);
-      const diff = calcOrderDiffSec(x.amount, elapsed, x.multiplier || 1);
+      const lawSeconds = Number(x.minutes) > 0 ? Number(x.minutes) * 60 : elapsed;
+      const diff = calcOrderDiffSec(x.amount, lawSeconds, x.multiplier || 1);
       lawDiffTotal += diff;
       return {
         key: "single:" + String(x.id),
