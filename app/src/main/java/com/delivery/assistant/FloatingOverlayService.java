@@ -622,7 +622,7 @@ public class FloatingOverlayService extends Service {
         if (root == null) {
             Log.w("OVERLAY_DIAG", "window_not_attached: root 不存在，重新建立懸浮球 View");
             createOverlay();
-        } else if (root.getParent() == null) {
+        } else if (!root.isAttachedToWindow() && root.getParent() == null) {
             Log.w("OVERLAY_DIAG", "window_not_attached: root 尚未掛到 WindowManager，嘗試重新 attach");
             try {
                 if (windowManager == null) windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -635,7 +635,7 @@ public class FloatingOverlayService extends Service {
                     scroll = null;
                     content = null;
                     createOverlay();
-                } else {
+                } else if (!root.isAttachedToWindow() && root.getParent() == null) {
                     windowManager.addView(root, windowParams);
                     Log.i("OVERLAY_DIAG", "window_attach_recovered: 原有懸浮球 View 已重新 attach");
                 }
