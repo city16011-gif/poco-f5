@@ -141,6 +141,7 @@ public class FloatingOverlayService extends Service {
     private WindowManager windowManager;
     private WindowManager.LayoutParams windowParams;
     private DragRootLayout root;
+    private boolean isAddedToWindow = false;
     private LinearLayout header;
     private LinearLayout content;
     private ScrollView scroll;
