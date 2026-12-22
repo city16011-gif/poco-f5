@@ -604,7 +604,10 @@ public class MainActivity extends AppCompatActivity {
     private String uriToDataUrl(ContentResolver resolver, Uri uri) {
         try (InputStream in = resolver.openInputStream(uri);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            if (in == null) return null;
+            if (in == null) {
+                deliverScreenshotFailure(uri == null ? "" : uri.toString(), "uri_read_empty_stream", null);
+                return null;
+            }
             byte[] buf = new byte[8192];
             int len;
             while ((len = in.read(buf)) != -1) {
@@ -613,6 +616,7 @@ public class MainActivity extends AppCompatActivity {
             String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
             return "data:image/png;base64," + b64;
         } catch (Exception e) {
+            deliverScreenshotFailure(uri == null ? "" : uri.toString(), "uri_read_failed", e);
             return null;
         }
     }
@@ -620,6 +624,10 @@ public class MainActivity extends AppCompatActivity {
     private void deliverScreenshotFailure(String imageUri, String stage, Throwable error) {
         android.util.Log.e("SCREENSHOT_PIPELINE",
                 "stage=" + stage + " imageUri=" + (imageUri == null ? "" : imageUri), error);
+        if (stage != null && (stage.contains("timeout") || stage.contains("uri_read")
+                || stage.contains("bitmap_decode") || stage.contains("query_failed"))) {
+            FloatingOverlayService.requestScreenshotObserverRebind(stage);
+        }
         mainHandler.post(() -> {
             if (webView == null) return;
             String safeUri = org.json.JSONObject.quote(imageUri == null ? "" : imageUri);
