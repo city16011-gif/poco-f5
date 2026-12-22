@@ -1278,6 +1278,7 @@ header h1 {
     </div>
 
     <div class="card" id="singleOrderDataCard">
+      <h2>單筆辨識資料</h2>
       <div id="statusText" class="status-text">等待截圖或手動輸入</div>
       <pre id="ocrRawBox" class="ocr-raw hidden"></pre>
 
@@ -3051,9 +3052,10 @@ $("fileInput").addEventListener("change", async e => {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = URL.createObjectURL(fileObj);
 
-  currentCropBox = await renderCroppedPreview(fileObj);
+  currentCropBox = await detectAutoCropBox(fileObj);
   if (sessionId !== activeOcrSessionId) return;
-  lastCapturedPreviewDataUrl = getCurrentPreviewDataUrl();
+  lastCapturedPreviewDataUrl = null;
+  if ($("previewBox")) $("previewBox").textContent = "等待小白卡／小黑卡裁切結果";
   const modeHint = currentCropBox.inverted ? "（已自動反白夜間深色卡）" : "";
   const targetLabel = targetAsStack ? "並加入夾疊單" : "並建獨立單";
   setStatus(`已裁剪小白卡區域（${Math.round(currentCropBox.yStart * 100)}%～${Math.round(currentCropBox.yEnd * 100)}%）${modeHint}，正在辨識${targetLabel}...`);
@@ -3100,7 +3102,14 @@ window.handleManualNativeOcr = function (requestId, sessionId, rawText, nativeCr
     if (typeof pending.resolve === "function") pending.resolve(rawText || "");
     return;
   }
-  runOCR(Boolean(pending.asStack), rawText || "", false, Number(sessionId), nativeCropDataUrl || null, quickImageKey(nativeCropDataUrl || lastCapturedPreviewDataUrl));
+  if (nativeCropDataUrl) {
+    lastCapturedPreviewDataUrl = nativeCropDataUrl;
+    showStoredPreviewCard(nativeCropDataUrl);
+  } else {
+    lastCapturedPreviewDataUrl = null;
+    if ($("previewBox")) $("previewBox").textContent = "未取得小白卡／小黑卡裁切圖";
+  }
+  runOCR(Boolean(pending.asStack), rawText || "", false, Number(sessionId), nativeCropDataUrl || null, quickImageKey(nativeCropDataUrl || ""));
 };
 
 async function autoCropNow() {
@@ -6097,9 +6106,14 @@ if ($("cashInput")) {
       currentCropBox = null;
       previewUrl = URL.createObjectURL(fileObj);
 
-      currentCropBox = await renderCroppedPreview(fileObj);
+      currentCropBox = null;
+      lastCapturedPreviewDataUrl = opts.nativeOcrCropDataUrl || null;
+      if (opts.nativeOcrCropDataUrl) {
+        showStoredPreviewCard(opts.nativeOcrCropDataUrl);
+      } else if ($("previewBox")) {
+        $("previewBox").textContent = "未取得小白卡／小黑卡裁切圖";
+      }
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
-      lastCapturedPreviewDataUrl = getCurrentPreviewDataUrl();
 
       const imgKey = quickImageKey(opts.nativeOcrCropDataUrl || lastCapturedPreviewDataUrl);
       if (imgKey && Array.isArray(state.deliveredOcrImageKeys) && state.deliveredOcrImageKeys.includes(imgKey)) {
