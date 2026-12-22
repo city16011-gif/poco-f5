@@ -932,14 +932,15 @@ public class FloatingOverlayService extends Service {
         JSONArray oldOrders = previous.optJSONArray("orders");
         JSONArray newOrders = incoming.optJSONArray("orders");
         if (oldOrders == null || newOrders == null) return;
-        Map<String, String> cropById = new HashMap<>();
+        Map<String, JSONObject> imageByOrderId = new HashMap<>();
         for (int i = 0; i < oldOrders.length(); i++) {
             JSONObject oldOrder = oldOrders.optJSONObject(i);
             if (oldOrder == null) continue;
             if ("single".equals(oldOrder.optString("type", "single"))) {
                 String id = oldOrder.optString("id", "");
-                String crop = oldOrder.optString("ocrCropDataUrl", "");
-                if (!id.isEmpty() && !crop.isEmpty()) cropById.put(id, crop);
+                if (!id.isEmpty() && !oldOrder.optString("ocrCropDataUrl", "").isEmpty()) {
+                    imageByOrderId.put(id, oldOrder);
+                }
             } else if ("stack".equals(oldOrder.optString("type", ""))) {
                 JSONArray oldItems = oldOrder.optJSONArray("items");
                 if (oldItems == null) continue;
@@ -947,32 +948,46 @@ public class FloatingOverlayService extends Service {
                     JSONObject oldItem = oldItems.optJSONObject(j);
                     if (oldItem == null) continue;
                     String id = oldItem.optString("id", "");
-                    String crop = oldItem.optString("ocrCropDataUrl", "");
-                    if (!id.isEmpty() && !crop.isEmpty()) cropById.put(id, crop);
+                    if (!id.isEmpty() && !oldItem.optString("ocrCropDataUrl", "").isEmpty()) {
+                        imageByOrderId.put(id, oldItem);
+                    }
                 }
             }
         }
-        if (cropById.isEmpty()) return;
+        if (imageByOrderId.isEmpty()) return;
         for (int i = 0; i < newOrders.length(); i++) {
             JSONObject newOrder = newOrders.optJSONObject(i);
             if (newOrder == null) continue;
             if ("single".equals(newOrder.optString("type", "single"))) {
-                String id = newOrder.optString("id", "");
-                if (newOrder.optString("ocrCropDataUrl", "").isEmpty() && cropById.containsKey(id)) {
-                    try { newOrder.put("ocrCropDataUrl", cropById.get(id)); } catch (Exception ignored) {}
-                }
+                preserveOrderImageById(newOrder, imageByOrderId);
             } else if ("stack".equals(newOrder.optString("type", ""))) {
                 JSONArray newItems = newOrder.optJSONArray("items");
                 if (newItems == null) continue;
                 for (int j = 0; j < newItems.length(); j++) {
                     JSONObject newItem = newItems.optJSONObject(j);
-                    if (newItem == null) continue;
-                    String id = newItem.optString("id", "");
-                    if (newItem.optString("ocrCropDataUrl", "").isEmpty() && cropById.containsKey(id)) {
-                        try { newItem.put("ocrCropDataUrl", cropById.get(id)); } catch (Exception ignored) {}
-                    }
+                    if (newItem != null) preserveOrderImageById(newItem, imageByOrderId);
                 }
             }
+        }
+    }
+
+    private void preserveOrderImageById(JSONObject target, Map<String, JSONObject> imageByOrderId) {
+        String id = target.optString("id", "");
+        JSONObject previous = imageByOrderId.get(id);
+        if (previous == null) return;
+        try {
+            if (target.optString("ocrCropDataUrl", "").isEmpty()) {
+                target.put("ocrCropDataUrl", previous.optString("ocrCropDataUrl", ""));
+            }
+            if (target.optString("sourceImageUri", "").isEmpty()) {
+                target.put("sourceImageUri", previous.optString("sourceImageUri", ""));
+            }
+            if (!target.optString("ocrCropDataUrl", "").isEmpty()
+                    && !"saved".equals(target.optString("imageStatus", ""))) {
+                target.put("imageStatus", "saved");
+            }
+        } catch (Exception error) {
+            Log.e("OVERLAY_IMAGE", "stage=preserve_image_failed orderId=" + id, error);
         }
     }
 
