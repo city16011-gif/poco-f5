@@ -88,13 +88,15 @@ public class FloatingOverlayService extends Service {
         final String rawText;
         final String croppedDataUrl;
         final String screenshotId;
+        final String imageUri;
         BackgroundOcrResult(String dataUrl, String fileName, String rawText,
-                            String croppedDataUrl, String screenshotId) {
+                            String croppedDataUrl, String screenshotId, String imageUri) {
             this.dataUrl = dataUrl;
             this.fileName = fileName;
             this.rawText = rawText;
             this.croppedDataUrl = croppedDataUrl;
             this.screenshotId = screenshotId;
+            this.imageUri = imageUri;
         }
     }
 
@@ -414,7 +416,7 @@ public class FloatingOverlayService extends Service {
         BackgroundOcrResult result;
         while ((result = pendingBackgroundOcrResults.poll()) != null) {
             if (!MainActivity.onBackgroundOcrCompleted(result.dataUrl, result.fileName,
-                    result.rawText, result.croppedDataUrl, result.screenshotId)) {
+                    result.rawText, result.croppedDataUrl, result.screenshotId, result.imageUri)) {
                 pendingBackgroundOcrResults.add(result);
                 break;
             }
@@ -492,13 +494,15 @@ public class FloatingOverlayService extends Service {
                                 try {
                                     if (!ocrSource.isRecycled()) ocrSource.recycle();
                                     if (rawText == null || rawText.trim().isEmpty()) {
+                                        Log.w("BACKGROUND_OCR", "stage=ocr_empty uri=" + uri);
+                                        MainActivity.onBackgroundOcrFailed(uri.toString(), "ocr_empty");
                                         backgroundOcrProcessed.add(screenshotId);
                                         return;
                                     }
                                     BackgroundOcrResult result = new BackgroundOcrResult(
-                                            dataUrl, finalName, rawText, croppedDataUrl, screenshotId);
+                                            dataUrl, finalName, rawText, croppedDataUrl, screenshotId, uri.toString());
                                     if (!MainActivity.onBackgroundOcrCompleted(dataUrl, finalName,
-                                            rawText, croppedDataUrl, screenshotId)) {
+                                            rawText, croppedDataUrl, screenshotId, uri.toString())) {
                                         pendingBackgroundOcrResults.add(result);
                                     }
                                     backgroundOcrProcessed.add(screenshotId);
@@ -857,6 +861,9 @@ public class FloatingOverlayService extends Service {
         if (appVisible) return;
         try {
             JSONObject data = new JSONObject(raw == null ? "{}" : raw);
+            latestPayload.put("settledLawDiffTotal", data.optDouble("settledLawDiffTotal", 0));
+            latestPayload.put("activeLawDiffMap", data.optJSONObject("activeLawDiffMap") == null
+                    ? new JSONObject() : data.optJSONObject("activeLawDiffMap"));
             latestPayload.put("lawDiffTotal", data.optDouble("lawDiffTotal", 0));
             latestPayload.put("lawDiff", data.optDouble("lawDiffTotal", 0));
             JSONArray updates = data.optJSONArray("lawDiffs");
@@ -1008,13 +1015,18 @@ public class FloatingOverlayService extends Service {
         JSONObject image = pendingImages.remove(key);
         if (image == null) return;
         String dataUrl = image.optString("dataUrl", "");
-        if (dataUrl.isEmpty()) return;
+        if (dataUrl.isEmpty()) {
+            Log.w("OVERLAY_IMAGE", "stage=empty_image orderId=" + orderId);
+            return;
+        }
+        if (!item.optString("ocrCropDataUrl", "").isEmpty()) return;
         try {
             item.put("ocrCropDataUrl", dataUrl);
             lockedImageKeys.add(key);
             saveLatestSnapshot();
             updateCropThumbnail(type + ":" + orderId, dataUrl);
-        } catch (Exception ignored) {
+        } catch (Exception error) {
+            Log.e("OVERLAY_IMAGE", "stage=bind_image_failed orderId=" + orderId, error);
         }
     }
 
@@ -1120,19 +1132,14 @@ public class FloatingOverlayService extends Service {
     private void updateBallLawDiff(double total) {
         if (ballLawDiff == null || header == null) return;
 
-        double storedTotal = 0d;
-        try {
-            String saved = getSharedPreferences("floating_overlay_law_diff", MODE_PRIVATE)
-                    .getString("total", "0");
-            storedTotal = Double.parseDouble(saved == null ? "0" : saved);
-        } catch (Exception ignored) {
-        }
         double retainedTotal = Double.isFinite(total) ? Math.max(0d, total) : 0d;
-        if (Double.isFinite(storedTotal) && storedTotal > retainedTotal) {
-            retainedTotal = storedTotal;
-        } else if (retainedTotal > storedTotal) {
-            getSharedPreferences("floating_overlay_law_diff", MODE_PRIVATE)
-                    .edit().putString("total", Double.toString(retainedTotal)).apply();
+        if (cachedBallLawDiffBg == null) {
+            cachedBallLawDiffBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{Color.rgb(71, 85, 105), Color.rgb(15, 23, 42)});
+            cachedBallLawDiffBg.setCornerRadius(dp(999));
+            cachedBallLawDiffBg.setStroke(dp(1), Color.rgb(148, 163, 184));
+            ballLawDiff.setBackground(cachedBallLawDiffBg);
         }
 
         boolean visible = retainedTotal > 0d;
@@ -1141,18 +1148,13 @@ public class FloatingOverlayService extends Service {
             ballLawDiff.setVisibility(visibility);
         }
         if (visible) {
-            // 徽章最多顯示四位數；實際累計值仍完整保存在 SharedPreferences。
-            String text = retainedTotal >= 10000d
-                    ? "+$9999+"
-                    : "+$" + String.format(Locale.getDefault(), "%.0f", retainedTotal);
+            String text = "+$" + String.format(Locale.getDefault(), "%.0f", retainedTotal);
             if (!text.contentEquals(ballLawDiff.getText())) {
                 ballLawDiff.setText(text);
             }
 
             if (!expanded) {
-                int digits = retainedTotal >= 10000d
-                        ? 4
-                        : String.format(Locale.US, "%.0f", retainedTotal).length();
+                int digits = Math.min(4, String.format(Locale.US, "%.0f", retainedTotal).length());
                 int horizontalPadding = dp(digits <= 2 ? 5 : (digits == 3 ? 9 : 12));
                 if (ballLawDiff.getPaddingLeft() != horizontalPadding
                         || ballLawDiff.getPaddingRight() != horizontalPadding) {
@@ -1494,7 +1496,9 @@ public class FloatingOverlayService extends Service {
             return;
         }
 
-        if (root.isAttachedToWindow()) {
+        if (isAddedToWindow && root.isAttachedToWindow()) {
+            // 旗標與真實掛載狀態一致，不重複 addView。
+        } else if (root.isAttachedToWindow()) {
             isAddedToWindow = true;
         } else {
             // 以 View 真實掛載狀態為準，避免舊旗標阻止重新掛載。
