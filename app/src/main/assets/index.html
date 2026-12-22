@@ -3264,6 +3264,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     const raw = String(nativeOcrText || "").trim();
     if (!raw) {
       if (!autoMode) setStatus("尚未取得原生 OCR 辨識結果");
+      if (autoMode) window.handleNativeScreenshotFailure?.(sourceImageUri, "ocr_empty");
       return;
     }
     // 先辨識公里與其他訂單標記，最後辨識 $ 金額；只有有效金額是自動開單必要條件。
@@ -3276,6 +3277,7 @@ async function runOCR(asStack = false, nativeOcrText = null, autoMode = false, s
     const amt = parseOrderAmount(raw, detectedStackCue);
     if (!Number.isFinite(amt)) {
       if (!autoMode) setStatus("未辨識到有效的 $ 金額，未建立訂單");
+      if (autoMode) window.handleNativeScreenshotFailure?.(sourceImageUri, "ocr_amount_missing");
       return;
     }
     // 僅在自動 OCR 真正建立訂單後，才切回外送模式。
@@ -6070,7 +6072,6 @@ if ($("cashInput")) {
       if (!isCurrentRequest()) return { ok: false, reason: "cancelled" };
       lastCapturedPreviewDataUrl = getCurrentPreviewDataUrl();
 
-      lastCurrentOcrImageUri = String(opts.imageUri || "");
       const imgKey = quickImageKey(opts.nativeOcrCropDataUrl || lastCapturedPreviewDataUrl);
       if (imgKey && Array.isArray(state.deliveredOcrImageKeys) && state.deliveredOcrImageKeys.includes(imgKey)) {
         setStatus("此張訂單截圖已送達鎖定，略過重複開單");
