@@ -1221,7 +1221,10 @@ public class FloatingOverlayService extends Service {
         consumePendingImmediatePayload();
         if (intent != null) {
             String raw = intent.getStringExtra(EXTRA_PAYLOAD);
-            if (raw != null) applyPayload(raw);
+            if (raw != null) {
+                ensureBallVisibleForNewOrder();
+                applyPayload(raw);
+            }
         }
         return START_STICKY;
     }
